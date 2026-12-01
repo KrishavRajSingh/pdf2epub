@@ -2073,7 +2073,10 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                 # ponytail (davehasl19 12-01): OCR misreads a running head ("B. F. BENSON", "LAWRENCE",
                 # "MAT SINCLAIR") or glues it to the text ("'GOD GRANTE ...' 467 have often told you");
                 # a near spelling of a title already used is that head, never a new story
-                rest = _strip_used_head(text, titles + [open_title])
+                # an author not used yet is the author ("EDGAR ALLAN POE" after "EDGAR WALLACE")
+                fresh = _group_lead(text, groups, titles) or _squash(text) in groups \
+                    and _squash(text) not in {_squash(t) for t in titles}
+                rest = None if fresh else _strip_used_head(text, titles + [open_title])
                 if rest is not None:
                     if not rest:
                         continue

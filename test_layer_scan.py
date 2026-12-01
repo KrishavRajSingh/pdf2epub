@@ -461,7 +461,7 @@ def anthology_groups():
     pages = [
         "CONTENTS\n\nPAGE\n\nANNA ONE\n\nTHE SNOW . . . . . . . . 15\n\nTHE TARN . . . . . . 25\n\n"
         "BERT TWO\n\nTHE STRANGER . . . . . . . 1125\n\nvii",
-        "viii CONTENTS PAGE\n\nCARL THREE\n\nTHE COSY ROOM . . . . . . 1140\n\n"
+        "viii CONTENTS PAGE\n\nBERT TWOS\n\nTHE COSY ROOM . . . . . . 1140\n\n"
         "DORA FOUR\n\nTHE STRANGER . . . . . . . 1165\n\nOPENING THE DOOR . . . . 1170",
         "ANNA ONE\n\nThe Snow\n\nThe Tarn\n\nAnna One, the famous novelist, wrote many books about the hills.",
         "THE SNOW\n\nTHE second Mrs. Ryder was not easily frightened. " + body,
@@ -471,7 +471,7 @@ def anthology_groups():
         "BERT TWO\n\nThe Stranger\n\nBert Two was a soldier and a journalist in the west.",
         "THE STRANGER\n\n" + body,
         "1126\n\nB. TWO\n\n" + body,
-        "CARL THREE The Cosy Room\n\nCarl Three wrote ghost stories for thirty years in London.",
+        "BERT TWOS The Cosy Room\n\nBert Twos wrote ghost stories for thirty years in London.",
         "THE COSY ROOM\n\n" + body,
         "DORA FOUR\n\nThe Stranger\n\nOpening the Door\n\nDora Four lived in Kent all her life.",
         "THE STRANGER\n\n" + body,
@@ -481,7 +481,7 @@ def anthology_groups():
     chs = pdf2epub.ocr_chapters(pages)
     heads = [(k, t) for ch in chs for k, t in ch if k in ("h1", "part")]
     want = [("part", "ANNA ONE"), ("h1", "THE SNOW"), ("h1", "THE TARN"), ("part", "BERT TWO"),
-            ("h1", "THE STRANGER"), ("part", "CARL THREE"), ("h1", "THE COSY ROOM"), ("part", "DORA FOUR"),
+            ("h1", "THE STRANGER"), ("part", "BERT TWOS"), ("h1", "THE COSY ROOM"), ("part", "DORA FOUR"),
             ("h1", "THE STRANGER"), ("h1", "OPENING THE DOOR")]
     assert heads == want, heads
     text = " ".join(t for ch in chs for k, t in ch if k == "p")
