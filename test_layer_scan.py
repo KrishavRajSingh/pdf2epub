@@ -489,7 +489,12 @@ def anthology_groups():
     z = zipfile.ZipFile(io.BytesIO(pdf2epub.build_epub(chs, "Anthology", "", "en")))
     nav = z.read([n for n in z.namelist() if n.endswith("nav.xhtml")][0]).decode()
     assert re.search(r"DORA FOUR</a>\s*<ol>\s*<li>\s*<a[^>]*>THE STRANGER</a>\s*</li>\s*<li>\s*<a[^>]*>OPENING THE DOOR", nav), nav
-    assert pdf2epub.ocr_chapters([p.replace("BERT TWO", "BERT TWO PAGE") for p in pages[:2]] + pages[2:])  # no crash
+    # Drive reads the contents in columns: titles, then the page numbers in a block of their own;
+    # the authors' own pages (name, then its stories' titles) still say who the authors are
+    drive = ["CONTENTS\n\nPAGE\n\nANNA ONE\n\nTHE SNOW\n\nTHE TARN\n\nBERT TWO\n\nTHE STRANGER\n\n15\n\n25\n\n1125",
+             "viii\n\nCONTENTS\n\nBERT TWOS\n\nTHE COSY ROOM\n\nDORA FOUR\n\nTHE STRANGER\n\nOPENING THE DOOR\n\n1140\n\n1165 1170"]
+    chs = pdf2epub.ocr_chapters(drive + pages[2:])
+    assert [(k, t) for ch in chs for k, t in ch if k in ("h1", "part")] == want
     print("ok anthology_groups")
 
 

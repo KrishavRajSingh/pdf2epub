@@ -1799,7 +1799,28 @@ def _contents_groups(pages: list[str]) -> set:
     numbered = [bool(re.search(r"\d\s*$", p)) and any(c.isalpha() for c in p) for p in raw]
     got = {_squash(p) for j, p in enumerate(raw[:-1]) if not numbered[j] and numbered[j + 1]
            and any(c.isalpha() for c in p) and not p.startswith("*") and len(_squash(p)) >= 3}
-    return got if len(got) >= 3 and sum(numbered) >= len(got) else set()
+    if len(got) >= 3 and sum(numbered) >= len(got):
+        return got
+    # ponytail: Drive reads the contents in columns (titles, then a block of page numbers), so the
+    # numbers say nothing there. The author's own page does: its name, then its stories' titles
+    # ("HUGH WALPOLE" / "The Snow" / "The Tarn" / bio), where a story page goes on in prose
+    keys, cpages = _contents_keys(pages), _contents_pages(pages)
+    got = set()
+    for i, txt in enumerate(pages):
+        if i in cpages or not keys:
+            continue
+        paras = [q.strip() for q in _page_paras(txt) if any(c.isalpha() for c in q)]
+        if len(paras) >= 3 and _squash(paras[0]) in keys and paras[0].upper() == paras[0] \
+                and all(len(q) <= 80 and _in_contents(q, keys) and q.upper() != q for q in paras[1:2]):
+            got.add(_squash(paras[0]))
+        elif len(paras) >= 2 and len(paras[0]) <= 80:  # "J. M. BARRIE Shall we Join the Ladies?" on one line
+            w = paras[0].split()
+            for n in range(1, min(6, len(w))):
+                lead, rest = " ".join(w[:n]), " ".join(w[n:])
+                if lead.upper() == lead and _squash(lead) in keys and rest.upper() != rest and _in_contents(rest, keys):
+                    got.add(_squash(lead))
+                    break
+    return got if len(got) >= 3 else set()
 
 
 ENTRY_NUM = re.compile(r"^(?:[IVXL]{1,6}|[0-9]{1,3}|[1Il])[.)]?(?:\s+|$)")
