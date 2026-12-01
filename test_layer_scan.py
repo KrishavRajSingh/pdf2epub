@@ -6,7 +6,7 @@ a title page split in lines, a ghost of handwriting in CAPS mid-page.
 
 Run: python3 test_layer_scan.py
 """
-import io, os, re, sys, tempfile
+import io, json, os, re, sys, tempfile
 from pathlib import Path
 
 os.environ["LOG_DIR"] = tempfile.mkdtemp()
@@ -357,6 +357,13 @@ def anthology_contents():
     assert len(heads) == 5 and all(w in h for w, h in zip(want, heads)), heads
     text = " ".join(t for ch in chs for k, t in ch if k == "p")
     assert "IALTHOUGH" not in text and "VAT the" not in text and "AT the time" in text, text[:300]
+    # Century of Creepy Stories (12-02): the numeral sits under the story's title (and a dedication)
+    paras = pdf2epub._drop_caps(["A LITTLE GHOST", "I", "GHOSTS? I looked across the table."])
+    assert "GHOSTS? I looked across the table." in paras and "IGHOSTS?" not in " ".join(paras), paras
+    paras = pdf2epub._drop_caps(["THE SMILE OF KAREN", "(To June)", "I", "ALTHOUGH the sleigh had come"])
+    assert "ALTHOUGH the sleigh had come" in paras, paras
+    paras = pdf2epub._drop_caps(["THE SNOW", "T", "HE second Mrs. Ryder was a"])  # a real drop cap still joins
+    assert "THE second Mrs. Ryder was a" in paras, paras
 
 
 def page_end_hyphen():
@@ -536,8 +543,25 @@ def blank_page_unread():
     assert all(pdf2epub.AI_NO_TEXT.search(r) for r in (
         "This page contains no printed text.", "There is no printed text on this page.",
         "I cannot transcribe any text from this image because it is completely blank.",
-        "The following is a list of the most common types of errors that occur in the transcription process:"))
+        "The following is a list of the most common types of errors that occur in the transcription process:",
+        "The following is a list of the most common types of questions that are asked in the context of"))
     assert not pdf2epub.AI_NO_TEXT.search("The page was blank, she said, and the following night")
+    # a portrait plate read as a loop of unread marks is no text; a page with a few [?] words is text
+    keep = (pdf2epub.OPENROUTER_KEY, pdf2epub.urllib.request.urlopen)
+    def reply(text):
+        class R(io.BytesIO):
+            def __enter__(self): return self
+            def __exit__(self, *a): pass
+        return lambda *a, **k: R(json.dumps({"choices": [{"message": {"content": text}}]}).encode())
+    try:
+        pdf2epub.OPENROUTER_KEY = "k"
+        pdf2epub.urllib.request.urlopen = reply("The list of the " + "[?] " * 400)
+        loop = pdf2epub._sharp_page(b"img", "en")
+        pdf2epub.urllib.request.urlopen = reply("He read the [?] letter twice. " * 30)
+        some = pdf2epub._sharp_page(b"img", "en")
+    finally:
+        pdf2epub.OPENROUTER_KEY, pdf2epub.urllib.request.urlopen = keep
+    assert loop == "" and some.startswith("He read"), (loop[:40], some[:40])
     print("ok blank_page_unread")
 
 

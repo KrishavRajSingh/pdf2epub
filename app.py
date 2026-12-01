@@ -454,7 +454,9 @@ LANG_NAMES = {"te": "Telugu", "hi": "Hindi", "en": "English", "pt": "Portuguese"
 # following is a list of the most common types of errors that occur in the transcription process")
 AI_NO_TEXT = re.compile(r"^(?:(?:this|the) page (?:contains|has) no (?:printed |visible )?text|there is no "
                         r"(?:printed |visible )?text|i (?:cannot|can't|am unable to) transcribe|the following is "
-                        r"a list of the most common types of errors)", re.I)
+                        r"a list of the most common types of)", re.I)
+# ponytail: a picture page can also come back as a loop of unread marks ("of [?] [?] [?] ..."; 12-02)
+AI_UNREAD = re.compile(r"\[\?\]")
 
 
 def _sharp_page(img: bytes, lang: str) -> str | None:
@@ -477,7 +479,8 @@ def _sharp_page(img: bytes, lang: str) -> str | None:
             with urllib.request.urlopen(r, timeout=180) as resp:
                 j = json.load(resp)
             text = (j["choices"][0]["message"]["content"] or "").strip()
-            if text and AI_NO_TEXT.search(text[:300]):
+            unread = len(AI_UNREAD.findall(text))
+            if text and (AI_NO_TEXT.search(text[:300]) or unread >= 20 and unread * 3 > len(text.split())):
                 return ""  # the model says the page has no text (a portrait plate, a blank leaf): it has none
             if text:
                 return text
@@ -1951,7 +1954,11 @@ def _drop_caps(paras: list[str], running=lambda q: False) -> list[str]:
         p = paras[i]
         # ponytail: "95" / "TALES OF TERROR" over "V" is still the top of the page: "V" + "AT the time"
         # came out "VAT the time" and "I" + "ALTHOUGH" "IALTHOUGH" (Tales of Terror, 11-24)
-        top = all(FOLIO.fullmatch(q) or running(q) for q in out)
+        # ponytail: the story's title (and a "(To June)" dedication) above the numeral is still the top:
+        # "A LITTLE GHOST" / "I" / "GHOSTS? I looked" came out "IGHOSTS?" (Century of Creepy Stories, 12-02)
+        top = all(FOLIO.fullmatch(q) or running(q) or re.fullmatch(r"\(.{1,40}\)", q)
+                  or len(q) <= 60 and any(c.isalpha() for c in q) and not any(c.islower() for c in q)
+                  for q in out)
         if re.fullmatch(r"[A-Z]", p) and not (p in "IVX" and top and i + 1 < len(paras)
                                                and re.match(r"[A-Z]{2,}\b", paras[i + 1])):
             # (a lone I/V/X first on the page before a CAPS word: the numeral)
