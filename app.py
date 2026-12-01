@@ -2739,6 +2739,8 @@ __ALT__
     <figcaption>A reader, after converting a 497-page book</figcaption></figure>
   <figure class="q2"><blockquote>&ldquo;My 320-page book with 150+ pictures came out at 23&nbsp;MB with no embedded fonts and went straight into Draft2Digital.&rdquo;</blockquote>
     <figcaption>A self-published author, whose own Pages export was over 100&nbsp;MB</figcaption></figure>
+  <figure class="q2"><blockquote>&ldquo;So far I&rsquo;ve been really impressed. I have a huge collection of old PDFs that are clamouring to make the transition to the age of the tiny e-reader.&rdquo;</blockquote>
+    <figcaption>Nick, UK, a Batch pass buyer, after 4 scanned books of 700 to 1,500 pages</figcaption></figure>
   </div>
   <p class="feat">Featured in the <b>deepculture</b> newsletter, issue #243. One of its readers converted 68 books in 32 minutes.</p>
 </div>
@@ -3660,6 +3662,9 @@ hit the free page cap. Shelf is for that reader.</p>
 <li>Repair: re-run and fix a conversion as many times as you want.</li>
 <li>Nothing stored. The PDF is never saved and the EPUB is deleted after the download, same as the free tier.</li>
 </ul>
+<blockquote style="margin:14px 0 4px;padding:2px 0 2px 14px;border-left:3px solid var(--acc);color:var(--txt);font-family:var(--serif);font-size:17px;line-height:1.5">
+"So far I've been really impressed. I have a huge collection of old PDFs that are clamouring to make the transition to the age of the tiny e-reader."</blockquote>
+<p style="margin:0 0 6px;font-size:14px">Nick, UK, after 4 scanned books of 700 to 1,500 pages</p>
 <a class="btn" href="/go/shelf?why=shelfpage" data-go>Subscribe - $10/month</a>
 <a class="btn" style="background:transparent;color:var(--txt);border:1px solid var(--line)" href="/go/batch?why=shelfpage" data-go>Or $10 once - 30 days, no renewal</a>
 <p style="margin:12px 0 0;font-size:14px">One shelf to convert, not a habit? The one-time pass gives the same limits for 30 days and then simply ends. Not happy? Email me within 30 days of a payment and I refund it in full. Cancel any time.</p>

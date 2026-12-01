@@ -116,6 +116,9 @@ def main():
     shelf = client.get("/shelf")
     assert shelf.status_code == 200, "no /shelf page to point people at"
     assert "/go/shelf" in shelf.text, "shelf page has no checkout link"
+    # Nick (Batch buyer, 12-02) agreed to be quoted; his note sits on /shelf and the landing page
+    assert "tiny e-reader" in shelf.text and "Nick, UK" in shelf.text, "buyer quote missing on /shelf"
+    assert "tiny e-reader" in client.get("/").text, "buyer quote missing on landing"
     assert "/go/onebook" in shelf.text, "shelf page has no one-book link"
     assert "$5" in shelf.text and "on the spot" in shelf.text, \
         "shelf page does not pitch the $5 one-book job"
