@@ -362,6 +362,11 @@ def anthology_contents():
     assert "GHOSTS? I looked across the table." in paras and "IGHOSTS?" not in " ".join(paras), paras
     paras = pdf2epub._drop_caps(["THE SMILE OF KAREN", "(To June)", "I", "ALTHOUGH the sleigh had come"])
     assert "ALTHOUGH the sleigh had come" in paras, paras
+    paras = pdf2epub._drop_caps(["THE DUENNA", "“Que vous me coutez cher, O, mon cœur, pour vos plaisirs.”", "I",
+                                 "LAURA DELACOURT, after a long"])  # a quote under the title
+    assert "LAURA DELACOURT, after a long" in paras, paras
+    paras = pdf2epub._drop_caps(["and so he went home.", "I", "NTO the dark they rode"])  # mid-story: a drop cap
+    assert "INTO the dark they rode" in paras, paras
     paras = pdf2epub._drop_caps(["THE SNOW", "T", "HE second Mrs. Ryder was a"])  # a real drop cap still joins
     assert "THE second Mrs. Ryder was a" in paras, paras
 

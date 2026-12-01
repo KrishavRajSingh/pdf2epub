@@ -1956,9 +1956,12 @@ def _drop_caps(paras: list[str], running=lambda q: False) -> list[str]:
         # came out "VAT the time" and "I" + "ALTHOUGH" "IALTHOUGH" (Tales of Terror, 11-24)
         # ponytail: the story's title (and a "(To June)" dedication) above the numeral is still the top:
         # "A LITTLE GHOST" / "I" / "GHOSTS? I looked" came out "IGHOSTS?" (Century of Creepy Stories, 12-02)
-        top = all(FOLIO.fullmatch(q) or running(q) or re.fullmatch(r"\(.{1,40}\)", q)
-                  or len(q) <= 60 and any(c.isalpha() for c in q) and not any(c.islower() for c in q)
-                  for q in out)
+        # A page that opens with a title line is a story's first page, so a quote under the title
+        # ("THE DUENNA" / "Que vous me coutez cher..." / "I" / "LAURA DELACOURT") keeps it the top too.
+        caps = lambda q: len(q) <= 60 and any(c.isalpha() for c in q) and not any(c.islower() for c in q)
+        lead = [q for q in out if not (FOLIO.fullmatch(q) or running(q))]
+        top = all(FOLIO.fullmatch(q) or running(q) or re.fullmatch(r"\(.{1,40}\)", q) or caps(q) for q in out) \
+            or bool(lead) and caps(lead[0])
         if re.fullmatch(r"[A-Z]", p) and not (p in "IVX" and top and i + 1 < len(paras)
                                                and re.match(r"[A-Z]{2,}\b", paras[i + 1])):
             # (a lone I/V/X first on the page before a CAPS word: the numeral)
