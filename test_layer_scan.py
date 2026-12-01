@@ -515,6 +515,29 @@ def blank_page_unread():
     finally:
         pdf2epub._sharp_page, pdf2epub.OPENROUTER_KEY, pdf2epub.DRIVE_REFRESH, pdf2epub.DRIVE_THREADS = keep
     assert got[2] == "" and len(calls) == 2, (got, calls)
+    # a portrait plate has ink, so it is read; the model's "no text here" answer is no text, and
+    # Drive is not asked to read the face as letters
+    drove = []
+    reply = {"n": 0}
+    def ai2(img, lang):
+        reply["n"] += 1
+        return "" if reply["n"] == 1 else LINE + " ai."
+    keep = (pdf2epub._sharp_page, pdf2epub._drive_page, pdf2epub.OPENROUTER_KEY, pdf2epub.DRIVE_REFRESH,
+            pdf2epub.DRIVE_THREADS)
+    try:
+        pdf2epub._sharp_page, pdf2epub._drive_page = ai2, lambda img, lang: drove.append(1) or "drive junk"
+        pdf2epub.OPENROUTER_KEY, pdf2epub.DRIVE_REFRESH, pdf2epub.DRIVE_THREADS = "k", "r", 1
+        pdf2epub._AI_DAY.update(d="", n=0)
+        got = [t for t, _ in pdf2epub.layer_scan_pages(_layer_doc(n=2, ink=()), "en", "")]
+    finally:
+        (pdf2epub._sharp_page, pdf2epub._drive_page, pdf2epub.OPENROUTER_KEY, pdf2epub.DRIVE_REFRESH,
+         pdf2epub.DRIVE_THREADS) = keep
+    assert got[0] == "" and got[1].endswith("ai.") and not drove, (got, drove)
+    assert all(pdf2epub.AI_NO_TEXT.search(r) for r in (
+        "This page contains no printed text.", "There is no printed text on this page.",
+        "I cannot transcribe any text from this image because it is completely blank.",
+        "The following is a list of the most common types of errors that occur in the transcription process:"))
+    assert not pdf2epub.AI_NO_TEXT.search("The page was blank, she said, and the following night")
     print("ok blank_page_unread")
 
 

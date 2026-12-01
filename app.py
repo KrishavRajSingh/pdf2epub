@@ -448,6 +448,15 @@ def credits_use(key: str, n: int):
 LANG_NAMES = {"te": "Telugu", "hi": "Hindi", "en": "English", "pt": "Portuguese", "es": "Spanish"}
 
 
+# ponytail (davehasl19 12-01, A Century of Creepy Stories): on 17 portrait plates and blank leaves the
+# model answered about the page instead of reading it ("This page contains no printed text.", "I cannot
+# transcribe any text from this image because it is completely blank.") or made a page up ("The
+# following is a list of the most common types of errors that occur in the transcription process")
+AI_NO_TEXT = re.compile(r"^(?:(?:this|the) page (?:contains|has) no (?:printed |visible )?text|there is no "
+                        r"(?:printed |visible )?text|i (?:cannot|can't|am unable to) transcribe|the following is "
+                        r"a list of the most common types of errors)", re.I)
+
+
 def _sharp_page(img: bytes, lang: str) -> str | None:
     """One page image read by the vision model; None on any failure (the Tesseract text stays)."""
     import base64
@@ -468,6 +477,8 @@ def _sharp_page(img: bytes, lang: str) -> str | None:
             with urllib.request.urlopen(r, timeout=180) as resp:
                 j = json.load(resp)
             text = (j["choices"][0]["message"]["content"] or "").strip()
+            if text and AI_NO_TEXT.search(text[:300]):
+                return ""  # the model says the page has no text (a portrait plate, a blank leaf): it has none
             if text:
                 return text
         except Exception as e:
@@ -718,6 +729,9 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None) -> li
         def read_page(i, img):
             if i in first:
                 t = _sharp_page(img, lang)
+                if t == "":
+                    ai_used.add(i)
+                    return ""  # nothing printed here; Drive would read the portrait as letters
                 if t:
                     ai_used.add(i)
                     return _sharp_norm(t)
