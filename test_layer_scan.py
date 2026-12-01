@@ -6,7 +6,7 @@ a title page split in lines, a ghost of handwriting in CAPS mid-page.
 
 Run: python3 test_layer_scan.py
 """
-import os, sys, tempfile
+import io, os, re, sys, tempfile
 from pathlib import Path
 
 os.environ["LOG_DIR"] = tempfile.mkdtemp()
@@ -450,7 +450,72 @@ def ai_first():
     print("ok ai_first")
 
 
+def anthology_groups():
+    """A Century of Creepy Stories (davehasl19 12-01): contents grouped by author over 5 pages
+    ("viii CONTENTS PAGE" heads the later ones, leaders are spaced dots, pages run past 999), each
+    author on a page of its own that lists its stories, running heads misread ("B. ONE"), one
+    author page read as a single line, and two authors with a story of the same name. Authors are
+    parts, their stories nest under them in the contents, the list lines open nothing."""
+    import zipfile
+    body = "It was a dark night and the wind howled about the old house on the moor for hours. " * 6
+    pages = [
+        "CONTENTS\n\nPAGE\n\nANNA ONE\n\nTHE SNOW . . . . . . . . 15\n\nTHE TARN . . . . . . 25\n\n"
+        "BERT TWO\n\nTHE STRANGER . . . . . . . 1125\n\nvii",
+        "viii CONTENTS PAGE\n\nCARL THREE\n\nTHE COSY ROOM . . . . . . 1140\n\n"
+        "DORA FOUR\n\nTHE STRANGER . . . . . . . 1165\n\nOPENING THE DOOR . . . . 1170",
+        "ANNA ONE\n\nThe Snow\n\nThe Tarn\n\nAnna One, the famous novelist, wrote many books about the hills.",
+        "THE SNOW\n\nTHE second Mrs. Ryder was not easily frightened. " + body,
+        "16\n\nANNA ONE\n\n" + body,
+        "THE TARN\n\n" + body,
+        "26\n\nANAA ONE\n\n" + body,
+        "BERT TWO\n\nThe Stranger\n\nBert Two was a soldier and a journalist in the west.",
+        "THE STRANGER\n\n" + body,
+        "1126\n\nB. TWO\n\n" + body,
+        "CARL THREE The Cosy Room\n\nCarl Three wrote ghost stories for thirty years in London.",
+        "THE COSY ROOM\n\n" + body,
+        "DORA FOUR\n\nThe Stranger\n\nOpening the Door\n\nDora Four lived in Kent all her life.",
+        "THE STRANGER\n\n" + body,
+        "THE STRANGER 1167 the house was quiet again and she slept. " + body,
+        "OPENING THE DOOR\n\n" + body,
+    ] + ["DORA FOUR\n\n" + body] * 4
+    chs = pdf2epub.ocr_chapters(pages)
+    heads = [(k, t) for ch in chs for k, t in ch if k in ("h1", "part")]
+    want = [("part", "ANNA ONE"), ("h1", "THE SNOW"), ("h1", "THE TARN"), ("part", "BERT TWO"),
+            ("h1", "THE STRANGER"), ("part", "CARL THREE"), ("h1", "THE COSY ROOM"), ("part", "DORA FOUR"),
+            ("h1", "THE STRANGER"), ("h1", "OPENING THE DOOR")]
+    assert heads == want, heads
+    text = " ".join(t for ch in chs for k, t in ch if k == "p")
+    assert "The Cosy Room" in text and "the house was quiet again" in text and "1167" not in text, text[:200]
+    z = zipfile.ZipFile(io.BytesIO(pdf2epub.build_epub(chs, "Anthology", "", "en")))
+    nav = z.read([n for n in z.namelist() if n.endswith("nav.xhtml")][0]).decode()
+    assert re.search(r"DORA FOUR</a>\s*<ol>\s*<li>\s*<a[^>]*>THE STRANGER</a>\s*</li>\s*<li>\s*<a[^>]*>OPENING THE DOOR", nav), nav
+    assert pdf2epub.ocr_chapters([p.replace("BERT TWO", "BERT TWO PAGE") for p in pages[:2]] + pages[2:])  # no crash
+    print("ok anthology_groups")
+
+
+def blank_page_unread():
+    """A blank leaf is not sent to the AI: it made up a page of text for one (davehasl19 12-01)."""
+    d = _layer_doc(n=2, ink=())
+    d.new_page(width=320, height=520)
+    calls = []
+    def ai(img, lang):
+        calls.append(1)
+        return "The following is a list of the most common types of errors."
+    keep = (pdf2epub._sharp_page, pdf2epub.OPENROUTER_KEY, pdf2epub.DRIVE_REFRESH, pdf2epub.DRIVE_THREADS)
+    try:
+        pdf2epub._sharp_page = ai
+        pdf2epub.OPENROUTER_KEY, pdf2epub.DRIVE_REFRESH, pdf2epub.DRIVE_THREADS = "k", "", 1
+        pdf2epub._AI_DAY.update(d="", n=0)
+        got = [t for t, _ in pdf2epub.layer_scan_pages(d, "en", "")]
+    finally:
+        pdf2epub._sharp_page, pdf2epub.OPENROUTER_KEY, pdf2epub.DRIVE_REFRESH, pdf2epub.DRIVE_THREADS = keep
+    assert got[2] == "" and len(calls) == 2, (got, calls)
+    print("ok blank_page_unread")
+
+
 if __name__ == "__main__":
+    anthology_groups()
+    blank_page_unread()
     ai_first()
     lone_words()
     page_end_hyphen()

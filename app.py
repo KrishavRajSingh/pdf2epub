@@ -675,6 +675,24 @@ def _sharp_norm(text: str) -> str:
     return "\n\n".join(out)
 
 
+def _blank_page(page) -> bool:
+    """No ink on the page and no words in its old layer: nothing to read.
+
+    ponytail (davehasl19 12-01, A Century of Creepy Stories): the AI model, sent a blank leaf,
+    wrote a made-up list ("The following is a list of the most common types of errors that occur
+    in the transcription process") and it went into the book. A title page with one line still
+    has ink (0.03% vs 0.00%)."""
+    if len(page.get_text("words")) >= 3:
+        return False
+    pm = page.get_pixmap(dpi=40, colorspace=pymupdf.csGRAY)
+    w, h, px = pm.width, pm.height, pm.samples
+    vals = [px[y * w + x] for y in range(int(h * .1), int(h * .9)) for x in range(int(w * .1), int(w * .9))]
+    if not vals:
+        return False
+    med = sorted(vals)[len(vals) // 2]
+    return sum(v < med - 60 for v in vals) < 0.0001 * len(vals)
+
+
 def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None) -> list | None:
     """Pages of a scan that carries someone else's OCR layer, read again: pen ink removed, Google
     Drive's OCR first, then for paid keys the AI re-read on inked pages and failed reads.
@@ -718,8 +736,9 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None) -> li
                 win[i] = _strip_pen(doc[i])
             except Exception:
                 win[i] = (doc[i].get_pixmap(dpi=150).tobytes("jpg", jpg_quality=88), False)
+        blank = {i for i in part if _blank_page(doc[i])}
         with ThreadPoolExecutor(DRIVE_THREADS) as ex:
-            got = list(ex.map(lambda i: read_page(i, win[i][0]), part))
+            got = list(ex.map(lambda i: "" if i in blank else read_page(i, win[i][0]), part))
         for i, text in zip(part, got):
             if IA_NOTICE.search(doc[i].get_text()):
                 text = ""  # the archive's own "Digitized by" page, not the book
@@ -1661,6 +1680,24 @@ def _front(pages: list) -> int:
 
 
 LEADER = re.compile(r"\s*\.{2,}.*$")  # "Chapter Two - Design for Life............ 15"
+# ponytail (davehasl19 12-01, A Century of Creepy Stories): leaders printed as spaced dots
+# "THE SNOW . . . . . . . . 15" kept their dots and a 4-digit page ("1061") stayed in the title
+SPACED_LEADER = re.compile(r"(?:\s*\.){3,}\s*\d{0,4}\s*$")
+# "viii CONTENTS PAGE", "CONTENTS ix": a contents page after the first carries the folio and column head
+CONTENTS_FOLIO = re.compile(r"^\s*(?:[ivxlc]{1,6}|\d{1,3})\s+|\s+(?:[ivxlc]{1,6}|\d{1,3})\s*$|\s+page\s*$", re.I)
+
+
+def _contents_head(para: str) -> bool:
+    p = para.strip()
+    for _ in range(3):
+        if CONTENTS_HEAD.fullmatch(p):
+            return True
+        p = CONTENTS_FOLIO.sub("", p).strip()
+    return bool(CONTENTS_HEAD.fullmatch(p))
+
+
+def _leader_strip(p: str) -> str:
+    return LEADER.sub("", SPACED_LEADER.sub("", p))
 
 
 def _contents_pages(pages: list[str]) -> set:
@@ -1671,7 +1708,7 @@ def _contents_pages(pages: list[str]) -> set:
     got = set()
     for i, txt in enumerate(pages[: _front(pages)]):
         paras = _page_paras(txt)
-        if any(CONTENTS_HEAD.fullmatch(p.strip()) for p in paras[:8]) or _numbered_run(paras):
+        if any(_contents_head(p) for p in paras[:8]) or _numbered_run(paras):
             got.add(i)
         elif i - 1 in got and paras:
             dotted = sum(bool(LEADER.search(p)) and len(p) <= 120 for p in paras)
@@ -1686,8 +1723,8 @@ def _contents_entries(pages: list[str]) -> list:
     lists under 3 entries."""
     got, lines = [], []
     for i in sorted(_contents_pages(pages)):
-        lines += [LEADER.sub("", p).strip() for p in _page_paras(pages[i]) if len(p) <= 120
-                  and not CONTENTS_HEAD.fullmatch(p.strip())]
+        lines += [_leader_strip(p).strip() for p in _page_paras(pages[i]) if len(p) <= 120
+                  and not _contents_head(p) and p.strip().lower() != "page"]
     # ponytail: "III. THE CORPSE LIGHT  51": the story's own page says "III" and "THE CORPSE LIGHT" on
     # two lines, so the number is dropped from the key. When most entries are numbered, only numbered
     # lines (or the line after a bare "V.") are entries: Drive split "THE WOMAN WITH THE / 'OILY EYES'"
@@ -1713,6 +1750,56 @@ def _contents_entries(pages: list[str]) -> list:
 def _contents_keys(pages: list[str]) -> set:
     """Squashed entries of the printed contents page; empty when the book has none."""
     return {k for k, _ in _contents_entries(pages)}
+
+
+def _group_lead(text: str, groups: set, used: list):
+    """(author, rest) when the line opens with a contents group not used yet, in CAPS."""
+    words = text.split()
+    for n in range(1, min(6, len(words))):
+        lead = " ".join(words[:n])
+        if lead.upper() == lead and _squash(lead) in groups and _squash(lead) not in {_squash(t) for t in used}:
+            return lead, " ".join(words[n:])
+    return None
+
+
+def _strip_used_head(text: str, used: list) -> str | None:
+    """text without a leading running head of a title in `used` (CAPS, a near spelling, maybe its
+    page number): "" when the line is only that head, None when it does not start with one."""
+    words = text.split()
+    for t in used:
+        n = len(t.split())
+        if not n:
+            continue
+        for m in {n, n - 1, n + 1} - {0}:
+            lead = " ".join(words[:m])
+            if not lead or lead.upper() != lead or not any(c.isalpha() for c in lead):
+                continue
+            k, c = _squash(lead), _squash(t)
+            if len(k) < 4 or not (k == c or len(k) >= 6 and SequenceMatcher(None, k, c).ratio() >= 0.8):
+                continue
+            rest = words[m:]
+            if rest and re.fullmatch(r"[\dIVXLivxl]{1,5}", rest[0]):
+                rest = rest[1:]
+            if rest and rest[0][:1].isupper() and rest[0].upper() == rest[0] and len(rest[0]) > 1:
+                continue  # the title goes on in CAPS: a longer title, not this head
+            return " ".join(rest)
+    return None
+
+
+def _contents_groups(pages: list[str]) -> set:
+    """Squashed contents lines that head a group of entries: an anthology's author over the page-
+    numbered stories ("HUGH WALPOLE" / "THE SNOW . . . 15" / "THE TARN . . . 25"). Empty unless
+    3+ such lines sit between numbered ones.
+
+    ponytail (davehasl19 12-01, A Century of Creepy Stories): 45 authors, each on a page of its own
+    that lists its stories in Title Case; those list lines opened chapters and used up the titles,
+    so the story pages themselves opened none and the contents stopped a fifth into the book."""
+    raw = [p.strip() for i in sorted(_contents_pages(pages)) for p in _page_paras(pages[i])
+           if len(p) <= 120 and not _contents_head(p) and p.strip().lower() != "page"]
+    numbered = [bool(re.search(r"\d\s*$", p)) and any(c.isalpha() for c in p) for p in raw]
+    got = {_squash(p) for j, p in enumerate(raw[:-1]) if not numbered[j] and numbered[j + 1]
+           and any(c.isalpha() for c in p) and not p.startswith("*") and len(_squash(p)) >= 3}
+    return got if len(got) >= 3 and sum(numbered) >= len(got) else set()
 
 
 ENTRY_NUM = re.compile(r"^(?:[IVXL]{1,6}|[0-9]{1,3}|[1Il])[.)]?(?:\s+|$)")
@@ -1876,6 +1963,7 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
     chapter_heads = _chapter_heads(pages)
     contents = _contents_keys(pages)
     contents_pages = _contents_pages(pages)
+    groups = _contents_groups(pages)
     head_words = _head_words(pages)
     stories = _story_numbers(pages)
     letters = [c for c in "".join(pages[:: max(1, len(pages) // 40)]) if c.isalpha()]
@@ -1981,6 +2069,35 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                 head = _in_contents(text, contents) and all(len(q) <= 50 for q in paras[:j]) \
                     and not any(_same_title(text, t) for t in titles + [open_title])
                 head = head and not entries  # those open by the entry order above
+            if groups and not head and cur and cur[-1][0] == "p" or groups and head:
+                # ponytail (davehasl19 12-01): OCR misreads a running head ("B. F. BENSON", "LAWRENCE",
+                # "MAT SINCLAIR") or glues it to the text ("'GOD GRANTE ...' 467 have often told you");
+                # a near spelling of a title already used is that head, never a new story
+                rest = _strip_used_head(text, titles + [open_title])
+                if rest is not None:
+                    if not rest:
+                        continue
+                    text, head = rest, False
+            if head and groups and cur and cur[0][0] == "part" and head_page == i:
+                head = False  # the author's page lists its stories ("The Snow", "The Tarn"): text, not chapters
+            lead = _group_lead(text, groups, titles) if groups and not head and all(len(q) <= 50 for q in paras[:j]) else None
+            if lead:
+                # "J. M. BARRIE Shall we Join the Ladies?": the author's page read as one line
+                flush()
+                cur += [("part", lead[0]), ("p", lead[1])]
+                head_page, open_title = i, lead[0]
+                titles = [t for t in titles if _squash(t) in groups] + [lead[0]]
+                placed += 1
+                continue
+            if head and groups and _in_contents(text, groups):
+                # an anthology author: a part of its own, its stories nest under it. Each author's
+                # stories are new titles: Bierce's and Blackwood's "THE STRANGER" are two stories
+                flush()
+                cur.append(("part", text))
+                head_page, open_title = i, text
+                titles = [t for t in titles if _squash(t) in groups] + [text]
+                placed += 1
+                continue
             if head and (imprint or text[:1] in "\"\u201c\u2018'" and not contents):
                 # ponytail: Signal to Noise (11-23): the cover's and copyright page's "ISBN 0-380-...",
                 # "AVON BOOKS, INC.", "WCD 10 9 8 7 6 5 4 3 2 1" and the back-cover review quote
@@ -2180,10 +2297,17 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
         book.add_author(_clean(author)[:120])
     book.set_language(lang)  # ponytail: a Kindle picks the font and hyphenation by this
     items, toc, fig_no = [], [], 0
+    # ponytail (davehasl19 12-01): an anthology's author ("part" row) is a contents entry of its own
+    # with its stories under it, as the printed contents shows them; 45 authors + 78 stories flat
+    # in one list read as 123 chapters
+    top, group = toc, None
     for i, (ch, label) in enumerate(_split_big(chapters or [[("p", "empty")]])):
+        if ch and ch[0][0] == "part" and label == "":
+            group = []
+            toc = group
         # ponytail: TOC label = the chapter's own heading, else the Kindle menu shows "ch1", "ch2"
         # an untitled opening part (cover, title page, dedication) is named after the book (11-21: "ch1")
-        name = label or next((t for k, t in ch if k in ("h1", "h2", "s2", "s3")),
+        name = label or next((t for k, t in ch if k in ("part", "h1", "h2", "s2", "s3")),
                              title if i == 0 and title.strip() else f"Part {i+1}")
         c = epub.EpubHtml(title=_clean(name)[:120], file_name=f"ch{i+1}.xhtml")
         parts, sections = [], []
@@ -2207,7 +2331,7 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
                     parts.append(f'<figure style="text-align:center;margin:1.2em 0">'
                                  f'<img src="{fn}" style="max-width:100%;height:auto" '
                                  f'alt="Figure from the book"/>{cap_html}</figure>')
-            elif k == "h1":
+            elif k in ("h1", "part"):
                 parts.append(f"<h1>{html.escape(_clean(t))}</h1>")
             elif k == "h2":
                 parts.append(f"<h2>{html.escape(_clean(t))}</h2>")
@@ -2239,7 +2363,10 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
             toc.append((epub.Section(_clean(name)[:120], href=f"ch{i+1}.xhtml"), kids))
         elif label is not None:
             toc.append(c)
-    book.toc = tuple(toc)
+        if group is not None and toc is group and ch and ch[0][0] == "part" and label == "":
+            group[:] = [x for x in group if x is not c]
+            top.append((epub.Section(_clean(name)[:120], href=f"ch{i+1}.xhtml"), group))
+    book.toc = tuple(top)
     book.add_item(epub.EpubNcx())
     book.add_item(epub.EpubNav())
     book.spine = ["nav"] + items
