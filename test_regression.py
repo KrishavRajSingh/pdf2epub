@@ -16,6 +16,14 @@ from pathlib import Path
 import pymupdf
 from app import cover_title_author, _ocr_layer, _text_blocks, _structure, ocr_doc, ocr_chapters, _scan_figures, ocr_ok, ocr_lang, pdf_toc, doc_lang
 
+import app
+
+
+def fake_read(img):  # inline word pictures (Greek in an English book) without an AI call
+    return "λόγος"
+
+
+app._read_word_pic = fake_read
 GOLDEN = Path(__file__).parent / "tests" / "golden.json"
 PROSE = ("It was a bright cold day in April, and the clocks were striking thirteen. "
          "Winston Smith slipped quickly through the glass doors of Victory Mansions. ")
@@ -832,7 +840,68 @@ def make_print_ready_academic():
     return d
 
 
+def make_routledge():
+    """Jon 12-01, Adorno, Negative Dialectics (Routledge e-library, PageMaker): each Greek word is a
+    tiny picture inside a text line, and PyMuPDF cut the paragraph at every one ("Ratio is not merely"
+    / ", an ascent ..."); a long note starts above mid-page and another note runs on, unmarked, at the
+    next page's foot, both went into the prose and cut it; section heads in capitals at 11pt on a 10pt
+    body never reached the contents; part pages "PART ONE" / "RELATION TO THINGS" and "ONE" over the
+    chapter title were contents entries of their own, the half-title came back before a part."""
+    d = _doc()
+    pic = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 40, 12), False)
+    pic.clear_with(200)
+    pic = pic.tobytes("png")
+
+    def page():
+        return d.new_page(width=396, height=612)
+
+    def body(pg, y0, y1, text):
+        pg.insert_textbox(pymupdf.Rect(60, y0, 336, y1), text, fontsize=10)
+    page().insert_text((80, 130), "NEGATIVE THINGS", fontsize=26)
+    pg = page()
+    pg.insert_text((150, 90), "PART ONE", fontsize=14)
+    pg.insert_text((90, 140), "RELATION TO THINGS", fontsize=18)
+    pg = page()
+    pg.insert_text((170, 95), "ONE", fontsize=20)
+    pg.insert_text((90, 140), "THE FIRST NEED", fontsize=18)
+    for k in range(6):
+        pg = page()
+        if k == 4:  # the page after the run-on note: the open paragraph goes on at the top
+            body(pg, 70, 110, "the inevitable, the sheer existence of men.")
+        pg.insert_text((60, 130 if k == 4 else 90), f"SECTION HEAD {'ABCDEF'[k]}", fontsize=11)
+        body(pg, 140 if k == 4 else 100, 330, f"Section {k} opens here. " + PROSE * 4)
+        if k == 1:  # a Greek word as a picture in the middle of a line
+            pg.insert_text((60, 350), "Ratio is not merely", fontsize=10)
+            pg.insert_image(pymupdf.Rect(150, 342, 190, 352), stream=pic)
+            pg.insert_text((190, 350), ", an ascent from the scattered phenomena.", fontsize=10)
+        if k == 2:  # a long note from above mid-page, and its rest at the next page's foot
+            body(pg, 100, 180, "The page body runs short here and stops. " + PROSE)  # over the section's text
+            pg.insert_textbox(pymupdf.Rect(60, 200, 336, 560), "* A long note that fills the page foot. "
+                              + "It talks about golems and machines at length. " * 12 + "It ends here.", fontsize=9)
+        if k == 3:
+            body(pg, 340, 480, "This paragraph goes on over the note and the page, as Existentialism raises")
+            pg.insert_textbox(pymupdf.Rect(60, 500, 336, 560), "Nominalism parted company with it only where "
+                              "idealism made objective claims about the world and its things.", fontsize=9)
+    page().insert_text((80, 130), "NEGATIVE THINGS", fontsize=26)
+    pg = page()
+    pg.insert_text((150, 90), "PART TWO", fontsize=14)
+    pg.insert_text((90, 140), "MODELS", fontsize=18)
+    pg = page()
+    pg.insert_text((170, 95), "TWO", fontsize=20)
+    pg.insert_text((90, 140), "FREEDOM", fontsize=18)
+    body(pg, 160, 560, PROSE * 8)
+    return d
+
+
 CASES = {
+    "routledge": (make_routledge, {
+        "path": "text", "has": ["Ratio is not merely λόγος, an ascent"],
+        "toc": ["NEGATIVE THINGS", "PART ONE. RELATION TO THINGS", "ONE. THE FIRST NEED", "SECTION HEAD A",
+                "SECTION HEAD B", "SECTION HEAD C", "SECTION HEAD D", "SECTION HEAD E", "SECTION HEAD F",
+                "PART TWO. MODELS", "TWO. FREEDOM"],
+        "hasnt": ["merely\n"],
+        "para": ["This paragraph goes on over the note and the page, as Existentialism raises the inevitable, "
+                 "the sheer existence of men."]}),
     # Jon 11-26: one-word running feet, outline titles printed as title + subtitle blocks, part label
     "press_outline": (make_press_outline, {
         "path": "text", "has": ["clocks were striking"],

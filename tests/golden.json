@@ -1,4 +1,18 @@
 {
+ "routledge": {
+  "path": "text",
+  "chapters": 5,
+  "headings": [
+   "NEGATIVE THINGS",
+   "PART ONE. RELATION TO THINGS",
+   "ONE. THE FIRST NEED",
+   "PART TWO. MODELS",
+   "TWO. FREEDOM"
+  ],
+  "paragraphs": 10,
+  "imgs": 0,
+  "words": 1047
+ },
  "press_outline": {
   "path": "text",
   "chapters": 2,

@@ -5495,6 +5495,145 @@ def _ocr_rows(b):
 TOC_LINE = re.compile(r"^.*[A-Za-z].*?[\u2002\u2003\u2009 .…]\s*(?:[0-9]{1,3}|[ivxlc]{1,6})[ \t]*$", re.M)
 
 
+INLINE_PIC_MAX = 400  # AI reads per book; a Greek-heavy classic has ~80 (Adorno, Negative Dialectics)
+
+
+def _band(a, b) -> bool:
+    """Two rects on one printed line."""
+    return min(a.y1, b.y1) - max(a.y0, b.y0) > 0.5 * min(a.height, b.height)
+
+
+def _inline_pics(raw, body) -> list:
+    """[(block index, rect)] of pictures set inside a text line: a word in a script the typesetter
+    had no font for (Greek in an English book), placed as a tiny image between two text pieces."""
+    lines = [pymupdf.Rect(ln["bbox"]) for b in raw if b.get("type") == 0 for ln in b.get("lines", [])
+             if "".join(s["text"] for s in ln["spans"]).strip()]
+    out = []
+    for k, b in enumerate(raw):
+        if b.get("type") != 1:
+            continue
+        r = pymupdf.Rect(b["bbox"])
+        if r.is_empty or r.height > body * 1.6 or r.width > body * 15:
+            continue
+        if any(_band(r, ln) and (abs(ln.x1 - r.x0) < 6 or abs(ln.x0 - r.x1) < 6) for ln in lines):
+            out.append((k, r))
+    return out
+
+
+def _read_word_pic(img: bytes) -> str | None:
+    """A word set as a picture, read by the vision model in its own script; None on failure."""
+    import base64
+    prompt = ("This small image is one word or a short phrase printed inside a line of a book, often Greek, "
+              "Hebrew or another script. Transcribe it exactly as printed, in its own script with every accent "
+              "and breathing mark. Do not translate, transliterate or correct. Output only the text.")
+    body = {"model": SHARP_MODEL, "temperature": 0, "reasoning": {"enabled": False},
+            "messages": [{"role": "user", "content": [
+                {"type": "text", "text": prompt},
+                {"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(img).decode()}}]}]}
+    try:
+        r = urllib.request.Request("https://openrouter.ai/api/v1/chat/completions", json.dumps(body).encode(),
+                                   {"Authorization": "Bearer " + OPENROUTER_KEY, "Content-Type": "application/json"})
+        with urllib.request.urlopen(r, timeout=60) as resp:
+            text = (json.load(resp)["choices"][0]["message"]["content"] or "").strip()
+        text = " ".join(text.split())
+        return text if 0 < len(text) <= 60 and not AI_NO_TEXT.search(text) else None
+    except Exception as e:
+        print(f"word pic: {type(e).__name__}: {str(e)[:120]}", flush=True)
+        return None
+
+
+def _word_pic_texts(doc, body) -> dict:
+    """{(page, x0, y0): text} for every inline word picture in a born-digital book."""
+    todo = []
+    for i, page in enumerate(doc):
+        if not page.get_images():
+            continue
+        raw = page.get_text("dict")["blocks"]
+        for _, r in _inline_pics(raw, body):
+            todo.append((i, r))
+    read = _read_word_pic  # (test_regression.py swaps in a fake reader; no key needed then)
+    if not todo or not (OPENROUTER_KEY or read.__name__ != "_read_word_pic"):
+        return {}
+    todo = todo[:INLINE_PIC_MAX]
+    shots = [(i, r, doc[i].get_pixmap(dpi=300, clip=r + (0, -1, 0, 1)).tobytes("png")) for i, r in todo]
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(SHARP_THREADS) as ex:
+        reads = list(ex.map(lambda t: read(t[2]), shots))
+    return {(i, round(r.x0), round(r.y0)): t for (i, r, _), t in zip(shots, reads) if t}
+
+
+def _join_word_pics(i, raw, body, texts: dict) -> list:
+    """Put inline word pictures back into their line as text and rejoin the text blocks they cut.
+
+    ponytail (Jon 12-01, Adorno, Negative Dialectics): the Routledge e-book sets each Greek word as
+    a tiny picture; PyMuPDF cut the paragraph into a new block at every one, so "Ratio is not merely
+    [συναγωγή], an ascent ..." came out as two paragraphs with the word gone ("text shifted around").
+    """
+    pics = _inline_pics(raw, body)
+    if not pics:
+        return raw
+    parent = list(range(len(raw)))
+
+    def find(k):
+        while parent[k] != k:
+            parent[k] = parent[parent[k]]
+            k = parent[k]
+        return k
+    for k, r in pics:
+        for j, b in enumerate(raw):
+            if b.get("type") == 0 and any(_band(r, pymupdf.Rect(ln["bbox"])) for ln in b.get("lines", [])):
+                parent[find(j)] = find(k)
+    groups = {}
+    for k in range(len(raw)):
+        groups.setdefault(find(k), []).append(k)
+    picset = {k for k, _ in pics}
+    out, done = [], set()
+    for k, b in enumerate(raw):
+        if k in done:
+            continue
+        g = groups[find(k)]
+        if len(g) == 1 and k not in picset:
+            out.append(b)
+            continue
+        done.update(g)
+        lines = [ln for j in g if raw[j].get("type") == 0 for ln in raw[j].get("lines", [])]
+        if not lines:
+            continue  # a lone picture with no text block: leave it to the figure code (dropped as tiny)
+        tmpl = lines[0]["spans"][0]
+        for j in g:
+            if j in picset:
+                r = pymupdf.Rect(raw[j]["bbox"])
+                word = texts.get((i, round(r.x0), round(r.y0)), "")
+                sp = dict(tmpl, text=word, bbox=tuple(r), origin=(r.x0, r.y1))
+                lines.append({"bbox": tuple(r), "spans": [sp], "wmode": 0, "dir": (1.0, 0.0)})
+        bands = []
+        for ln in sorted(lines, key=lambda ln: ln["bbox"][1]):
+            lr = pymupdf.Rect(ln["bbox"])
+            for bd in bands:
+                if _band(bd[0], lr):
+                    bd[0] |= lr
+                    bd[1].append(ln)
+                    break
+            else:
+                bands.append([lr, [ln]])
+        merged = []
+        for r, lns in bands:
+            spans = sorted((s for ln in lns for s in ln["spans"]), key=lambda s: s["bbox"][0])
+            spans = [s for s in spans if s["text"]]
+            for j in range(1, len(spans)):  # "BEING" + picture "θέσει": a gap on the line is a space
+                a, b = spans[j - 1], spans[j]
+                if b["bbox"][0] - a["bbox"][2] > 2 and not a["text"][-1:].isspace() \
+                        and not b["text"][:1].isspace() and b["text"][:1] not in ",.;:)]—’”":
+                    spans[j] = dict(b, text=" " + b["text"])
+            if spans:
+                merged.append({"bbox": tuple(r), "spans": spans, "wmode": 0, "dir": (1.0, 0.0)})
+        bb = pymupdf.Rect(merged[0]["bbox"])
+        for ln in merged[1:]:
+            bb |= pymupdf.Rect(ln["bbox"])
+        out.append({"type": 0, "number": raw[g[0]].get("number", k), "bbox": tuple(bb), "lines": merged})
+    return out
+
+
 def _blocks(doc):
     """Yield (page_no, y0, size, text) per text block, lines joined into one paragraph.
 
@@ -5519,6 +5658,14 @@ def _blocks(doc):
     toc_pages = {k for k in range(min(15, len(doc))) if doc[k].get_text("text").count("\t") >= 5
                  or len(TOC_LINE.findall(doc[k].get_text("text"))) >= 5} \
         if not ocr and _bookmarks(doc) else set()
+    # cached on the doc: a credit key runs _text_blocks once to price the book and once to convert it
+    word_pics = {} if ocr else getattr(doc, "_word_pics", None)
+    if word_pics is None:
+        word_pics = _word_pic_texts(doc, body)
+        try:
+            doc._word_pics = word_pics
+        except AttributeError:
+            pass
     for i, page in enumerate(doc):
         if i <= skip or i in toc_pages:
             continue
@@ -5530,6 +5677,8 @@ def _blocks(doc):
             yield i, 0.0, -1.0, (_fig_bytes(pm), "")
             continue
         raw = page.get_text("dict")["blocks"]
+        if not ocr:
+            raw = _join_word_pics(i, raw, body, word_pics)
         raw = _place_fields(page, raw, body)
         if not page.rotation:
             raw = _heading_first(raw, body)
@@ -5680,6 +5829,7 @@ def _bookmarks(doc) -> dict:
     return out
 
 
+BM_FRONT = re.compile(r"(?:book)?cover|(?:half)?title(?:page)?|(?:tableof)?contents|copyright")
 BM_LABEL = re.compile(r"^(?:(?:part|chapter|book)\s+[\w]+[.:]?\s+|\d{1,3}[.)]\s+)", re.I)
 
 
@@ -5737,6 +5887,41 @@ def _bm_join(blocks, bms: dict):
     return out
 
 
+HEAD_LABEL = re.compile(r"(?:(?:part|book|chapter)\s+)?(?:one|two|three|four|five|six|seven|eight|nine|ten|"
+                        r"eleven|twelve|\d{1,3}|[ivxlc]{1,6})\.?", re.I)
+
+
+def _tidy_heads(chapters, blocks):
+    """Chapters that are a heading and nothing else, as a part-title page makes them.
+
+    ponytail (Jon 12-01, Adorno): the contents read "PART ONE", "RELATION TO ONTOLOGY", "ONE",
+    "THE ONTOLOGICAL NEED", "INTRODUCTION" twice and the book title three times. A bare label
+    ("PART ONE", "ONE") goes in front of the next title; a heading-only chapter named like the
+    next one, or like the book's first heading (a half-title page), goes.
+    """
+    def bare(ch):
+        return ch and all(k in ("h1", "h2") and isinstance(t, str) for k, t in ch)
+    first, first_k = next(((_bm_norm(t), j) for j, ch in enumerate(chapters) for k, t in ch
+                           if k == "h1" and isinstance(t, str)), ("", 0))
+    k = 0
+    while k < len(chapters):
+        ch = chapters[k]
+        nxt = chapters[k + 1] if k + 1 < len(chapters) else None
+        if bare(ch) and nxt and nxt[0][0] in ("h1", "h2") and isinstance(nxt[0][1], str):
+            t, nt = " ".join(t for _, t in ch).strip(), nxt[0][1]
+            if _bm_norm(t) == _bm_norm(nt):
+                del chapters[k]
+                continue
+            if HEAD_LABEL.fullmatch(t):
+                nxt[0] = (nxt[0][0], f"{t.rstrip('.')}. {nt}")
+                del chapters[k]
+                continue
+        if bare(ch) and k > first_k and first and _bm_norm(" ".join(t for _, t in ch)).startswith(first):
+            del chapters[k]  # the half-title again, before a part
+            continue
+        k += 1
+
+
 def _structure(blocks, doc):
     """blocks -> chapters: [[(kind, text), ...], ...]. shared by /convert and the landing proof.
 
@@ -5770,7 +5955,15 @@ def _structure(blocks, doc):
                         r"^Publisher[’']s Note Springer Nature remains neutral|"
                         r"^jurisdictional claims in published maps and institutional affiliations", re.I)
     fn_more = re.compile(r"^Footnote (\d{1,3}) \(continued\)\s*")
+    body_low = {}  # page -> top of its lowest body-size paragraph
+    for p, y, sz, t in blocks:
+        if sz >= fn_cut and isinstance(t, str) and len(t) >= 80:
+            body_low[p] = max(body_low.get(p, 0), y)
     last_fn_page, open_note = -1, None  # open_note: (list, index) of the note the next small block extends
+
+    def _note_text(loc):
+        notes, k = loc
+        return notes[k][1] if isinstance(notes[k], tuple) else notes[k]
 
     def _note_add(loc, text):
         notes, k = loc
@@ -5895,11 +6088,32 @@ def _structure(blocks, doc):
                     c[0].add(p)
                     c[1] = max(c[1], len(t))
             title_sz = max((z for z, (ps, longest) in sizes.items() if len(ps) >= 3 and longest < 120), default=0)
+    # ponytail (Jon 12-01, Adorno): Routledge sets ~150 section heads ("THE QUALITATIVE MOMENT OF
+    # RATIONALITY") in capitals at 11pt on a 10pt body, under h2_cut; the outline lists chapters only,
+    # so the sections were plain paragraphs and missing from the contents. A size a step over the body
+    # used only by short capitals lines on 5+ pages is the section size.
+    sec_sz = 0
+    if not ocr:
+        cand = {}
+        for p, y, sz, t in blocks:
+            if sz > 0 and isinstance(t, str) and body * 1.04 <= sz < h2_cut:
+                c = cand.setdefault(round(sz, 1), [set(), 0, 0])
+                c[0].add(p)
+                c[1] += 1
+                letters = [ch for ch in t if ch.isalpha()]
+                if len(t) < 100 and letters and sum(ch.isupper() for ch in letters) >= 0.8 * len(letters) \
+                        and not SENT_END.search(t):
+                    c[2] += 1
+        sec_sz = max((z for z, (ps, n, caps) in cand.items()
+                      if len(ps) >= 5 and caps >= 0.9 * n and abs(z - title_sz) >= 0.06), default=0)
+    in_notes = [False]  # inside the back-of-book Notes: its "INTRODUCTION", "I. FREEDOM" group the notes
     # the printed contents page points at page numbers an e-book does not have, and its "Preface ix",
     # "Index" lines read as chapters (Jon 11-26, Dark Continents); with an outline _blocks drops it
     contents_pg = {p for p, y, sz, t in blocks if not bms and p < 15 and isinstance(t, str)
                    and CONTENTS_HEAD.fullmatch(t.strip()) and (sz >= h2_cut or title_sz and abs(sz - title_sz) < 0.06)}
-    bm_first = min(bms) if bms else 0
+    # "Book Cover", "Title", "Contents" bookmarks (Routledge e-library) are not where the book starts
+    bm_first = min((p for p, es in bms.items() if not all(BM_FRONT.fullmatch(e[2]) for e in es)),
+                   default=min(bms)) if bms else 0
     in_index = [False]  # inside the back-of-book index (its lowercase headwords are entries, Jon 11-26)
     bm_rest = None  # (page, norm) of a bookmark whose printed title came first: its subtitle lines go with it
     if bms:
@@ -5965,6 +6179,8 @@ def _structure(blocks, doc):
         if ocr and sz >= h2_cut and caps_title(t):
             return False  # a chapter title after a page that ends mid-sentence
         prev = cur[k][1]
+        if t[:1].islower() and re.search(r"\b(?:[A-Z]\.){2,}$", prev) and not list_item.match(t):
+            return True  # "men of comparable I.Q." / "should be able to ...": an abbreviation, not an end (Jon 12-01)
         if list_item.match(t) or SENT_END.search(prev) or VERSE_BREAK in t or VERSE_BREAK in prev:
             return False  # (a poem is a paragraph of its own: Jon 11-26)
         if in_index[0] and re.search(r"\d\s*$", prev):
@@ -5984,6 +6200,7 @@ def _structure(blocks, doc):
             cur.clear()
         cur_notes.clear()
     for pno, y, sz, t in blocks:
+        in_notes[0] = bool(cur) and cur[0][0] == "h1" and _bm_norm(cur[0][1]) in ("notes", "endnotes")
         if sz < 0:
             cur.append(("img", t))
             continue
@@ -6068,7 +6285,9 @@ def _structure(blocks, doc):
         # shortcut: marker + small font + bottom half is a heuristic; a numbered list set in
         # smaller type at the foot of a page can be moved into Notes. upgrade to a ruled-off
         # / superscript-marker check if that shows up in real books.
-        foot = sz < fn_cut and y > doc[pno].rect.height * 0.55 and body_pages[pno] >= 3
+        # ponytail (Jon 12-01, Adorno): a long note fills half the page and starts above the middle
+        # (y 208 of 612); small type under the page's last body paragraph is the foot all the same
+        foot = sz < fn_cut and (body_pages[pno] >= 3 or pno in body_low) and (y > doc[pno].rect.height * 0.55 or y > body_low.get(pno, 1e9))
         if foot and fn_more.match(t):
             # ponytail: Springer carries a long note onto the next page under "Footnote 1
             # (continued)", the label and the text as separate blocks. The text starts lowercase,
@@ -6095,6 +6314,19 @@ def _structure(blocks, doc):
             last_fn_page = pno
         elif foot and open_note and pno == last_fn_page and open_note[1] < len(open_note[0]):
             _note_add(open_note, t)  # an unmarked small block under a note: its address, its rest
+        elif foot and open_note and pno == last_fn_page + 1 and open_note[1] < len(open_note[0]) \
+                and (not SENT_END.search(_note_text(open_note))
+                     or (open_para() >= 0 and not SENT_END.search(cur[open_para()][1]))):
+            # ponytail (Jon 12-01, Adorno): a note left mid-sentence at a page foot runs on at the next
+            # page's foot with no marker; or the note ends a sentence and goes on as a new one under a
+            # body paragraph left open ("... Existentialism raises" / "Nominalism parted company ...").
+            # It went into the prose and cut the body paragraph in two
+            _note_add(open_note, t)
+            last_fn_page = pno
+        elif in_notes[0] and len(t) < 100 and caps_title(re.sub(r"^[IVXLC]+\.\s+", "", t)) and cur:
+            cur.append(("s2", t))  # "INTRODUCTION", "I. THE ONTOLOGICAL NEED" over their notes in the back
+        elif sec_sz and abs(sz - sec_sz) < 0.06 and len(t) < 100 and cur:
+            cur.append(("s2", t))
         elif sz < fn_cut and head_word.match(t) and not re.match(r"(chapter|part|book)\b", t, re.I):
             # ponytail: "Preface" in note type over its notes in the back (Jon 11-26) is no chapter
             cur.append(("p", t))
@@ -6155,6 +6387,7 @@ def _structure(blocks, doc):
                 del ch[k + 1]
                 continue
             k += 1
+    _tidy_heads(chapters, blocks)
     # a few words above the title ("OPEN FORUM", a journal's section label) were a chapter of
     # their own; put them under the title instead
     if len(chapters) > 1 and all(k == "p" for k, _ in chapters[0]) \
