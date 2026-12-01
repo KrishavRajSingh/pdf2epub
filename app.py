@@ -736,7 +736,7 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None) -> li
                 win[i] = _strip_pen(doc[i])
             except Exception:
                 win[i] = (doc[i].get_pixmap(dpi=150).tobytes("jpg", jpg_quality=88), False)
-        blank = {i for i in part if _blank_page(doc[i])}
+        blank = {i for i in part if _blank_page(doc[i])} if drive is None else set()  # a given reader reads all
         with ThreadPoolExecutor(DRIVE_THREADS) as ex:
             got = list(ex.map(lambda i: "" if i in blank else read_page(i, win[i][0]), part))
         for i, text in zip(part, got):
