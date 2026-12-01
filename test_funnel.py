@@ -482,6 +482,16 @@ def main():
     pdf2epub._job_sweep()
     assert client.get(f"/job/{jid}/epub").status_code == 404, "epub must be gone 10 min after the download"
     assert not got.exists()
+    # 12-01 P-paid-retry-502: after the grace the status says "taken", not 404, so a sleeping batch tab
+    # doesn't re-upload a book the reader already took from the mailed link
+    assert client.get(f"/job/{jid}").json()["state"] == "taken", "status must say taken after the download grace"
+    page = client.get("/").text
+    assert "s.state==='taken'" in page and "why:'batch-taken'" in page
+    tomb = pdf2epub.JOB_DIR / f"{jid}.json"
+    old = time.time() - pdf2epub.JOB_TTL - 60
+    os.utime(tomb, (old, old))
+    pdf2epub._job_sweep()
+    assert client.get(f"/job/{jid}").status_code == 404, "taken status must be swept after JOB_TTL"
 
     # 11-08: big paid scans run as one long job, never refused; a long-running job survives the 1h sweep
     assert pdf2epub.PAID_OCR_MAX_PAGES >= pdf2epub.SHELF_MAX_PAGES, "paid scans up to the paid page cap must OCR"

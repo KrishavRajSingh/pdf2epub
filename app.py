@@ -2453,10 +2453,12 @@ async function pollJob(j,tick){
   catch(e){if(e.status)throw e;continue}
   if(tick)tick(secs);
   if(s.state==='done'){end();window.lastCap=s.cap||'';return '/job/'+j+'/epub'}
+  if(s.state==='taken'){end();throw fail('taken','This book is done and was already downloaded, from the email link or another tab. Check your Downloads folder.')}
   if(s.state==='error'){end();throw fail(s.status,JSON.stringify({detail:s.detail}).slice(0,200))}
  }}
 // ponytail: any failure ends with "email it to us", so a broken book becomes a fixed one (and a test case)
-function failHtml(e){const t=String(e&&e.message||e||'Something went wrong.'),x=t.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+function failHtml(e){if(e&&e.status==='taken')return 'This book is done and was already downloaded, from the email link or another tab. Check your Downloads folder.';
+ const t=String(e&&e.message||e||'Something went wrong.'),x=t.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
  if(e&&e.status===429||/__SUPPORT__/.test(t))return x;
  return x+'<br><br>Email the PDF to <a href="mailto:__SUPPORT__?subject='+encodeURIComponent('PDF that failed on epub.ftak.net')+'">__SUPPORT__</a> so we can fix the converter for files like it. We rerun it once the fix is in and send you the download link.'}
 function clock(n){return Math.floor(n/60)+':'+String(n%60).padStart(2,'0')}
@@ -2942,7 +2944,8 @@ async function convertMany(){
   const fd=new FormData();fd.append('f',f);fd.append('title','');fd.append('author','');
   fd.append('email',document.getElementById('email').value);if(window.AI)fd.append('ai','1');
   try{const job=()=>runJob('/convert'+location.search,fd,{'X-V':V,'X-K':K},s=>show(i,f.name+' ('+clock(s)+')'));
-   let u;try{u=await job()}catch(e1){const st=+(e1&&e1.status)||0;if(e1&&e1.status==='read'||st&&![502,503].includes(st))throw e1;
+   let u;try{u=await job()}catch(e1){if(e1&&e1.status==='taken'){ok.push(f.name);ev('done',{why:'batch-taken'});continue}
+    const st=+(e1&&e1.status)||0;if(e1&&e1.status==='read'||st&&![502,503].includes(st))throw e1;
     show(i,f.name+' (server restarted, trying this book again in 30 s)');ev('fail',{status:String(st||'net'),why:'batch-retry'});
     await new Promise(z=>setTimeout(z,30000));u=await job()}  // ponytail (P-deploy 11-25): a restart used to skip the book for good
    const a=document.createElement('a');a.href=u;a.download=f.name.replace(/\.pdf$/i,'')+'.epub';
@@ -6509,8 +6512,13 @@ def job_file(jid: str):
 
 
 def _job_drop(jid: str):
-    for ext in ("epub", "json", "got", "name"):
+    for ext in ("epub", "got", "name"):
         (JOB_DIR / f"{jid}.{ext}").unlink(missing_ok=True)
+    # ponytail (12-01, P-paid-retry-502): Lowe took his 1,512-p book from the mailed link; 10 min later the job
+    # was gone, his sleeping tab woke, got 404 = "job lost" and re-uploaded the whole book (50 min of OCR again).
+    # a "taken" status (swept after JOB_TTL) tells the tab the book was already downloaded
+    if (JOB_DIR / f"{jid}.json").exists():
+        _job_write(jid, state="taken")
 
 
 @app.exception_handler(HTTPException)
