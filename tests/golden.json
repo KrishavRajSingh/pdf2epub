@@ -70,6 +70,14 @@
   "imgs": 0,
   "words": 1256
  },
+ "court_opinion": {
+  "path": "text",
+  "chapters": 1,
+  "headings": [],
+  "paragraphs": 1,
+  "imgs": 0,
+  "words": 952
+ },
  "latex_book": {
   "path": "text",
   "chapters": 1,

@@ -646,6 +646,24 @@ def make_latex_book():
     return d
 
 
+def make_court_opinion():
+    """bench31 11-28 (303 Creative v. Elenis, a Supreme Court slip opinion): running heads at 14% and
+    17% of a letter page, "Cite as: 600 U. S. ____ (2023)" beside the page number and "Opinion of the
+    Court" under it, below the 12% band, so they were glued into paragraphs 34 times. The first pages
+    (the syllabus) are set smaller than the opinion."""
+    d = _doc()
+    for k in range(8):
+        pg = d.new_page()
+        pg.insert_text((156, 122), str(k + 2), fontsize=9)
+        pg.insert_text((244, 122), "Cite as: 600 U. S. ____ (2023)" if k % 2 else "303 CREATIVE LLC v. ELENIS",
+                       fontsize=9)
+        pg.insert_text((263, 145), "Syllabus" if k < 3 else "Opinion of the Court", fontsize=9)
+        pg.insert_textbox(pymupdf.Rect(156, 156, 456, 720),
+                          ("continued here and " if k else "") + PROSE * (5 if k < 3 else 4) + "and this sentence runs on to the",
+                          fontsize=9 if k < 3 else 11)
+    return d
+
+
 def _press_page(d, foot=None, top=54):
     """A 432x648 university-press page of 10.5pt prose with a 9pt running foot at y=588."""
     pg = d.new_page(width=432, height=648)
@@ -930,6 +948,10 @@ CASES = {
     # 11-22 QA: footer + drop cap + page-end joins on an ebook-site PDF
     "ebook_site": (make_ebook_site, {"path": "text", "has": ["It was a bright cold day", "the start of page 2"],
                                      "hasnt": ["Free eBooks", " t was a bright"], "ch_max": 2, "h_min": 2}),
+    # bench31 11-28: court slip opinion, running heads at 14-17% of the page
+    "court_opinion": (make_court_opinion, {"path": "text", "has": ["continued here", "clocks were striking"],
+                                           "hasnt": ["Cite as", "Opinion of the Court", "CREATIVE LLC",
+                                                     "Syllabus"]}),
     # 11-22 QA: section running head at y~61 on a letter page
     "latex_book": (make_latex_book, {"path": "text", "has": ["the continued here", "Chapter 1"],
                                      "hasnt": ["Getting started", "Section number"], "ch_max": 1}),

@@ -4357,6 +4357,14 @@ ADOBE_CASE = str.maketrans({0xF6AE: "(", 0xF6AF: ")", 0xF6BA: "-", 0xF6BC: "\u20
                             0xF6DC: "1", 0xF63A: "2", 0xF63B: "3", 0xF63C: "4", 0xF63D: "5", 0xF63E: "6"})
 ADOBE_PRO = re.compile(r"Pro-|Pro$|Pro[A-Z]")  # WarnockPro-Regular, MinionPro-It, ArnoPro
 
+# ponytail (bench31 11-28: NIST SP 800-63B, a Supreme Court opinion): Word lists set their bullets in
+# Symbol or Wingdings, and the text layer keeps the font's private-use code, so Kindle showed a box
+# before every list item (102 in NIST). Only these fonts, only the bullet shapes seen in real files.
+SYMBOL_BULLETS = str.maketrans({0xF0B7: "\u2022", 0xF06C: "\u25cf", 0xF06E: "\u25aa", 0xF071: "\u25aa",
+                                0xF075: "\u25c6", 0xF076: "\u25c6", 0xF077: "\u25c6", 0xF0A7: "\u25aa",
+                                0xF0D8: "\u27a2", 0xF0FC: "\u2713", 0xF0E0: "\u2192"})
+SYMBOL_FONT = re.compile(r"Symbol|Wingdings", re.I)
+
 
 def _fix_line(line, ligmap):
     # real ligature chars (U+FB01 "ﬁ") break search and fonts without the glyph: plain letters
@@ -4364,6 +4372,8 @@ def _fix_line(line, ligmap):
         sp["text"] = sp["text"].translate(PRESENTATION_LIGS)
         if ADOBE_PRO.search(sp["font"]):  # (an icon font uses the same codes for pictures)
             sp["text"] = sp["text"].translate(ADOBE_CASE)
+        elif SYMBOL_FONT.search(sp["font"]):
+            sp["text"] = sp["text"].translate(SYMBOL_BULLETS)
     if not ligmap or not any(sp["font"] in ligmap for sp in line["spans"]):
         return
     t = "".join(sp["text"] for sp in line["spans"])
@@ -6156,6 +6166,22 @@ def _structure(blocks, doc):
         if sz > 0 and isinstance(t, str) and y < min(ph * 0.12, body_top - 4) and len(t) < 90 and sz < h2_cut:
             head_rows.setdefault(round(y / 2), set()).add(p)
     run_rows = {r for r, ps in head_rows.items() if len(ps) >= max(3, n * 0.3)}
+    # ponytail (bench31 11-28, Supreme Court slip opinion): the running heads sit lower, "Cite as: 600 U. S.
+    # ____ (2023)" at 14% of the page and "Opinion of the Court" / "SOTOMAYOR, J., dissenting" at 17%, and
+    # were glued into paragraphs 34 times. Below the 12% band a place alone is not enough (a section
+    # heading at the top of each page sits there too, routledge case), so the same words, numbers aside,
+    # must stand above that page's own text on 3+ pages. Only pages with prose count: an index page's
+    # entries ("assemblage 3, 40") repeat the same way.
+    text_top = {}  # where prose of any size starts on the page (a syllabus is set smaller than the opinion)
+    for p, y, sz, t in blocks:
+        if sz > 0 and isinstance(t, str) and len(t) > 40:
+            text_top[p] = min(y, text_top.get(p, y))
+    mid_pages = {}
+    for p, y, sz, t in blocks:
+        if sz > 0 and isinstance(t, str) and p in text_top and ph * 0.12 <= y < min(ph * 0.2, text_top[p] - 4) \
+                and len(t) < 90 and sz < h2_cut and re.search(r"[A-Za-z]{3}", t):
+            mid_pages.setdefault(digits(t).strip(), set()).add(p)
+    mid_heads = {k for k, ps in mid_pages.items() if len(ps) >= max(3, n * 0.1)}
     # ponytail: an essay collection (Schizoanalytic Cartographies, Jon 11-23) foots each essay with its
     # own title and the page number ("The Refrains of Being and Sense 193", "xvi Translator's
     # Introduction"), so each one is on 6-10 pages, under the 20% cut, and they were glued into the
@@ -6343,6 +6369,9 @@ def _structure(blocks, doc):
             continue  # a footer/head with a symbol-font page number, or that glyph alone (11-22)
         if run_rows and sz < h2_cut and len(t) < 90 and {round(y / 2) - 1, round(y / 2), round(y / 2) + 1} & run_rows \
                 and not ocr:
+            continue
+        if mid_heads and not ocr and sz < h2_cut and pno in text_top and ph * 0.12 <= y < min(ph * 0.2, text_top[pno] - 4) \
+                and digits(t).strip() in mid_heads and not re.match(r"(chapter|part|book)\b", t, re.I):
             continue
         if y > foot_y and sz < fn_cut and len(t) < 80 and run_foots and foot_key(t) in run_foots:
             continue

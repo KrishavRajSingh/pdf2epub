@@ -1,0 +1,21 @@
+christmas-carol        ours     paras=  672 mid=   0 pnum=  0 heads=   0 lost=  0.7% hyph=  2 garb=   0 headtx=  0  CLEAN
+christmas-carol        calibre  paras= 1866 mid=1023 pnum=  0 heads=   0 lost=  0.7% hyph=162 garb=   0 headtx=  0  lines,hyph
+fcm200                 ours     paras=  616 mid=   8 pnum=  0 heads=   4 lost=  3.9% hyph=  0 garb=   0 headtx=  0  heads,lost
+fcm200                 calibre  paras= 1529 mid= 904 pnum=  0 heads=  81 lost=  0.5% hyph= 34 garb=   0 headtx=  0  lines,heads,hyph
+fed-fsr-2024-04        ours     paras=  400 mid=   0 pnum=  0 heads=   1 lost=  3.4% hyph=  1 garb=   0 headtx=  0  lost
+fed-fsr-2024-04        calibre  paras= 2131 mid= 723 pnum=186 heads=  56 lost=  0.2% hyph=105 garb=   0 headtx=  0  lines,pnum,heads,hyph
+gatsby                 ours     paras= 1511 mid=   0 pnum=  0 heads=   0 lost=  0.1% hyph=  0 garb=   0 headtx=  0  CLEAN
+gatsby                 calibre  paras= 1683 mid=  10 pnum=  0 heads=   0 lost=  0.7% hyph=  0 garb=   0 headtx=  0  split
+heart-of-darkness      ours     paras=  223 mid=   0 pnum=  0 heads=   0 lost=  0.1% hyph=  0 garb=   0 headtx=  0  CLEAN
+heart-of-darkness      calibre  paras=  277 mid=  46 pnum=  0 heads=   0 lost=  0.7% hyph=  6 garb=   0 headtx=  0  split,hyph
+irs501                 ours     paras=  972 mid=   7 pnum=  0 heads=   1 lost=  0.6% hyph=  0 garb=   0 headtx=  0  CLEAN
+irs501                 calibre  paras=  824 mid= 357 pnum=  0 heads=  33 lost=  0.2% hyph=342 garb=   0 headtx=  0  lines,heads,hyph
+llama                  ours     paras=  558 mid=   0 pnum=  0 heads=   0 lost=  1.8% hyph=  0 garb=   0 headtx=  0  CLEAN
+llama                  calibre  paras= 1093 mid= 439 pnum=  2 heads=   0 lost=  1.0% hyph= 91 garb=   0 headtx=  0  lines,hyph
+nist80063b             ours     paras=  806 mid=   2 pnum=  0 heads=  18 lost=  0.5% hyph=  2 garb=   5 headtx=  0  heads,garbage
+nist80063b             calibre  paras= 2032 mid= 856 pnum= 13 heads= 104 lost=  0.1% hyph= 19 garb= 106 headtx=  0  lines,pnum,heads,hyph,garbage
+sbert                  ours     paras=  140 mid=   0 pnum=  0 heads=   0 lost=  0.8% hyph=  0 garb=   0 headtx=  0  CLEAN
+sbert                  calibre  paras=  537 mid= 256 pnum=  0 heads=   8 lost=  1.5% hyph= 91 garb=   0 headtx=  0  lines,heads,hyph
+scotus-303creative     ours     paras=  361 mid=   0 pnum=  0 heads=  69 lost=  0.6% hyph=  1 garb=   9 headtx=  0  heads,garbage
+scotus-303creative     calibre  paras=  772 mid= 326 pnum=  8 heads=  69 lost=  0.5% hyph= 98 garb=   9 headtx=  0  lines,pnum,heads,hyph,garbage
+clean books: {'ours': 6, 'calibre': 0}
