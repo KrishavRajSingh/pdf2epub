@@ -472,6 +472,8 @@ def _sharp_page(img: bytes, lang: str) -> str | None:
             "messages": [{"role": "user", "content": [
                 {"type": "text", "text": prompt},
                 {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(img).decode()}}]}]}
+    if time.time() < _AI_BROKE["until"]:
+        return None  # out of credits: Drive / Tesseract keep the page, no 2 wasted calls per page
     for _ in range(2):
         try:
             r = urllib.request.Request("https://openrouter.ai/api/v1/chat/completions", json.dumps(body).encode(),
@@ -486,7 +488,31 @@ def _sharp_page(img: bytes, lang: str) -> str | None:
                 return text
         except Exception as e:
             print(f"sharp: {type(e).__name__}: {str(e)[:120]}", flush=True)
+            if getattr(e, "code", None) == 402:
+                _ai_out_of_credits()
+                return None
     return None
+
+
+_AI_BROKE = {"until": 0.0, "mailed": 0.0}
+AI_PAUSE = 600  # seconds to skip AI reads after OpenRouter says 402
+
+
+def _ai_out_of_credits():
+    """ponytail (12-05): OpenRouter ran dry 12-02 11:54 → 12-04 19:11 UTC; 12,180 page calls failed silently for
+    55 h while paid scans fell back to Drive. Pause the AI for 10 min per 402 and mail the owner once per 6 h."""
+    now = time.time()
+    with _SHARP_LOCK:
+        _AI_BROKE["until"] = now + AI_PAUSE
+        mail = now - _AI_BROKE["mailed"] > 6 * 3600
+        if mail:
+            _AI_BROKE["mailed"] = now
+    if mail:
+        event("ai_out_of_credits", None)
+        threading.Thread(target=_send_mail, daemon=True, args=(
+            SHELF_MAIL, "pdf2epub: OpenRouter is out of credits",
+            "OpenRouter answered 402 Payment Required. AI page reading is paused; scans fall back to Drive OCR "
+            "until credits are added at https://openrouter.ai/settings/credits")).start()
 
 
 def sharp_pages(doc, layout: list, confs: dict, lang: str, key: str, read=None, img=None) -> int:
@@ -6656,7 +6682,31 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
     # ponytail: off the event loop, so one heavy book no longer freezes the site for everyone else
     return await run_in_threadpool(traced)
 
+def _proc_start(pid: int) -> str:
+    """Kernel start time of a process ("" where /proc is missing), so a reused pid is not mistaken for ours."""
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
+    except (OSError, IndexError):
+        return ""
+
+
+_PROC = f"{os.getpid()}:{_proc_start(os.getpid())}"
+
+
+def _proc_alive(tag: str) -> bool:
+    try:
+        pid, start = tag.split(":", 1)
+        os.kill(int(pid), 0)
+    except ProcessLookupError:
+        return False
+    except (ValueError, PermissionError):
+        return True  # unreadable tag or someone else's process: don't call it dead
+    return not start or _proc_start(int(pid)) == start
+
+
 def _job_write(jid: str, **state):
+    if state.get("state") in ("queued", "running"):
+        state["proc"] = _PROC  # ponytail (12-05, P-worker-death): which uvicorn worker owns the job
     tmp = JOB_DIR / f"{jid}.json.tmp"
     tmp.write_text(json.dumps({"t": time.time(), **state}))
     tmp.replace(JOB_DIR / f"{jid}.json")
@@ -6734,9 +6784,21 @@ def _job_path(jid: str, ext: str) -> Path:
 def job_status(jid: str):
     p = _job_path(jid, "json")
     try:
-        return JSONResponse(json.loads(p.read_text()), headers={"Cache-Control": "no-store"})
+        s = json.loads(p.read_text())
     except (OSError, ValueError):
         raise HTTPException(404, "no such job")
+    # ponytail (12-05, P-worker-death): a uvicorn worker died mid-book (no traceback, twice: 12-01, 12-05 on
+    # ysvsr's paid batch) and its jobs said "running" until the tab gave up hours later. A dead owner = 503,
+    # which the batch page retries after 30 s and the single page answers with "email it to us"
+    if s.get("state") in ("queued", "running") and s.get("proc") and not _proc_alive(s["proc"]):
+        s = {"t": time.time(), "state": "error", "status": 503,
+             "detail": "the server restarted while converting this book. Upload it again; it is not your file"}
+        try:
+            _job_write(jid, **s)
+        except OSError:
+            pass
+        event("job_orphaned", None, job=jid[:6])
+    return JSONResponse(s, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/job/{jid}/epub")

@@ -504,6 +504,46 @@ def main():
     os.utime(pdf2epub.JOB_DIR / f"{run}.json", (old, old))
     pdf2epub._job_sweep()
     assert client.get(f"/job/{run}").json()["state"] == "running", "sweep killed a running long job"
+    # 12-05 P-worker-death: a uvicorn worker died mid-book and its jobs said "running" for hours (ysvsr's paid
+    # batch). Live owner = still running; dead owner = 503, which the batch page retries after 30 s
+    assert pdf2epub.json.loads((pdf2epub.JOB_DIR / f"{run}.json").read_text())["proc"] == pdf2epub._PROC
+    dead = "deadwork" + "z" * 20
+    pdf2epub._job_write(dead, state="running")
+    st = pdf2epub.json.loads((pdf2epub.JOB_DIR / f"{dead}.json").read_text())
+    import subprocess as _sp
+    gone = _sp.Popen(["true"]); gone.wait()  # a pid that has exited
+    st["proc"] = f"{gone.pid}:"
+    (pdf2epub.JOB_DIR / f"{dead}.json").write_text(pdf2epub.json.dumps(st))
+    r = client.get(f"/job/{dead}").json()
+    assert r["state"] == "error" and r["status"] == 503, r
+    assert client.get(f"/job/{dead}").json()["state"] == "error", "orphan status must stay an error"
+    st["proc"] = f"{os.getpid()}:wrongstart"  # pid reused by another process after a restart
+    pdf2epub._job_write("reused" + "z" * 20, state="running")
+    (pdf2epub.JOB_DIR / f"reused{'z' * 20}.json").write_text(pdf2epub.json.dumps(dict(st, state="running")))
+    if Path(f"/proc/{os.getpid()}/stat").exists():
+        assert client.get(f"/job/reused{'z' * 20}").json()["state"] == "error", "reused pid read as the owner"
+    page = client.get("/").text
+    assert "![502,503].includes(st)" in page, "batch page must retry a 503 (server restarted)"
+    # 12-05: OpenRouter 402 (out of credits) pauses AI reads and mails once, instead of 2 failed calls per page
+    calls, mails = [], []
+    real_open, real_mail = pdf2epub.urllib.request.urlopen, pdf2epub._send_mail
+    def no_credit(*a, **k):
+        calls.append(1)
+        raise pdf2epub.urllib.error.HTTPError("u", 402, "Payment Required", {}, None)
+    pdf2epub.urllib.request.urlopen = no_credit
+    pdf2epub._send_mail = lambda *a: mails.append(a) or ("x", "")
+    try:
+        assert pdf2epub._sharp_page(b"jpg", "en") is None and len(calls) == 1, calls
+        assert pdf2epub._sharp_page(b"jpg", "en") is None and len(calls) == 1, "AI called again while paused"
+        time.sleep(0.2)
+        assert len(mails) == 1 and "OpenRouter" in mails[0][1], mails
+        pdf2epub._AI_BROKE["until"] = 0
+        pdf2epub._sharp_page(b"jpg", "en")
+        time.sleep(0.2)
+        assert len(calls) == 2 and len(mails) == 1, "second 402 within 6 h must not mail again"
+    finally:
+        pdf2epub.urllib.request.urlopen, pdf2epub._send_mail = real_open, real_mail
+        pdf2epub._AI_BROKE.update(until=0.0, mailed=0.0)
     # 11-08: every failure tells the reader to mail the PDF in
     for path in ("/", "/pt/", "/es/", "/scan", "/shelf"):
         page = client.get(path).text
