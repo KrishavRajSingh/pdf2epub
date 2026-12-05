@@ -594,6 +594,13 @@ def dave_feedback():
     assert not pdf2epub._flat_region(page, pymupdf.Rect(150, 200, 270, 320))  # a photo
     assert pdf2epub._strip_used_head("9c L. P. HARTLEY", ["L. P. HARTLEY"]) == ""
     assert pdf2epub._strip_used_head("1930 was a dry year", ["L. P. HARTLEY"]) is None
+    body = "He was proud of himself. At last he had done what he meant to do, and he turned up " * 5
+    pages = pdf2epub._drop_signatures([body + "\n\nB", "the collar of his coat. " * 10,
+                                       "Flavia Richardson is well-known as a writer.\n\nD*",
+                                       body + "\n\n137\n\nE*", body + "\n\nV", "The silence extended. " * 10,
+                                       body + "\n\nX", "into nothingness. " * 10])
+    assert pages[0] == body.rstrip() and pages[2].endswith("writer.") and pages[3] == body.rstrip(), pages[:4]
+    assert pages[4].endswith("V") and pages[6] == body.rstrip(), pages[4:]  # V before a new sentence: a numeral
     print("ok dave_feedback")
 
 

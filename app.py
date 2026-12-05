@@ -2076,11 +2076,41 @@ def _story_numbers(pages: list[str]) -> bool:
     return len(nums) >= 3
 
 
+SIGNATURE = re.compile(r"[A-Z]\d?\*?")
+
+
+def _drop_signatures(pages: list[str]) -> list[str]:
+    """Pages without the printer's sheet letter at their foot ("B", "B*", "C 2").
+
+    ponytail: old books letter the first page of each sheet; the scan read keeps it as the page's
+    last line, so it stood alone in the text ("D*") or, once the paragraph went on across the page,
+    glued to it: "B the collar of his coat" (Century of Creepy Stories, 36 marks, 12-05). A bare
+    I, V or X can be a section number that starts the next page's story, so it only goes when the
+    next page carries on mid-sentence."""
+    out = list(pages)
+    for i, txt in enumerate(pages):
+        paras = _page_paras(txt)
+        if len(paras) < 2 or not SIGNATURE.fullmatch(paras[-1]) or len(txt.split()) < 80 and "*" not in paras[-1]:
+            continue  # a starred letter ("D*") is a sheet mark even under a short author's note
+        if paras[-1] in "IVX":
+            nxt = next((q for q in _page_paras(pages[i + 1]) if not FOLIO.fullmatch(q) and len(q) > 50), "") \
+                if i + 1 < len(pages) else ""
+            if not nxt[:1].islower():
+                continue
+        cut = txt.rstrip()
+        cut = cut[: len(cut) - len(paras[-1])].rstrip()
+        if re.fullmatch(r"\d{1,4}", paras[-2]):  # the page number printed beside it ("137", "2")
+            cut = cut[: len(cut) - len(paras[-2])].rstrip()
+        out[i] = cut
+    return out
+
+
 def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None = None):
     """Tesseract text -> same (kind, text) rows the text path emits. toc: {page index: title}
     from the PDF's own bookmarks, used as chapter breaks when present."""
     # ponytail: paragraphs = tesseract blank-line blocks, headings by keyword/CAPS — no layout model needed for prose
     chapters, cur = [], []
+    pages = _drop_signatures(pages)
     heads = _running_heads(pages)
     chapter_heads = _chapter_heads(pages)
     contents = _contents_keys(pages)
