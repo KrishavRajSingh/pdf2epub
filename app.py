@@ -2529,6 +2529,8 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
     epub.write_epub(buf, book)
     return buf.getvalue()
 
+HEAD_B = 'PDF a mess on your Kindle or Kobo? Get it as a <span class="em">real book</span>.'
+
 TRACK_JS = r"""// ponytail: a random id in localStorage joins this visit to its convert, paywall and payment in
 // /funnel. no cookie, no account, never sent anywhere but this site
 let V='',SRC='direct';
@@ -2580,8 +2582,14 @@ function failHtml(e){if(e&&e.status==='taken')return 'This book is done and was 
  return x+'<br><br>Email the PDF to <a href="mailto:__SUPPORT__?subject='+encodeURIComponent('PDF that failed on epub.ftak.net')+'">__SUPPORT__</a> so we can fix the converter for files like it. We rerun it once the fix is in and send you the download link.'}
 function clock(n){return Math.floor(n/60)+':'+String(n%60).padStart(2,'0')}
 function ev(n,x){try{navigator.sendBeacon('/e',JSON.stringify(Object.assign({n:n,v:V,src:SRC},x||{})))}catch(e){}}
-ev('view',{path:location.pathname});
-""".replace("__SUPPORT__", SHELF_MAIL)
+// ponytail (12-05, P-gift-kindle): headline test on the English landing. B names the pain and who
+// it is for (gabrielbuzziv's rule: pain + who + promise). half the visitors, kept per browser, ?h=a|b
+// forces one. the view beacon carries h; checkouts join it by v. readout 12-19
+let H='';try{if(location.pathname==='/'&&document.documentElement.lang==='en'){const f=new URLSearchParams(location.search).get('h');
+ H=(f==='a'||f==='b')?f:(localStorage.getItem('h')||(Math.random()<.5?'a':'b'));localStorage.setItem('h',H);
+ const h1=document.querySelector('.hero h1');if(H==='b'&&h1)h1.innerHTML=HEAD_B}}catch(e){}
+ev('view',Object.assign({path:location.pathname},H?{h:H}:{}));
+""".replace("__SUPPORT__", SHELF_MAIL).replace("HEAD_B", json.dumps(HEAD_B))
 
 PAGE_CSS = """
 :root{--bg:#faf7f0;--panel:#fffdf8;--well:#f4f0e7;--line:#e4ded2;--line2:#d3ccbe;
@@ -3951,7 +3959,7 @@ async def beacon(request: Request):
     v = str(d.get("v") or "")
     if n not in BEACONS or not re.fullmatch(r"[0-9A-Za-z]{8,40}", v) or is_bot(ua_of(request)):
         return Response(status_code=204)
-    extra = {k: str(d[k])[:80] for k in ("src", "why", "status", "cid", "path") if d.get(k)}
+    extra = {k: str(d[k])[:80] for k in ("src", "why", "status", "cid", "path", "h") if d.get(k)}
     _write(json.dumps({"t": datetime.now(timezone.utc).isoformat(), "ev": n, "v": v,
                        "ua": ua_of(request)[:120], "cc": cc_of(request), **extra}))
     return Response(status_code=204)

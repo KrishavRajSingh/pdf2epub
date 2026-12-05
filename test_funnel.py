@@ -732,3 +732,28 @@ def test_credit_pack():
 
 if __name__ == "__main__":
     test_credit_pack()
+
+
+def test_headline_split():
+    # 12-05 (P-gift-kindle): English landing splits visitors between two headlines, the view beacon logs h
+    from fastapi.testclient import TestClient
+    import app as a
+    c = TestClient(a.app)
+    html = c.get("/").text
+    assert "localStorage.setItem('h',H)" in html and "on your Kindle or Kobo?" in html
+    assert "h1.innerHTML" in html and "Your PDF, as a <span class=\"em\">real book</span>." in html  # A stays the served HTML
+    assert "lang==='en'" in html  # other languages keep their own headline
+    seen = []
+    real = a._write
+    a._write = seen.append
+    try:
+        r = c.post("/e", content=b'{"n":"view","v":"abcdefgh12","h":"b","path":"/"}',
+                   headers={"user-agent": "Mozilla/5.0 (Macintosh) Safari/605"})
+    finally:
+        a._write = real
+    assert r.status_code == 204 and seen and json.loads(seen[-1])["h"] == "b", seen
+    print("ok — headline split: B swapped in client-side, h logged on the view")
+
+
+if __name__ == "__main__":
+    test_headline_split()
