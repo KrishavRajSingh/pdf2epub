@@ -459,6 +459,20 @@ AI_NO_TEXT = re.compile(r"^(?:(?:this|the) page (?:contains|has) no (?:printed |
 AI_UNREAD = re.compile(r"\[\?\]")
 
 
+def _made_up(text: str, layer: str) -> bool:
+    """An AI page read that the scan's own OCR layer does not back up: invented, not read.
+
+    ponytail: on blank leaves with show-through and on portrait plates the vision model writes a page
+    of its own ("The following is a list of the principal officers of the United States...", 9 pages
+    of Century of Creepy Stories, 12-05; each new wording slipped past AI_NO_TEXT). Real pages share
+    94-99% of their 4+ letter words with even an old layer, the worst-scanned 24%; made-up pages 0%."""
+    said = [w.lower() for w in re.findall(r"[A-Za-z]{4,}", text)]
+    seen = {w.lower() for w in re.findall(r"[A-Za-z]{4,}", layer)}
+    if len(said) < 5 or len(said) < 30 and len(seen) < 5:
+        return False  # too little to judge (a title page whose layer is empty)
+    return sum(w in seen for w in said) < 0.1 * len(said)
+
+
 def _sharp_page(img: bytes, lang: str) -> str | None:
     """One page image read by the vision model; None on any failure (the Tesseract text stays)."""
     import base64
@@ -785,6 +799,8 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None) -> li
         for i, text in zip(part, got):
             if IA_NOTICE.search(doc[i].get_text()):
                 text = ""  # the archive's own "Digitized by" page, not the book
+            elif i in ai_used and text and _made_up(text, doc[i].get_text()):
+                text = ""  # a blank or picture page the AI wrote a page for
             if text is None:
                 failed += 1
             elif text:
@@ -1543,13 +1559,37 @@ def _scan_figures(doc, pages, pics: dict | None = None):
         figs[i] = _fig_bytes(doc[i].get_pixmap(dpi=SCAN_FIG_DPI))
     return figs
 
+def _region_spread(page, rect) -> float:
+    """Grey-level spread of a page region at 50 dpi (paper alone is low, a photo high)."""
+    from PIL import Image, ImageStat
+    try:
+        pm = page.get_pixmap(dpi=50, clip=rect)
+        return ImageStat.Stat(Image.frombytes("RGB", (pm.width, pm.height), pm.samples).convert("L")).stddev[0]
+    except Exception:
+        return 99.0
+
+
+def _flat_region(page, rect, sd: float | None = None) -> bool:
+    """A 'picture' that is only paper: a stain, yellowed shading or a scrap of print by the edge.
+
+    ponytail: old library scans tint the paper unevenly, so _scan_photos found 462 pictures in a
+    1,182-page anthology with none (Century of Creepy Stories, 12-05: empty brown boxes and cut
+    "in the room" scraps in the text). Real photos and framed boxes (Ageless Spine, 191) have a
+    grey-level spread of 16.8+; these 1.8-17.7, the high ones all at the page edge."""
+    sd = _region_spread(page, rect) if sd is None else sd
+    r = page.rect
+    edge = rect.x0 < r.x0 + r.width * 0.02 or rect.x1 > r.x1 - r.width * 0.02 \
+        or rect.y0 < r.y0 + r.height * 0.02 or rect.y1 > r.y1 - r.height * 0.02
+    return sd < 16 or edge and sd < 18
+
+
 def layer_pics(doc) -> dict:
     """Photo boxes (page fractions) on a scan that carries an OCR layer, for _scan_figures.
 
     ponytail: the Drive re-read (11-21) passed no picture boxes, so layer scans lost every photo
     the text path had found: Ageless Spine 206 pictures -> 0 (Spiritual-Willow2778, 11-25)."""
     known = Counter(w.lower() for pg in doc for w in WORD3.findall(pg.get_text("text")))
-    out = {}
+    found, flat = {}, 0
     for i, page in enumerate(doc):
         if page.rotation:
             continue
@@ -1557,7 +1597,16 @@ def layer_pics(doc) -> dict:
             rs = _scan_photos(page, page.get_text("dict")["blocks"], known)
         except Exception:
             continue
-        r = page.rect
+        found[i] = [(p, _region_spread(page, p)) for p in rs]
+        flat += sum(_flat_region(page, p, sd) for p, sd in found[i])
+    # ponytail: when nearly every 'picture' in a book is bare paper, the finder is reading the paper's
+    # tint, and the few left over are print scraps too (Century of Creepy Stories: 457 of 462, the
+    # other 5 spread 17-19); a real photo there still stands out (25+).
+    stained = flat >= 20 and flat >= 0.8 * sum(len(v) for v in found.values())
+    out = {}
+    for i, got in found.items():
+        page, r = doc[i], doc[i].rect
+        rs = [p for p, sd in got if not _flat_region(page, p, sd) and not (stained and sd < 25)]
         if rs:
             out[i] = [((p.x0 - r.x0) / r.width, (p.y0 - r.y0) / r.height,
                        (p.x1 - r.x0) / r.width, (p.y1 - r.y0) / r.height) for p in rs]
@@ -1809,6 +1858,8 @@ def _strip_used_head(text: str, used: list) -> str | None:
     """text without a leading running head of a title in `used` (CAPS, a near spelling, maybe its
     page number): "" when the line is only that head, None when it does not start with one."""
     words = text.split()
+    if len(words) > 1 and len(words[0]) <= 4 and any(c.isdigit() for c in words[0]):
+        words = words[1:]  # ponytail: a page number misread with a letter in it: "9c L. P. HARTLEY" (590, 12-05)
     for t in used:
         n = len(t.split())
         if not n:

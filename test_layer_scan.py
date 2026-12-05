@@ -570,7 +570,35 @@ def blank_page_unread():
     print("ok blank_page_unread")
 
 
+def dave_feedback():
+    """Century of Creepy Stories, Dave's read (12-05): made-up AI pages, paper-stain 'pictures',
+    a running head after a misread page number."""
+    layer = "seriously of the possibility some day too when she is groping her way through that other world " * 3
+    real = "seriously; of the possibility some day, too-when she is groping her way through that other world " * 3
+    made = "The following is a list of the principal officers of the United States, with the dates of " \
+           "their appointment, and the duration of their service. PRESIDENTS. George Washington, of Virginia"
+    assert not pdf2epub._made_up(real, layer) and pdf2epub._made_up(made, "ve Minis Yo auiine oan wedinont ae bh dees wrsagerey rorkgey Bias atte sate Fedele")
+    assert pdf2epub._made_up(made * 2, "")  # an empty layer and a long page: still made up
+    assert not pdf2epub._made_up("A CENTURY OF CREEPY STORIES Made and Printed in Great Britain", "")  # too short to judge
+    import pymupdf
+    from PIL import Image
+    doc = pymupdf.open()
+    page = doc.new_page(width=400, height=600)
+    page.draw_rect(pymupdf.Rect(0, 0, 400, 600), color=None, fill=(0.85, 0.78, 0.65))  # yellowed paper
+    rnd = __import__("random").Random(1)
+    photo = Image.new("L", (120, 120))
+    photo.putdata([rnd.choice((20, 120, 230)) for _ in range(120 * 120)])
+    buf = io.BytesIO(); photo.save(buf, "PNG")
+    page.insert_image(pymupdf.Rect(150, 200, 270, 320), stream=buf.getvalue())
+    assert pdf2epub._flat_region(page, pymupdf.Rect(0, 450, 160, 600))  # a stain at the page foot
+    assert not pdf2epub._flat_region(page, pymupdf.Rect(150, 200, 270, 320))  # a photo
+    assert pdf2epub._strip_used_head("9c L. P. HARTLEY", ["L. P. HARTLEY"]) == ""
+    assert pdf2epub._strip_used_head("1930 was a dry year", ["L. P. HARTLEY"]) is None
+    print("ok dave_feedback")
+
+
 if __name__ == "__main__":
+    dave_feedback()
     anthology_groups()
     blank_page_unread()
     ai_first()
