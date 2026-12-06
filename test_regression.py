@@ -911,6 +911,42 @@ def make_routledge():
     return d
 
 
+def make_tax_table_page():
+    """IRS Pub 501 (bench31, 12-07): a bookmarked book whose page 2 holds prose plus a filing chart whose
+    rows end in numbers ("under 65  $15,750"). Five such lines made the page a printed contents page,
+    and the whole page was dropped."""
+    d = _doc()
+    d.new_page().insert_textbox(pymupdf.Rect(72, 72, 520, 700), "Who Must File. " + PROSE * 6, fontsize=10)
+    pg = d.new_page()
+    pg.insert_text((72, 80), "Reminders", fontsize=12)
+    pg.insert_textbox(pymupdf.Rect(72, 95, 520, 400), "Future developments come first here. " + PROSE * 5, fontsize=10)
+    for j, (who, age, amt) in enumerate((("single", "under 65", "15,750"), ("head of household", "under 65", "23,625"),
+                                          ("married filing jointly", "under 65", "31,500"),
+                                          ("qualifying surviving spouse", "under 65", "31,500"), ("married filing separately", "under 65", "5"))):
+        pg.insert_text((72, 430 + j * 16), who, fontsize=9)  # chart cells are separate lines, as in the IRS file
+        pg.insert_text((250, 430 + j * 16), age, fontsize=9)
+        pg.insert_text((380, 430 + j * 16), f"${amt}", fontsize=9)
+    d.new_page().insert_textbox(pymupdf.Rect(72, 72, 520, 700), "Filing Status. " + PROSE * 6, fontsize=10)
+    d.set_toc([[1, "Who Must File", 1], [1, "Reminders", 2], [1, "Filing Status", 3]])
+    return d
+
+
+def make_magazine_columns():
+    """Full Circle #200 (bench31, 12-07): a landscape magazine page in three narrow prose columns.
+    Short lines side by side read as table rows, and 12 of 67 pages went in as whole-page pictures."""
+    d = _doc()  # a wide-column editorial page sets the body size, as the magazine's other pages do
+    d.new_page(width=842, height=595).insert_textbox(pymupdf.Rect(40, 60, 800, 560), PROSE * 8, fontsize=12)
+    words = (PROSE * 3).split()
+    for k in range(2):
+        pg = d.new_page(width=842, height=595)
+        pg.insert_text((100, 50), f"COMMAND AND CONQUER PART {k + 1}", fontsize=24)
+        for c in range(3):
+            pg.insert_textbox(pymupdf.Rect(14 + c * 275, 90, 14 + c * 275 + 195, 370),
+                              f"Column {c + 1} of page {k + 1} begins. " + " ".join(words[c * 20:c * 20 + 60]),
+                              fontsize=12)
+    return d
+
+
 CASES = {
     "routledge": (make_routledge, {
         "path": "text", "has": ["Ratio is not merely λόγος, an ascent"],
@@ -1019,6 +1055,11 @@ CASES = {
                            "para": ["AuthorA X (2019) A long title of a book about thinking machines. Some Press, Cambridge",
                                     "Lancaster BL (1997) The golem as a transpersonal image 1(3):5"],
                            "fn": ["1 A note about golems and machines, number 1. and the golem story goes on here."]}),
+    # 12-07 bench31: prose pages that lines ending in numbers made "contents" (dropped), and
+    # magazine prose columns read as a table (whole page as a picture)
+    "tax_table_page": (make_tax_table_page, {"path": "text", "has": ["Future developments come first here", "Filing Status"]}),
+    "magazine_columns": (make_magazine_columns, {"path": "text",
+                         "has": ["Column 2 of page 1 begins", "Column 3 of page 2 begins"]}),
 }
 
 

@@ -4972,6 +4972,12 @@ def _table_rects(page, raw, body, eqs=()) -> list:
             if sum(bool(re.search(r"[A-Za-z].*\d[\d–-]*,?$", c[1])) for c in cells) >= len(cells) * 0.5:
                 band = [row] if row else []
                 continue
+            # ponytail: a magazine's three narrow prose columns pair short lines side by side too;
+            # Full Circle #200 lost 12 of 67 pages to whole-page pictures (bench31, 12-07). Prose
+            # columns are running sentences (3+ lowercase words a line); table cells are numbers and labels.
+            if sum(len(re.findall(r"\b[a-z]{2,}\b", c[1])) >= 3 for c in cells) >= len(cells) * 0.7:
+                band = [row] if row else []
+                continue
             small = sum(c[2] < body * 1.05 for c in cells) >= len(cells) * 0.6
             if lens[len(lens) // 2] < 40 and u.height < page.rect.height * 0.7 and not seq_list and small:
                 for info in page.get_image_info():
@@ -5800,6 +5806,18 @@ def _join_word_pics(i, raw, body, texts: dict) -> list:
     return out
 
 
+def _toc_like(text: str) -> bool:
+    """A printed contents (or tab-set copyright) page: most of its lines end in a page number or hold a tab.
+
+    ponytail: 5 such lines alone dropped whole prose pages ("under 65 $15,750" in a tax table,
+    5 tabs on a report page): IRS Pub 501 p2 and Fed FSR p5/p10 vanished (bench31, 12-07).
+    Real contents pages run 58-83% such lines, the prose pages 2-13%.
+    """
+    lines = [l for l in text.splitlines() if l.strip()]
+    hits = max(len(TOC_LINE.findall(text)), sum("\t" in l for l in lines))
+    return hits >= 5 and hits >= 0.3 * len(lines)
+
+
 def _blocks(doc):
     """Yield (page_no, y0, size, text) per text block, lines joined into one paragraph.
 
@@ -5821,8 +5839,7 @@ def _blocks(doc):
     # have; with a bookmark outline the EPUB's own contents replaces it (Paramattha 11-21, 4 pages)
     # ponytail: Bloomsbury sets "Filters\u2002 108" with an en space, not a tab: 3 tabs a page, the
     # contents came out as chapters and the copyright page (8 tabs) was the only page dropped (11-24)
-    toc_pages = {k for k in range(min(15, len(doc))) if doc[k].get_text("text").count("\t") >= 5
-                 or len(TOC_LINE.findall(doc[k].get_text("text"))) >= 5} \
+    toc_pages = {k for k in range(min(15, len(doc))) if _toc_like(doc[k].get_text("text"))} \
         if not ocr and _bookmarks(doc) else set()
     # cached on the doc: a credit key runs _text_blocks once to price the book and once to convert it
     word_pics = {} if ocr else getattr(doc, "_word_pics", None)

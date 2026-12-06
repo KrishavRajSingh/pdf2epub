@@ -383,5 +383,26 @@
   "paragraphs": 29,
   "imgs": 0,
   "words": 1570
+ },
+ "tax_table_page": {
+  "path": "text",
+  "chapters": 2,
+  "headings": [
+   "Reminders"
+  ],
+  "paragraphs": 3,
+  "imgs": 1,
+  "words": 436
+ },
+ "magazine_columns": {
+  "path": "text",
+  "chapters": 3,
+  "headings": [
+   "COMMAND AND CONQUER PART 1",
+   "COMMAND AND CONQUER PART 2"
+  ],
+  "paragraphs": 11,
+  "imgs": 0,
+  "words": 546
  }
 }
