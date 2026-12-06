@@ -8,6 +8,21 @@ GUIDES = {
         "Convert a PDF to EPUB with working chapters and a table of contents. What breaks in a PDF "
         "conversion, why one paragraph per printed line is the thing to check, and what to do about it.",
         """
+<p>The short version: drop the PDF on <a href="/?s=seo-guide">the converter</a>, wait a minute, download the
+EPUB and send it to your reader. The rest of this page is what to check in the result, because most PDF to
+EPUB conversions come out with broken paragraphs, and it takes ten seconds to tell.</p>
+<h2>How to convert a PDF to EPUB, step by step</h2>
+<ol>
+<li><b>Check the PDF has text.</b> Open it and drag across a sentence. If it highlights, it's a text PDF.
+If nothing highlights, it's a scan and needs OCR (the converter does that too; see below).</li>
+<li><b>Drop it on the converter.</b> No account. Books up to 150 pages convert free; scans, the first 20 pages.</li>
+<li><b>Download the EPUB</b> when it's done, usually under a minute for a novel.</li>
+<li><b>Open the first chapter and look at one paragraph.</b> It should be one block of text, not one line
+per printed line, with no page number or book title in the middle of a sentence.</li>
+<li><b>Send it to your reader.</b> Kindle: the Send to Kindle app or email (<a href="/guides/send-pdf-to-kindle">how</a>).
+Kobo, Boox, PocketBook: copy it over USB. Phone: Apple Books or Google Play Books.</li>
+</ol>
+<p><a class="cta" href="/?s=seo-guide">Convert a PDF to EPUB</a></p>
 <h2>What a PDF conversion actually has to get right</h2>
 <p>A PDF is a fixed layout page. It stores the position of every glyph on a sheet of paper, not a
 structure. An EPUB is a flow of paragraphs with a table of contents. Converting one to the other
@@ -35,11 +50,37 @@ first. Everything else depends on that one check.</p>
 Fixed layout keeps the original page as an image, which looks identical everywhere but cannot be
 reflowed, cannot be searched, and on a small screen means zooming. For a scanned book, fixed layout
 is the honest fallback.</p>
-<h2>Try it</h2>
-<p>The converter below strips headers and page numbers, joins wrapped lines into real paragraphs,
-detects headings and builds a table of contents. No signup, and the file is deleted after the
-download.</p>
+<h2>How often converters get these wrong</h2>
+<p>We ran 10 public PDFs (three novels, two research papers, a Supreme Court opinion, an IRS guide, a NIST
+standard, a magazine and a Fed report) through this converter and through Calibre on its default settings,
+and counted the four defects above. This converter: 8 of 10 books clean. Calibre: 0 of 10. In Calibre's
+A Christmas Carol, 1,023 of 1,866 paragraphs stop mid-sentence; its IRS guide kept 342 line-break hyphens.
+<a href="/guides/pdf-to-epub-converters-tested">Full results, and the two books we lose on</a>.</p>
+<h2>Scanned PDFs</h2>
+<p>A scan is photos of pages, so the words have to be read with OCR before any of the above can happen.
+Here OCR runs as part of the conversion and the paragraphs and chapters are rebuilt after it. Clean print
+reads well; faded pages and tiny footnotes still produce mistakes you'll see. More in
+<a href="/guides/scanned-pdf-to-epub">scanned PDF to EPUB</a>.</p>
+<h2>Price and privacy</h2>
+<p>Free up to 150 pages, no signup, no watermark. A longer book is $5 once (up to 2,000 pages), with a full
+refund if you're not happy. The PDF is converted and never saved; the EPUB is deleted after you download
+it, an hour at most.</p>
 """,
+        [
+            ("How do I convert a PDF to EPUB?",
+             "Drop the PDF on epub.ftak.net, wait for the conversion, and download the EPUB. Books up to 150 pages "
+             "are free with no account. Then send the EPUB to your Kindle, or copy it to a Kobo, Boox or phone."),
+            ("Why does my converted EPUB have broken paragraphs?",
+             "Many converters turn every printed line into its own paragraph and leave page numbers and running heads "
+             "in the text. This converter joins the lines back into paragraphs and drops the page furniture."),
+            ("Can I convert a scanned PDF to EPUB?",
+             "Yes. OCR runs as part of the conversion; the first 20 scanned pages are free."),
+            ("Will the EPUB have chapters?",
+             "Yes, when the book has headings: they become chapters and a clickable table of contents."),
+            ("Is it free?",
+             "Free up to 150 pages, no signup. Longer books are $5 once, with a full refund if you're not happy."),
+        ],
+        "PDF to EPUB: how to convert a PDF into a real book",
     ),
     "scanned-pdf-to-epub": (
         "Scanned PDF to EPUB: OCR a book scan, get real chapters",
