@@ -108,9 +108,9 @@ in.</p>
 <h2>Scans that other converters skip</h2>
 <p>Many PDFs from libraries and archives are scans with a little real text on top: a "Downloaded
 from" footer, a library stamp, a filled-in form field. Converters that check "does this PDF have
-text?" see that line, skip OCR, and hand back an almost empty book. pdf2epub looks at how much of
+text?" see that line, skip OCR, and hand back an almost empty book. ftak EPUB looks at how much of
 each page is actually text, so those scans still get read.</p>
-<p>Internet Archive PDFs come with their own text layer, which is often messy. pdf2epub rebuilds
+<p>Internet Archive PDFs come with their own text layer, which is often messy. ftak EPUB rebuilds
 the paragraphs from it instead of keeping one line per printed line.</p>
 <h2>Getting a better result</h2>
 <ul>
@@ -137,7 +137,7 @@ if you don't.</p>
              "open it directly."),
             ("My scan came out empty in another converter. Will this one work?",
              "Probably. That usually happens when a scan has a stamp or footer with real text, so the other converter "
-             "skips OCR. pdf2epub runs OCR on those pages anyway. Try the free 20 pages to check."),
+             "skips OCR. ftak EPUB runs OCR on those pages anyway. Try the free 20 pages to check."),
             ("Can I convert a book I bought on Kindle or Kobo?",
              "No. Store books are locked with DRM and aren't PDFs."),
         ],
@@ -197,7 +197,7 @@ to 2,000 pages, with a full refund if you're not happy.</p>
             ("Do I need to type \"convert\" in the email subject?",
              "Only if you send a PDF and want Amazon to convert it. If you send an EPUB, leave the subject empty."),
             ("Will my book have chapters on the Kindle?",
-             "If you send an EPUB from pdf2epub, yes. The chapters come from the book's headings and show in the Go To menu."),
+             "If you send an EPUB from ftak EPUB, yes. The chapters come from the book's headings and show in the Go To menu."),
             ("My PDF is too large for Send to Kindle. What can I do?",
              "Convert it to EPUB. Book EPUBs are usually a fraction of the PDF's size: our 66.8 MB illustrated test "
              "PDF became a 3.7 MB EPUB."),
@@ -277,7 +277,7 @@ Only four do OCR, paragraphs and chapters in one pass.</p>
 <p><a class="cta" href="/?s=seo-compare">Try this converter on your PDF</a></p>
 <div class="tw"><table>
 <tr><th>Tool</th><th>Runs on</th><th>Scanned books (OCR)</th><th>Chapters and table of contents</th><th>Free</th><th>Paid</th><th>Your file</th></tr>
-<tr><td><b>pdf2epub</b> (this site)</td><td>Our server</td><td>Yes, built in, one step</td><td>Yes, from the headings</td><td>Up to 150 pages per PDF; scans: first 20 pages. No account</td><td>One book $5 once (up to 2,000 pages), scans included, full refund if unhappy; Shelf $10 a month</td><td>PDF never saved; EPUB deleted after download, an hour at most</td></tr>
+<tr><td><b>ftak EPUB</b> (this site)</td><td>Our server</td><td>Yes, built in, one step</td><td>Yes, from the headings</td><td>Up to 150 pages per PDF; scans: first 20 pages. No account</td><td>One book $5 once (up to 2,000 pages), scans included, full refund if unhappy; Shelf $10 a month</td><td>PDF never saved; EPUB deleted after download, an hour at most</td></tr>
 <tr><td>Calibre</td><td>Your computer (desktop app)</td><td>No (needs a plugin)</td><td>Yes, with the right settings</td><td>Free, open source</td><td>None</td><td>Never leaves your computer</td></tr>
 <tr><td>Convert2EPUB</td><td>Their server</td><td>Yes, first 10 pages per book free</td><td>Yes</td><td>Text PDFs free with no page limit, no account, up to 100 MB</td><td>1 credit per OCR page: packs from $6.95 for 500, or monthly from $4.95; account needed past 10 scanned pages</td><td>Deleted automatically (no time stated)</td></tr>
 <tr><td>EpubCC</td><td>Their server</td><td>Yes: one scanned PDF a day free</td><td>Yes, from the outline or headings</td><td>Text PDFs free, any length, 10 files an hour, up to 200 MB, no account</td><td>24-hour pass $1.99, or a Pro subscription</td><td>EPUB deleted 1 hour after first download (24 hours at most)</td></tr>
@@ -328,7 +328,7 @@ nothing highlights, it's a scan. More in <a href="/guides/scanned-pdf-to-epub">s
 EPUB</a> and <a href="/guides/pdf-to-epub-vs-calibre">this converter vs Calibre</a>.</p>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"ItemList","name":"PDF to EPUB converters compared",
 "url":"https://epub.ftak.net/guides/pdf-to-epub-converters-compared","itemListElement":[
-{"@type":"ListItem","position":1,"name":"pdf2epub","url":"https://epub.ftak.net/"},
+{"@type":"ListItem","position":1,"name":"ftak EPUB","url":"https://epub.ftak.net/"},
 {"@type":"ListItem","position":2,"name":"Calibre","url":"https://calibre-ebook.com/"},
 {"@type":"ListItem","position":3,"name":"Convert2EPUB","url":"https://convert2epub.com/"},
 {"@type":"ListItem","position":4,"name":"EpubCC","url":"https://epubcc.com/"},
@@ -341,19 +341,19 @@ EPUB</a> and <a href="/guides/pdf-to-epub-vs-calibre">this converter vs Calibre<
             ("What is the best free PDF to EPUB converter?",
              "For a PDF that already has text, Calibre gives the most control and is free, but it is a desktop install. "
              "Convert2EPUB, EpubCC and pdf2ereader convert text PDFs free in the browser with no page limit. For a scanned "
-             "book, pick one with OCR built in: pdf2epub converts the first 20 scanned pages free and a whole book for "
+             "book, pick one with OCR built in: ftak EPUB converts the first 20 scanned pages free and a whole book for "
              "$5 once, with chapters and a table of contents; EpubCC does one scanned PDF a day free."),
             ("Which PDF to EPUB converter works on scanned books?",
-             "One that runs OCR as part of the conversion: pdf2epub, EpubCC, RifflePages and Convert2EPUB do OCR, paragraphs "
+             "One that runs OCR as part of the conversion: ftak EPUB, EpubCC, RifflePages and Convert2EPUB do OCR, paragraphs "
              "and chapters in one pass. Calibre and pdf2ereader have no OCR. PDF24 needs its separate OCR tool first."),
             ("Can I convert a scanned PDF to EPUB in one step?",
-             "Yes. On pdf2epub you drop the scan in, OCR runs on every page, and you get an EPUB with real paragraphs "
+             "Yes. On ftak EPUB you drop the scan in, OCR runs on every page, and you get an EPUB with real paragraphs "
              "and a chapter list. The first 20 pages are free with no account."),
             ("Which converters keep chapters and a table of contents?",
-             "pdf2epub, Calibre, Convert2EPUB, EpubCC, RifflePages and pdf2ereader all build a table of contents, from the "
+             "ftak EPUB, Calibre, Convert2EPUB, EpubCC, RifflePages and pdf2ereader all build a table of contents, from the "
              "PDF's bookmarks or its headings. Generic file converters often don't say."),
             ("Do online PDF to EPUB converters keep my file?",
-             "Server converters receive the PDF. pdf2epub never saves it and deletes the EPUB after download, an hour "
+             "Server converters receive the PDF. ftak EPUB never saves it and deletes the EPUB after download, an hour "
              "at most. EpubCC deletes the EPUB an hour after first download; RifflePages deletes files after 24 hours. Calibre and pdf2ereader never receive your file at all."),
         ],
         "PDF to EPUB converters compared",
@@ -440,6 +440,171 @@ free limits</a>, <a href="/guides/pdf-to-epub-vs-calibre">this converter vs Cali
         ],
         "PDF to EPUB converters tested",
     ),
+    # ponytail: answer pages, one per buyer question we re-ask AI assistants each week (12-06: named 0/14)
+    "best-pdf-to-epub-converter-with-chapters": (
+        "Best website to convert a PDF book to EPUB with proper chapters",
+        "Which PDF to EPUB converter keeps chapters and a working table of contents, tested on 10 public PDFs. "
+        "Short answer, numbers, and when to use Calibre instead.",
+        """
+<p><b>Short answer:</b> use a converter that rebuilds the book from its headings, not one that copies the printed
+lines. <a href="/?s=answers">ftak EPUB</a> turns headings into chapters with a clickable table of contents, joins
+wrapped lines back into paragraphs and drops page numbers; books up to 150 pages are free with no signup.</p>
+<p><a class="cta" href="/?s=answers">Convert a PDF with chapters</a></p>
+<h2>The number</h2>
+<p>On 10 public PDFs (novels, papers, a court opinion, a tax guide), 8 of 10 came out clean here, Convert2EPUB
+2 of 9, Calibre 8.5 on default settings 0 of 10. <a href="/guides/pdf-to-epub-converters-tested">Full table and the
+two books we lose on</a>.</p>
+<h2>How to check any converter in ten seconds</h2>
+<ul>
+<li>Open the table of contents: each entry should jump to a chapter, not to "Page 12".</li>
+<li>Open the first chapter: one paragraph should be one block of text, not one line per printed line.</li>
+<li>Search for the book's title: it should not appear in the middle of the text (running headers).</li>
+</ul>
+<h2>Use something else when</h2>
+<ul>
+<li><b>Calibre:</b> you want to tune every setting by hand, or keep everything offline.</li>
+<li><b>Fixed layout / keep the PDF:</b> the book is mostly tables, math or pictures. Reflowing can't help those.</li>
+</ul>
+""",
+        [
+            ("Does the table of contents work on Kindle?",
+             "Yes. Send the EPUB with Send to Kindle; the chapters show in the Go To menu."),
+            ("How much does it cost?",
+             "Free up to 150 pages, no signup. Longer books are $5 once, with a full refund if you're not happy."),
+            ("What if my PDF has no headings?",
+             "Then no converter can find chapters from structure alone; you get one long section. Send the file and we look at it."),
+        ],
+        "What is the best website to convert a PDF book to EPUB with proper chapters?",
+    ),
+    "scanned-pdf-to-epub-for-kindle": (
+        "How to convert a scanned PDF book to EPUB with OCR for Kindle",
+        "Scanned PDF to Kindle in one online step: OCR, real paragraphs, chapters, then Send to Kindle. "
+        "First 20 pages free, and when a desktop OCR app is the better pick.",
+        """
+<p><b>Short answer:</b> drop the scan on <a href="/?s=answers">ftak EPUB</a>. It runs OCR on every page, joins the
+lines into paragraphs, makes chapters from the headings and gives you an EPUB; then send that EPUB to your Kindle
+with the Send to Kindle app or email. The first 20 scanned pages are free, no signup.</p>
+<p><a class="cta" href="/?s=answers">Convert a scanned PDF</a></p>
+<h2>Why not send the scan to Kindle directly?</h2>
+<p>A scan is pictures of pages. Send to Kindle keeps it as a PDF of pictures: no resizable text, no search, zooming
+on every page. The words have to be read with OCR first, and the lines joined back into paragraphs, or the
+Kindle shows one short line per printed line.</p>
+<h2>Steps</h2>
+<ol>
+<li>Drop the scanned PDF on <a href="/?s=answers">the converter</a>. OCR runs on its own; nothing to set.</li>
+<li>Download the EPUB. Weak pages (blurry, stained) are listed at the end of the book so you know what to check.</li>
+<li>Kindle: open <a href="https://www.amazon.com/sendtokindle" rel="nofollow">Send to Kindle</a>, upload the EPUB.
+<a href="/guides/send-pdf-to-kindle">Other ways</a>.</li>
+</ol>
+<h2>Use something else when</h2>
+<ul>
+<li><b>ABBYY FineReader</b> (paid desktop app): you scan books every week and want to correct OCR by hand.</li>
+<li><b>OCRmyPDF + Calibre</b> (free, command line): you're comfortable in a terminal and want everything offline.</li>
+</ul>
+""",
+        [
+            ("Is the OCR free?",
+             "The first 20 pages of a scan are free, so you can check the result on your own book. A whole book is $5 once."),
+            ("Does it work for non-English scans?",
+             "Yes. Readers have converted Portuguese, Spanish and Telugu scans here."),
+            ("How long does a whole scanned book take?",
+             "A few minutes for a 300-page scan. Keep the tab open; the download starts when it's done."),
+        ],
+        "How do I convert a scanned PDF book to EPUB with OCR for my Kindle?",
+    ),
+    "best-pdf-to-epub-converter-for-kindle": (
+        "Best tool to convert PDF to EPUB for Kindle",
+        "Send to Kindle converts PDFs itself, but keeps printed lines and page numbers. When it's enough, "
+        "and when to convert to EPUB first.",
+        """
+<p><b>Short answer:</b> for a short, simple PDF, Amazon's own Send to Kindle is enough. For a book you'll actually
+read, convert it to EPUB first with <a href="/?s=answers">ftak EPUB</a> (real paragraphs, chapters in the Go To menu,
+no page numbers in the text), then send the EPUB with Send to Kindle. Free up to 150 pages.</p>
+<p><a class="cta" href="/?s=answers">Convert a PDF for Kindle</a></p>
+<h2>What Send to Kindle does with a PDF</h2>
+<p>It keeps the page as a page, or, with "convert", reflows the text line by line. Either way the running headers,
+page numbers and line-break hyphens of the print book usually stay in the text, and there's often no chapter list.</p>
+<h2>The number</h2>
+<p>On 10 public PDFs, 8 of 10 came out clean here and 0 of 10 from Calibre on default settings.
+<a href="/guides/pdf-to-epub-converters-tested">Full results</a>.</p>
+<h2>Use something else when</h2>
+<ul>
+<li><b>Send to Kindle alone:</b> the PDF is a few pages, or a form you need to see as printed.</li>
+<li><b>Kindle Create:</b> you're the author and publishing on KDP (or see <a href="/publish">our author page</a>).</li>
+</ul>
+""",
+        [
+            ("Does Kindle read EPUB?",
+             "Yes, through Send to Kindle (app, web or email). Amazon converts the EPUB to its own format on the way."),
+            ("What about scanned PDFs?",
+             "They need OCR first; see the scanned PDF to Kindle answer. The first 20 scanned pages are free here."),
+            ("Is my file kept?",
+             "No. The PDF is never saved and the EPUB is deleted after the download."),
+        ],
+        "What's the best tool to convert PDF to EPUB for Kindle?",
+    ),
+    "best-free-pdf-to-epub-converter": (
+        "Best free PDF to EPUB converter",
+        "Free PDF to EPUB converters compared by what you actually get: limits, chapters, scans, signup. "
+        "Calibre, PDF24, CloudConvert and ftak EPUB.",
+        """
+<p><b>Short answer:</b> for a free online converter that keeps paragraphs and chapters, use
+<a href="/?s=answers">ftak EPUB</a>: free up to 150 pages per book, no signup, no watermark. For a free offline
+app, use Calibre and expect to clean up line breaks by hand.</p>
+<p><a class="cta" href="/?s=answers">Convert a PDF free</a></p>
+<h2>What "free" gets you</h2>
+<ul>
+<li><b>ftak EPUB:</b> 150 pages per book free (scans: 20 pages), chapters and table of contents, no account.</li>
+<li><b>Calibre:</b> free with no limits, offline. Keeps printed lines and page numbers unless you tune it; 0 of 10
+clean on default settings in <a href="/guides/pdf-to-epub-converters-tested">our test</a>.</li>
+<li><b>PDF24, CloudConvert:</b> free general converters. Fine for short documents; they copy the layout line by line.</li>
+</ul>
+<h2>Use something else when</h2>
+<ul>
+<li><b>Calibre:</b> your books are long and you'll convert many, and you don't mind fixing them by hand.</li>
+</ul>
+""",
+        [
+            ("Is it really free?",
+             "Yes, up to 150 pages per book, as many books as you like. Longer books are $5 once."),
+            ("Do I need an account?",
+             "No. Drop the PDF, download the EPUB."),
+            ("Is there a watermark?",
+             "No."),
+        ],
+        "What is the best free PDF to EPUB converter?",
+    ),
+    "scanned-pdf-to-epub-kobo-boox": (
+        "Scanned PDF to EPUB for Kobo, Boox and other e-readers, with real chapters",
+        "Turn a scanned book into an EPUB with OCR and real chapters for Kobo, Boox, PocketBook or Kindle. "
+        "One online step, first 20 pages free.",
+        """
+<p><b>Short answer:</b> run the scan through <a href="/?s=answers">ftak EPUB</a>: OCR on every page, lines joined into
+paragraphs, headings turned into chapters, and an EPUB3 file that Kobo, Boox, PocketBook and Kindle (via Send to
+Kindle) all open. Copy it over USB or your reader's cloud. The first 20 scanned pages are free.</p>
+<p><a class="cta" href="/?s=answers">Convert a scanned book</a></p>
+<h2>Why a scan reads badly on an e-reader</h2>
+<p>A scanned PDF is page pictures. On a 6-7 inch screen you zoom and pan on every page, and you can't change the font
+size or search. After OCR and rebuilding, the text reflows to the screen like any ebook.</p>
+<h2>Chapters from a scan</h2>
+<p>The chapters come from the headings on the pages and the book's own contents page. Check the table of contents
+after converting; if a chapter is missing, send the file and we fix the book.</p>
+<h2>Use something else when</h2>
+<ul>
+<li><b>KOReader's reflow</b> (Boox, Kobo, PocketBook): you only need to read one scan once and don't need search.</li>
+<li><b>A desktop OCR app</b> such as ABBYY FineReader: the scan is a hard one (handwriting, very old print) and you want to correct it by hand.</li>
+</ul>
+""",
+        [
+            ("Which e-readers open the EPUB?",
+             "Kobo, Boox, PocketBook, Tolino, Apple Books, Google Play Books, and Kindle through Send to Kindle."),
+            ("How much is a whole scanned book?",
+             "$5 once, up to 2,000 pages, with a full refund if you're not happy. The first 20 pages are free to check."),
+            ("Can I scan a paper book with my phone?",
+             "Yes: take photos of the pages on epub.ftak.net/scan and get one EPUB."),
+        ],
+        "Best way to convert a scanned PDF to EPUB for Kindle or Kobo with real chapters",
+    ),
 }
 
 INDEX_BODY = """
@@ -451,5 +616,13 @@ INDEX_BODY = """
 <li><a href="/guides/pdf-to-epub-vs-calibre">This converter vs Calibre</a></li>
 <li><a href="/guides/pdf-to-epub-converters-compared">PDF to EPUB converters compared: scans, chapters, free limits</a></li>
 <li><a href="/guides/pdf-to-epub-converters-tested">PDF to EPUB converters tested on 10 public PDFs</a></li>
+</ul>
+<h2>Quick answers</h2>
+<ul>
+<li><a href="/guides/best-pdf-to-epub-converter-with-chapters">Best website to convert a PDF book to EPUB with chapters</a></li>
+<li><a href="/guides/scanned-pdf-to-epub-for-kindle">Scanned PDF to EPUB with OCR for Kindle</a></li>
+<li><a href="/guides/best-pdf-to-epub-converter-for-kindle">Best tool to convert PDF to EPUB for Kindle</a></li>
+<li><a href="/guides/best-free-pdf-to-epub-converter">Best free PDF to EPUB converter</a></li>
+<li><a href="/guides/scanned-pdf-to-epub-kobo-boox">Scanned PDF to EPUB for Kobo, Boox and other e-readers</a></li>
 </ul>
 """

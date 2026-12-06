@@ -82,8 +82,8 @@ GOT_GRACE = 600  # ponytail: a re-click or a phone download manager re-fetch wit
 RESEND_KEY = os.environ.get("RESEND_API_KEY", "")
 # ponytail: epub.ftak.net was added in resend on 11-05 (dns on vercel); until resend verifies it, a send
 # from it is refused, so fall back to opencorp.live (verified). no code change needed once it verifies
-MAIL_FROMS = [x for x in [os.environ.get("MAIL_FROM", ""), "pdf2epub <books@epub.ftak.net>",
-                          "pdf2epub <books@opencorp.live>"] if x]
+MAIL_FROMS = [x for x in [os.environ.get("MAIL_FROM", ""), "ftak EPUB <books@epub.ftak.net>",
+                          "ftak EPUB <books@opencorp.live>"] if x]
 MAIL_AFTER = 90  # ponytail: mail the link only if the epub is still unfetched this long after it is done
 _JOB_POOL = ThreadPoolExecutor(max_workers=2)  # per uvicorn worker, so 4 books at once on the box
 OCR_MAX_PX = 3400  # long side; A4 at 200dpi is 2339
@@ -972,14 +972,14 @@ def _mail_key(checkout_id: str, key: str, days: int = 0, sharp: int = 0, credits
         extra = ("A book spends credits only past the free part: a text PDF or a scan that already has text "
                  "1 credit per 10 pages, a scan that needs OCR 1 per page, AI reading 3 per page it re-reads. "
                  "The converter shows what is left.\n\n")
-    body = (f"Thanks for buying pdf2epub {plan}. Your key:\n\n{key}\n\n" + extra +
+    body = (f"Thanks for buying ftak EPUB {plan}. Your key:\n\n{key}\n\n" + extra +
             f"Open this link to convert with the paid limits (books up to 2,000 pages, 1GB, scans included):\n\n"
             f"https://epub.ftak.net/?k={key}\n\n"
             "No account, no password. The browser you open it in remembers the key. "
             "Keep this email: on a new device, open the link again.\n\n"
             "A book that comes out wrong? Reply to this email with the title and I will look at it.\n\n"
-            "Krishav, pdf2epub")
-    ok, err = _send_mail(to, f"Your pdf2epub {name} key", body)
+            "Krishav, ftak EPUB")
+    ok, err = _send_mail(to, f"Your ftak EPUB {name} key", body)
     if ok:
         event("key_mailed", None, checkout=checkout_id[:8], sender=ok)
     else:
@@ -2799,7 +2799,7 @@ __ALT__
 <script type="application/ld+json">__FAQLD__</script>
 <style>__CSS__</style>__CFB__</head><body><div class="wrap">
 <header class="top">
-  <a class="mark" href="#top"><span class="dot"></span>pdf2epub</a>
+  <a class="mark" href="#top"><span class="dot"></span>ftak EPUB</a>
   <nav class="navl"><a href="#prices">Prices</a><a href="#faq">Questions</a><a href="/guides">Guides</a></nav>
   <a class="navgo" href="#drop" id="navgo">Convert a PDF</a>
 </header>
@@ -3444,7 +3444,7 @@ def guide_page(title: str, desc: str, body: str, canonical: str, faq=None, h1=No
 <meta name="description" content="{html.escape(desc)}">
 <link rel="canonical" href="https://epub.ftak.net{canonical}">
 <meta property="og:type" content="article">
-<meta property="og:site_name" content="pdf2epub">
+<meta property="og:site_name" content="ftak EPUB">
 <meta property="og:title" content="{html.escape(title)}">
 <meta property="og:description" content="{html.escape(desc)}">
 <meta property="og:url" content="https://epub.ftak.net{canonical}">
@@ -3463,7 +3463,7 @@ a{{color:#553bc4}}.cta{{display:inline-block;background:var(--acc);color:#fff;bo
 .foot{{color:var(--mut);font-size:13px;margin-top:34px}}
 .mark{{display:inline-block;font-family:var(--serif);font-weight:500;font-size:19px;text-decoration:none;color:var(--txt);margin-bottom:26px}}.mark .dot{{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--acc);margin-right:9px}}
 </style>{CF_BEACON}</head><body><div class="wrap">
-<a class="mark" href="/"><span class="dot"></span>pdf2epub</a>
+<a class="mark" href="/"><span class="dot"></span>ftak EPUB</a>
 <h1>{html.escape(h1 or title)}</h1>
 {body}
 {faq_html}
@@ -3563,7 +3563,7 @@ def thanks(request: Request):
     return HTMLResponse(f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/fonts.css">
-<title>Thanks - pdf2epub {pname}</title>
+<title>Thanks - ftak EPUB {pname}</title>
 <style>:root{{--bg:#faf7f0;--card:#fffdf8;--line:#e4ded2;--txt:#1b1916;--dim:#5b564d;--acc:#6b4ce6;--serif:"Newsreader",Georgia,serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace}}
 *{{box-sizing:border-box}}body{{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.6}}
 .wrap{{max-width:620px;margin:0 auto;padding:56px 20px}}
@@ -3571,7 +3571,7 @@ h1{{font-family:var(--serif);font-weight:500;font-size:28px;letter-spacing:-.02e
 .card{{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:20px;margin-top:22px}}
 b{{color:var(--txt)}}a{{color:var(--acc)}}code{{font-family:ui-monospace,Menlo,monospace;font-size:14px;word-break:break-all}}.mark{{display:inline-block;font-family:var(--serif);font-weight:500;font-size:17px;text-decoration:none;color:var(--txt);margin-bottom:22px}}.mark .dot{{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--acc);margin-right:8px}}</style></head>
 <body><div class="wrap">
-<a class="mark" href="/"><span class="dot"></span>pdf2epub</a>
+<a class="mark" href="/"><span class="dot"></span>ftak EPUB</a>
 <h1>You're in.</h1>
 <p>{intro}</p>
 {key_html}
@@ -3599,7 +3599,7 @@ def publish_page(request: Request):
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/fonts.css">
 <title>Convert a print PDF to EPUB for KDP, Apple Books and Kobo</title>
-<meta name="description" content="Only have the print PDF of your book? pdf2epub rebuilds it as a reflowable EPUB with real chapters, a working table of contents and linked footnotes, ready to upload to Kindle, Apple Books and Kobo.">
+<meta name="description" content="Only have the print PDF of your book? ftak EPUB rebuilds it as a reflowable EPUB with real chapters, a working table of contents and linked footnotes, ready to upload to Kindle, Apple Books and Kobo.">
 <link rel="canonical" href="https://epub.ftak.net/publish">
 <style>:root{--bg:#faf7f0;--card:#fffdf8;--line:#e4ded2;--txt:#1b1916;--dim:#5b564d;--acc:#6b4ce6;--serif:"Newsreader",Georgia,serif}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.6}
@@ -3611,10 +3611,10 @@ h2{font-family:var(--serif);font-weight:500;font-size:22px;margin:34px 0 10px}p,
 input,select{width:100%;background:#f4f0e7;border:1px solid var(--line);border-radius:4px;padding:11px 12px;font:inherit;margin:6px 0 10px}
 button{background:var(--acc);color:#fff;border:0;border-radius:4px;padding:12px 18px;font:inherit;font-weight:600;cursor:pointer}
 a{color:var(--acc)}.ok{color:#2f7a3d;font-weight:600}</style></head><body><div class="wrap">
-<p><a href="/">pdf2epub</a></p>
+<p><a href="/">ftak EPUB</a></p>
 <h1>Your book only exists as a print PDF? Get a store-ready EPUB.</h1>
 <p>Lost the Word file, or the book was laid out in InDesign years ago? Kindle Create turns a PDF into a fixed
-"print replica" only, and Atticus imports Word files. pdf2epub rebuilds the book from the PDF itself, automatically.</p>
+"print replica" only, and Atticus imports Word files. ftak EPUB rebuilds the book from the PDF itself, automatically.</p>
 <h2>What the converter does</h2>
 <ul>
 <li>Reflowable text that resizes on any screen, one paragraph per paragraph, no broken lines</li>
@@ -3687,7 +3687,7 @@ and we will confirm the payment so this page unlocks the converter.</p>
     return HTMLResponse(f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/fonts.css">
-<title>One book - pdf2epub</title>
+<title>One book - ftak EPUB</title>
 <style>:root{{--bg:#faf7f0;--card:#fffdf8;--line:#e4ded2;--txt:#1b1916;--dim:#5b564d;--acc:#6b4ce6;--serif:"Newsreader",Georgia,serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace}}
 *{{box-sizing:border-box}}body{{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.6}}
 .wrap{{max-width:620px;margin:0 auto;padding:56px 20px}}
@@ -3697,7 +3697,7 @@ h1{{font-family:var(--serif);font-weight:500;font-size:28px;letter-spacing:-.02e
 input[type=file]{{width:100%;font:inherit}}#msg.err{{color:#a3301f}}#msg.ok{{color:#1f7a4d}}
 b{{color:var(--txt)}}a{{color:#553bc4}}code{{font-family:ui-monospace,Menlo,monospace;font-size:14px;word-break:break-all}}.mark{{display:inline-block;font-family:var(--serif);font-weight:500;font-size:17px;text-decoration:none;color:var(--txt);margin-bottom:22px}}.mark .dot{{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--acc);margin-right:8px}}</style></head>
 <body><div class="wrap">
-<a class="mark" href="/"><span class="dot"></span>pdf2epub</a>
+<a class="mark" href="/"><span class="dot"></span>ftak EPUB</a>
 <h1>One book.</h1>
 <p>Paid once. Nothing is stored: the PDF is never saved and the EPUB is deleted after the download.</p>
 {main}
@@ -3786,7 +3786,7 @@ def shelf(request: Request):
     return HTMLResponse(f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/fonts.css">
-<title>Shelf - pdf2epub</title>
+<title>Shelf - ftak EPUB</title>
 <meta name="description" content="Shelf: $10/month, no monthly limit. Any number of books, each up to 2,000 pages, scans included.">
 <link rel="canonical" href="https://epub.ftak.net/shelf">
 <style>:root{{--bg:#faf7f0;--card:#fffdf8;--line:#e4ded2;--txt:#1b1916;--dim:#5b564d;--acc:#6b4ce6;--ok:#1f7a4d;--serif:"Newsreader",Georgia,serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace}}
@@ -3800,7 +3800,7 @@ b{{color:var(--txt)}}a{{color:#553bc4}}code{{font-family:ui-monospace,Menlo,mono
 padding:13px 20px;font-weight:650;margin-top:8px}}
 ul{{color:var(--dim);padding-left:20px}}li{{margin:0 0 6px}}.mark{{display:inline-block;font-family:var(--serif);font-weight:500;font-size:17px;text-decoration:none;color:var(--txt);margin-bottom:22px}}.mark .dot{{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--acc);margin-right:8px}}</style></head>
 <body><div class="wrap">
-<a class="mark" href="/"><span class="dot"></span>pdf2epub</a>
+<a class="mark" href="/"><span class="dot"></span>ftak EPUB</a>
 <h1>Shelf</h1>
 <p>The free converter stays free. Shelf is for the people who have a shelf.</p>
 <p>One reader put 68 books through the free converter in 32 minutes. Seven of the uploads
@@ -3903,9 +3903,9 @@ def llms_txt():
     # ponytail: AI assistants already send converters (chatgpt.com in /stats); give them the facts in one file
     guides = "\n".join(f"- [{v[0]}](https://epub.ftak.net/guides/{k})" for k, v in GUIDES.items())
     faq = "\n".join(f"- {q} {a}".replace("__FREEOCR__", str(FREE_OCR_PAGES)) for q, a in FAQ["en"])
-    body = f"""# pdf2epub
+    body = f"""# ftak EPUB (epub.ftak.net)
 
-> Free PDF to EPUB converter at https://epub.ftak.net. It rebuilds real paragraphs (not one line per printed line), turns headings into chapters with a clickable table of contents, drops running headers and page numbers, moves footnotes to the end of each chapter, and reads scanned books with OCR. Output is EPUB3 for Kindle (via Send to Kindle), Kobo, Apple Books and phone readers. No account, no watermark; PDFs are never saved and the EPUB is deleted after the download.
+> ftak EPUB (earlier called pdf2epub; not related to pdf2epub.ai) is a free PDF to EPUB converter at https://epub.ftak.net. It rebuilds real paragraphs (not one line per printed line), turns headings into chapters with a clickable table of contents, drops running headers and page numbers, moves footnotes to the end of each chapter, and reads scanned books with OCR. Output is EPUB3 for Kindle (via Send to Kindle), Kobo, Apple Books and phone readers. No account, no watermark; PDFs are never saved and the EPUB is deleted after the download.
 
 ## Pricing
 
@@ -6890,7 +6890,7 @@ def _mail_link(jid: str, to: str, name: str):
     body = (f"Your EPUB of {name} is ready:\n\nhttps://epub.ftak.net/job/{jid}/epub\n\n"
             "The link works once and for about an hour after the conversion finished, then the file is deleted. "
             "If it has expired, upload the PDF again.\n\nReply to this email if anything looks wrong.\n\n"
-            "Krishav, pdf2epub")
+            "Krishav, ftak EPUB")
     ok, err = _send_mail(to, f"Your EPUB is ready: {name}", body)
     if ok:
         event("link_mailed", None, job=jid[:6], sender=ok)
