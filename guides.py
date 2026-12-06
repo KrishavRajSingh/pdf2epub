@@ -451,9 +451,8 @@ lines. <a href="/?s=answers">ftak EPUB</a> turns headings into chapters with a c
 wrapped lines back into paragraphs and drops page numbers; books up to 150 pages are free with no signup.</p>
 <p><a class="cta" href="/?s=answers">Convert a PDF with chapters</a></p>
 <h2>The number</h2>
-<p>On 10 public PDFs (novels, papers, a court opinion, a tax guide), 8 of 10 came out clean here, Convert2EPUB
-2 of 9, Calibre 8.5 on default settings 0 of 10. <a href="/guides/pdf-to-epub-converters-tested">Full table and the
-two books we lose on</a>.</p>
+<p>On 10 public PDFs (novels, papers, a court opinion, a tax guide), Calibre 8.5 on default settings left split
+paragraphs or page numbers in all 10. <a href="/guides/pdf-to-epub-converters-tested">The test, book by book</a>.</p>
 <h2>How to check any converter in ten seconds</h2>
 <ul>
 <li>Open the table of contents: each entry should jump to a chapter, not to "Page 12".</li>
@@ -525,8 +524,8 @@ no page numbers in the text), then send the EPUB with Send to Kindle. Free up to
 <p>It keeps the page as a page, or, with "convert", reflows the text line by line. Either way the running headers,
 page numbers and line-break hyphens of the print book usually stay in the text, and there's often no chapter list.</p>
 <h2>The number</h2>
-<p>On 10 public PDFs, 8 of 10 came out clean here and 0 of 10 from Calibre on default settings.
-<a href="/guides/pdf-to-epub-converters-tested">Full results</a>.</p>
+<p>On 10 public PDFs, Calibre on default settings left split paragraphs or page numbers in all 10.
+<a href="/guides/pdf-to-epub-converters-tested">The test, book by book</a>.</p>
 <h2>Use something else when</h2>
 <ul>
 <li><b>Send to Kindle alone:</b> the PDF is a few pages, or a form you need to see as printed.</li>
@@ -555,8 +554,8 @@ app, use Calibre and expect to clean up line breaks by hand.</p>
 <h2>What "free" gets you</h2>
 <ul>
 <li><b>ftak EPUB:</b> 150 pages per book free (scans: 20 pages), chapters and table of contents, no account.</li>
-<li><b>Calibre:</b> free with no limits, offline. Keeps printed lines and page numbers unless you tune it; 0 of 10
-clean on default settings in <a href="/guides/pdf-to-epub-converters-tested">our test</a>.</li>
+<li><b>Calibre:</b> free with no limits, offline. Keeps printed lines and page numbers unless you tune it; none of 10
+books came out clean on default settings in <a href="/guides/pdf-to-epub-converters-tested">our test</a>.</li>
 <li><b>PDF24, CloudConvert:</b> free general converters. Fine for short documents; they copy the layout line by line.</li>
 </ul>
 <h2>Use something else when</h2>
