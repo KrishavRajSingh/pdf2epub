@@ -1040,6 +1040,15 @@ AI_PAGE_CASES = {
 }
 
 
+# 12-06 Dream Boats, 20-page free preview as the AI read it on the live site: a letter-spaced
+# "C O N T E N T S" head, leaders of hundreds of dots, the 2nd contents page past the front window;
+# without them the title page, copyright lines and "FACING PAGE" were 23 chapters
+AI_PAGE_CASES["ai_dreamboats_preview"] = (
+    json.loads((Path(__file__).parent / "tests" / "ai_pages_dreamboats.json").read_text()),
+    {"has": ["reads Grow-up-South by As-fast", "COPYRIGHT, 1918"], "hasnt": ["Grow-upvii"], "ch_max": 3,
+     "toc": ["THE SUNLIT SEA", "HISTORIES"]})
+
+
 def ai_page_checks():
     errs = []
     for name, (pages, rules) in AI_PAGE_CASES.items():
@@ -1048,6 +1057,9 @@ def ai_page_checks():
         text = " ".join(t for k, t in items if isinstance(t, str))
         e = [f"missing {x!r}" for x in rules["has"] if x not in text]
         e += [f"should be gone: {x!r}" for x in rules["hasnt"] if x in text.split() or x in text and len(x) > 4]
+        heads = [t for k, t in items if k == "h1"]
+        if "toc" in rules and heads != rules["toc"]:
+            e.append(f"contents {heads}, want {rules['toc']}")
         if len(chapters) > rules["ch_max"]:
             e.append(f"{len(chapters)} chapters, want at most {rules['ch_max']}")
         print(f"{'FAIL' if e else 'ok  '} {name:18} ai      ch={len(chapters)}")

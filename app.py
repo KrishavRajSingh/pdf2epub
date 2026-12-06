@@ -1784,13 +1784,15 @@ def _front(pages: list) -> int:
 LEADER = re.compile(r"\s*\.{2,}.*$")  # "Chapter Two - Design for Life............ 15"
 # ponytail (davehasl19 12-01, A Century of Creepy Stories): leaders printed as spaced dots
 # "THE SNOW . . . . . . . . 15" kept their dots and a 4-digit page ("1061") stayed in the title
-SPACED_LEADER = re.compile(r"(?:\s*\.){3,}\s*\d{0,4}\s*$")
+SPACED_LEADER = re.compile(r"(?:\s*\.){3,}\s*(?:\d{0,4}|[ivxlc]{1,7})\s*$")  # "Foreword . . . vii" (12-06)
 # "viii CONTENTS PAGE", "CONTENTS ix": a contents page after the first carries the folio and column head
 CONTENTS_FOLIO = re.compile(r"^\s*(?:[ivxlc]{1,6}|\d{1,3})\s+|\s+(?:[ivxlc]{1,6}|\d{1,3})\s*$|\s+page\s*$", re.I)
 
 
 def _contents_head(para: str) -> bool:
     p = para.strip()
+    if re.fullmatch(r"(?:\w ){3,}\w", p):
+        p = p.replace(" ", "")  # ponytail (12-06, Dream Boats): a head set letter-spaced, "C O N T E N T S"
     for _ in range(3):
         if CONTENTS_HEAD.fullmatch(p):
             return True
@@ -1808,7 +1810,11 @@ def _contents_pages(pages: list[str]) -> set:
     heading at all, so every dotted entry became a chapter (11-22). A page with the heading anywhere
     near the top counts; the page after one counts when its lines are mostly dot-leader entries."""
     got = set()
-    for i, txt in enumerate(pages[: _front(pages)]):
+    for i, txt in enumerate(pages[: _front(pages) + 3]):
+        # ponytail (12-06, Dream Boats): its 2nd contents page was page 16 of a 20-page preview, past
+        # the front; a page past it counts only as the next page of a contents page already found
+        if i >= _front(pages) and i - 1 not in got:
+            break
         paras = _page_paras(txt)
         if any(_contents_head(p) for p in paras[:8]) or _numbered_run(paras):
             got.add(i)
@@ -1825,7 +1831,8 @@ def _contents_entries(pages: list[str]) -> list:
     lists under 3 entries."""
     got, lines = [], []
     for i in sorted(_contents_pages(pages)):
-        lines += [_leader_strip(p).strip() for p in _page_paras(pages[i]) if len(p) <= 120
+        # the AI writes a leader as hundreds of dots: the length test is on the entry without them
+        lines += [_leader_strip(p).strip() for p in _page_paras(pages[i]) if len(_leader_strip(p)) <= 120
                   and not _contents_head(p) and p.strip().lower() != "page"]
     # ponytail: "III. THE CORPSE LIGHT  51": the story's own page says "III" and "THE CORPSE LIGHT" on
     # two lines, so the number is dropped from the key. When most entries are numbered, only numbered
