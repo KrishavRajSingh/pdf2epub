@@ -720,9 +720,13 @@ def _sharp_norm(text: str) -> str:
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     out = []
     for k, ln in enumerate(lines):
-        if k in (0, len(lines) - 1) and len(ln) < 80 and not re.search(r"[a-z]{3}", ln) and not re.search(r"\.\s*\.", ln):
-            m = re.fullmatch(r"(\d{1,4})\s+(.+)", ln) or re.fullmatch(r"(.+?)\s+(\d{1,4})", ln)
-            if m:
+        if k in (0, len(lines) - 1) and len(ln) < 80 and not re.search(r"\.\s*\.", ln):
+            # ponytail (12-06, Dream Boats foreword): front matter numbers its pages in roman ("viii A
+            # FOREWORD"); "viii" tripped the no-lowercase check, so folio + head stayed one line and
+            # were glued into the paragraph running over the page ("Grow-upvii viii A FOREWORD South")
+            m = re.fullmatch(r"(\d{1,4}|[ivxlc]{1,7})\s+(.+)", ln) or re.fullmatch(r"(.+?)\s+(\d{1,4}|[ivxlc]{1,7})", ln)
+            head = m and (m.group(2) if FOLIO.fullmatch(m.group(1)) else m.group(1))
+            if m and not re.search(r"[a-z]{3}", head):
                 out += [m.group(1), m.group(2)]
                 continue
         out.append(ln)
@@ -2182,6 +2186,15 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
             if j in edges and FOLIO.fullmatch(para) and any(
                     0 <= k < len(paras) and is_head(paras[k]) for k in (j - 1, j + 1)):
                 continue  # the page number beside the running head; "11" reads as "II" and was a chapter
+            if edges and (re.fullmatch(r"[ivxlc]{1,7}", para) and j in (0, len(paras) - 1)
+                          or re.fullmatch(r"\d{1,4}", para) and j == len(paras) - 1 > 0):
+                # ponytail (12-06, Dream Boats foreword): a roman page number ("vii") at either edge, or a
+                # number at the foot, is the folio; it went on the sentence open over the page ("Grow-upvii").
+                # Chapter numbers sit at the top in capitals or digits, so those keep the rules above
+                continue
+            if 0 < j and j in edges and len(para) <= 50 and all(FOLIO.fullmatch(q) for q in paras[:j]) \
+                    and any(k in ("p", "h1") and _same_title(para, t) for k, t in cur):
+                continue  # "A FOREWORD" under "viii": the section's head on its next page, not a new chapter
             if (j in edges and len(para) <= 50 and not entry
                     and (_head_key(para) in heads or _head_first(para) in heads
                          or _mostly_head_words(para, head_words))) or _ornament(para):
@@ -2282,13 +2295,15 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                 titles.append(text)
             elif cur and cur[-1][0] == "p" and ((text[:1].islower() or not latin and _caseless(text[:1]))
                                                  and not SENT_END.search(cur[-1][1])
-                                                 or re.search(r"[a-z]-$", cur[-1][1]) and text[:1].islower()):
+                                                 or re.search(r"[a-z]-$", cur[-1][1]) and text[:1].islower()
+                                                 or re.search(r"[a-z]-$", cur[-1][1]) and text[:1].isupper() and not head):
                 # ponytail (ysvsr 11-25, Villain): Telugu has no lowercase, so a sentence cut by the line or
                 # page end ("చెప్పింది దేవిక జాకెట్టు" / "వేసుకుంటూ.") never joined: 1 paragraph in 8 was a
                 # fragment. A letter with no case and no sentence end before it goes on the same way
                 # ponytail: a paragraph cut by the page end or by an OCR line break goes on, not a new <p>
                 prev = cur[-1][1]
-                cur[-1] = ("p", prev[:-1] + text if prev.endswith("-") else prev + " " + text)
+                # "Grow-up-" / "South by": a hyphen before a capital is the compound's own ("anti-American")
+                cur[-1] = ("p", (prev if text[:1].isupper() else prev[:-1]) + text if prev.endswith("-") else prev + " " + text)
             elif not (cur and cur[-1] == ("p", text) and len(text) <= 40):
                 # ponytail: an imprint page's own layer said "Edition :" 8 times in a row (Narudu, ysvsr 11-25)
                 cur.append(("p", text))

@@ -1022,6 +1022,39 @@ CASES = {
 }
 
 
+# AI-read scan pages (layer pass): page text as the vision model returns it, through the same
+# _sharp_norm + ocr_chapters the site runs. 12-06 Dream Boats foreword: roman folio + running head
+AI_PAGE_CASES = {
+    "ai_roman_folio": ([
+        "Dream Boats",
+        "THE SUNLIT SEA\n\nA FOREWORD\n\nTHERE is a far-away blue sea of unending wonder and belief. "
+        "A fragile craft is launched from a Mother's arms, upon its waters.\n\nBack into the bay of youth, "
+        "where lies the haven of a Mother's arms, each little vessel will drift if the pilot does not "
+        "stupidly keep his wheel turned to the point on the compass that reads Grow-up-\nvii",
+        "viii A FOREWORD\n\nSouth by As-fast-as-you-can-East. The craft laden with a cargo, that is your "
+        "heart, will surely return to the pleasant waters of youth.",
+        "THE SPECTRE OF RISLIP ABBEY 179\n\nThe abbey stood on the hill above the village, and nobody "
+        "went near it after dark if they could help it at all.\n\n180",
+    ], {"has": ["reads Grow-up-South by As-fast", "The abbey stood"],
+        "hasnt": ["vii", "viii", "180", "Grow-upvii"], "ch_max": 3}),
+}
+
+
+def ai_page_checks():
+    errs = []
+    for name, (pages, rules) in AI_PAGE_CASES.items():
+        chapters = ocr_chapters([app._sharp_norm(t) for t in pages])
+        items = [it for ch in chapters for it in ch]
+        text = " ".join(t for k, t in items if isinstance(t, str))
+        e = [f"missing {x!r}" for x in rules["has"] if x not in text]
+        e += [f"should be gone: {x!r}" for x in rules["hasnt"] if x in text.split() or x in text and len(x) > 4]
+        if len(chapters) > rules["ch_max"]:
+            e.append(f"{len(chapters)} chapters, want at most {rules['ch_max']}")
+        print(f"{'FAIL' if e else 'ok  '} {name:18} ai      ch={len(chapters)}")
+        errs += [f"  {name}: {x}" for x in e]
+    return errs
+
+
 def convert(doc):
     """Same choice as /convert: text path, else OCR (paywall and calibre fallback left out)."""
     blocks = _text_blocks(doc)
@@ -1084,7 +1117,7 @@ def drift(old, new):
 def main():
     update = "--update" in sys.argv
     golden = json.loads(GOLDEN.read_text()) if GOLDEN.exists() else {}
-    fails, new = [], {}
+    fails, new = ai_page_checks(), {}
     for name, (make, rules) in CASES.items():
         doc = pymupdf.open(stream=make().tobytes(), filetype="pdf")
         path, chapters = convert(doc)
