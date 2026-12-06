@@ -102,56 +102,121 @@ if you don't.</p>
         ],
         "Scanned PDF to EPUB",
     ),
+    # 12-06 rewrite (draft 11-24): title/H1 match "send pdf to kindle" (US >1000/mo); the old page told
+    # readers to put "convert" in the subject for an EPUB (not needed) and had 278 words.
     "send-pdf-to-kindle": (
-        "How to get a PDF book onto a Kindle, Kobo, Boox or your phone",
-        "Send a converted EPUB to your Kindle by email, load it on Apple Books, Kobo or Boox, and "
-        "what side-loading means on newer Kindles.",
+        "Send a PDF to Kindle (and make the text actually readable)",
+        "Three ways to send a PDF to your Kindle, and why converting it to EPUB first gives you resizable "
+        "text and chapters. Free up to 150 pages, no signup.",
         """
-<h2>Kindle, the easy way</h2>
-<p>Amazon's Send to Kindle address is an email address. Attach the EPUB and put "convert" in the
-subject line. The file lands on every device on your account, and Amazon converts the format for
-older devices that do not accept EPUB directly. That is the whole workflow, and it works from a
-phone.</p>
-<h2>Kobo, Boox, PocketBook</h2>
-<p>These read EPUB natively. Kobo also has its own KEPUB variant, which is an EPUB with a little
-extra, and some Kobo apps are pickier about it. USB is the reliable path: connect the reader as a
-mass storage device and copy the file into the books folder. On a Boox or a PocketBook you can also
-install KOReader, which reads EPUB, PDF, DOCX and CBZ in one app and renders PDFs with reflow.</p>
-<h2>Apple Books and phones</h2>
-<p>Apple Books takes EPUB and PDF. On iOS the file comes in through Files or a share sheet, and it
-is usually easier to convert first and open the EPUB than to read a PDF in a viewer that cannot
-reflow.</p>
-<h2>Side-loading on 2026 Kindles</h2>
-<p>MTP file transfer has been getting restricted on newer firmware. Copying over USB still works, and
-Send to Kindle by email is unaffected, which is why the email route is the one that has not broken
-for anyone.</p>
+<p>Sent a PDF to your Kindle and got tiny text you can't make bigger? That's the PDF, not the
+Kindle. Here's how to send a file, and how to make it read like a real Kindle book.</p>
+<h2>Three ways to send a file to a Kindle</h2>
+<ol>
+<li><b>Send to Kindle app</b> (phone or computer): open the file, share it to Send to Kindle, pick your device.</li>
+<li><b>amazon.com/sendtokindle</b> in a browser: sign in and drag the file in.</li>
+<li><b>Email</b>: attach the file and send it to your Kindle's @kindle.com address. You'll find it on the
+Kindle under Settings, Your Account, or in Amazon's "Manage Your Content and Devices". The address you send
+from has to be on your approved list there.</li>
+</ol>
+<p>All three take PDF and EPUB. The file shows up on every Kindle and Kindle app on your account within a few minutes.</p>
+<h2>Why the PDF looks wrong once it arrives</h2>
+<p>A PDF sent as-is stays a fixed page. On a 6-inch screen that means small text you can only read by zooming
+and panning. You can ask Amazon to convert a PDF (by email, put "convert" in the subject line), but a book PDF
+converted that way usually keeps the printed line breaks, so sentences break in the middle, and you get no chapters.</p>
+<p>Convert it to EPUB first and send that instead. The text reflows to your font size, paragraphs stay whole,
+page numbers and running heads are gone, and the chapters show in the Kindle's Go To menu. On 10 public PDFs
+we tested, our EPUBs came out clean on 8; Calibre's default conversion on none
+(<a href="/guides/pdf-to-epub-converters-tested">the full test</a>).</p>
+<p><a class="cta" href="/?s=seo-kindle">Convert your PDF to EPUB</a></p>
+<h2>PDF too big to send?</h2>
+<p>Send to Kindle has a size limit, and email's is lower than the app's. Picture-heavy PDFs hit it often. The EPUB
+is usually much smaller: our own 66.8 MB illustrated test PDF came out as a 3.7 MB EPUB with all 7 plates kept.</p>
+<h2>Kindle Paperwhite, Scribe and older Kindles</h2>
+<p>All of them get Send to Kindle files the same way. Amazon delivers an EPUB as a Kindle book, so even older
+models that never opened EPUB files directly can read it. On a Scribe, a PDF you want to write on can stay a PDF;
+send the EPUB for books you just want to read.</p>
+<h2>Copying over USB</h2>
+<p>Newer Kindle firmware has made USB transfer less reliable on some computers. Send to Kindle (app, web or email)
+is unaffected, which is why it's the route to use.</p>
+<h2>Kobo, Boox, PocketBook and phones</h2>
+<p>Kobo, Boox and PocketBook read EPUB directly: copy it over USB into the books folder. On a Boox or PocketBook
+you can also install KOReader. On a phone, open the EPUB in Apple Books or Google Play Books.</p>
+<h2>Price</h2>
+<p>Free up to 150 pages, no signup (scans: the first 20 pages free). A longer book is $5 once, converted whole up
+to 2,000 pages, with a full refund if you're not happy.</p>
 """,
+        [
+            ("How do I send a PDF to my Kindle?",
+             "Use the Send to Kindle app, the amazon.com/sendtokindle page, or email it to your @kindle.com address. "
+             "It arrives on every device on your account."),
+            ("Why is the text so small when I read a PDF on my Kindle?",
+             "A PDF keeps the printed page layout, so it shrinks to fit the screen. Convert it to EPUB first and the "
+             "text reflows to whatever font size you pick."),
+            ("Do I need to type \"convert\" in the email subject?",
+             "Only if you send a PDF and want Amazon to convert it. If you send an EPUB, leave the subject empty."),
+            ("Will my book have chapters on the Kindle?",
+             "If you send an EPUB from pdf2epub, yes. The chapters come from the book's headings and show in the Go To menu."),
+            ("My PDF is too large for Send to Kindle. What can I do?",
+             "Convert it to EPUB. Book EPUBs are usually a fraction of the PDF's size: our 66.8 MB illustrated test "
+             "PDF became a 3.7 MB EPUB."),
+        ],
+        "How to send a PDF to your Kindle",
     ),
+    # 12-06: was 288 words of opinion; now carries the benchmark numbers (tests/bench31, 11-24 EPUBCheck run).
     "pdf-to-epub-vs-calibre": (
-        "PDF to EPUB: this converter vs Calibre",
-        "An honest comparison of a web converter and Calibre for turning PDFs into EPUBs: setup, "
-        "quality on text PDFs, scans, large files and privacy.",
+        "PDF to EPUB: this converter vs Calibre, tested",
+        "Calibre vs this converter on the same public PDFs: split paragraphs, hyphens, page numbers, EPUBCheck "
+        "errors, scans and setup. Numbers, not opinions, and where Calibre wins.",
         """
-<h2>Calibre is excellent, and it is a lot of software</h2>
-<p>Calibre is free, local, and it can do things no web converter does: edit the EPUB afterwards in
-Sigil, manage a large library, convert on a schedule, output KEPUB. If you already have it and you
-like owning your tools, keep using it.</p>
-<h2>Where it gets painful</h2>
-<p>Installing it, learning the conversion settings, and accepting the output quality. Calibre's PDF
-input is the weakest part: it does not have a document structure model the way Word or InDesign
-does, so it has to guess. Two settings do most of the work: <code>--enable-heuristics</code> (which
-removes headers and footers, unwraps lines and removes hyphens) and <code>--output-profile
-kindle</code> for device-sized output. Even then, the paragraphs sometimes come out wrong and you
-end up fixing the file by hand in Sigil.</p>
-<h2>What a web converter is good at</h2>
-<p>One file, no install, no library to maintain, and nothing left on your machine. It is the right
-tool when you have one PDF of a textbook and you want it on the Kindle tonight. It is the wrong tool
-when you have four hundred of them and you want a pipeline.</p>
-<h2>Scans specifically</h2>
-<p>Calibre needs an OCR plugin wired up and configured before it will read a scan, and the result
-still needs cleanup. OCR built into a converter is one click. If your book is a scan, that is the
-difference between an evening and a weekend.</p>
+<p>Calibre is free, runs on your computer, and manages a library better than anything else. For turning a
+PDF into an EPUB, though, its defaults leave most of the printed page in the book. We ran both on the same
+public PDFs and counted.</p>
+<h2>The numbers</h2>
+<ul>
+<li><b>10 public PDFs</b> (novels, papers, a court opinion, a tax guide, a standard, a magazine, a Fed report):
+this converter clean on 8, Calibre 8.5 on default settings clean on 0.
+<a href="/guides/pdf-to-epub-converters-tested">Full table</a>.</li>
+<li><b>Split paragraphs:</b> in Calibre's A Christmas Carol, 1,023 of 1,866 paragraphs stop mid-sentence and go
+on in the next one. Ours: 0.</li>
+<li><b>Line-break hyphens</b> ("exam- ple"): 342 in Calibre's IRS Publication 501. Ours: 0.</li>
+<li><b>Page numbers in the text:</b> 186 in Calibre's Fed Financial Stability Report. Ours: 0.</li>
+<li><b>EPUBCheck</b> (the W3C validator stores use), Little Brother by Cory Doctorow: Calibre 27 errors and no
+book language set; ours 0 errors.</li>
+</ul>
+<h2>Calibre's heuristics don't close the gap</h2>
+<p>Calibre has an <code>--enable-heuristics</code> switch that tries to unwrap lines, remove headers and fix
+hyphens. In WandPDF's own 31-book test it still left 29 of 31 books with a defect, the same as without it, and
+four books ran past 15 minutes. You end up fixing the file by hand in Sigil or Calibre's editor.</p>
+<h2>Where Calibre wins</h2>
+<ul>
+<li><b>Your file never leaves your computer.</b> Ours is uploaded, converted and not kept, but it does reach our server.</li>
+<li><b>Long text books are free.</b> We're free up to 150 pages; past that a book is $5.</li>
+<li><b>Libraries and formats.</b> Hundreds of books, MOBI, AZW3, KEPUB, metadata editing: Calibre.</li>
+<li><b>Charts and magazine sidebars.</b> On a magazine and a chart-heavy report we dropped about 4% of the words
+(chart labels, sidebars); Calibre keeps them, as loose lines.</li>
+</ul>
+<h2>Scans</h2>
+<p>Calibre has no OCR: a scanned PDF comes out as pictures of pages, or nothing. Here OCR runs as part of the
+conversion, with paragraphs and chapters rebuilt after it; the first 20 scanned pages are free.</p>
+<h2>Which to use</h2>
+<p>One book you want readable on a Kindle or Kobo tonight: <a href="/?s=seo-calibre">convert it here</a> and look
+at the result. A library of books you manage yourself, or a file that must stay on your computer: Calibre.</p>
 """,
+        [
+            ("Is Calibre good for PDF to EPUB?",
+             "Calibre is a great ebook manager, but its PDF conversion keeps printed line breaks, hyphens and page "
+             "numbers on default settings. On 10 public PDFs none of its EPUBs came out clean; ours were clean on 8."),
+            ("Does Calibre's heuristic processing fix PDF conversions?",
+             "Partly. It unwraps some lines and removes some headers, but in WandPDF's 31-book test it left the same "
+             "number of books with defects as the default settings."),
+            ("Can Calibre convert a scanned PDF to EPUB?",
+             "Not on its own: Calibre has no OCR. This converter runs OCR as part of the conversion, free for the first 20 pages."),
+            ("When should I use Calibre instead?",
+             "When the file must stay on your computer, when you convert long text books often and don't want to pay, "
+             "or when you manage a whole library or need MOBI, AZW3 or KEPUB."),
+        ],
+        "This converter vs Calibre",
     ),
     # 11-11: AI answers to "best free pdf to epub converter" quote comparison pages (pdf2ereader's,
     # DR 3, is cited by ChatGPT and named "for chapters"). Ours leads with the row they skip: scans.

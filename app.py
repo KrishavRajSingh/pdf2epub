@@ -1003,7 +1003,13 @@ def _send_mail(to: str, subject: str, body: str) -> tuple[str, str]:
             break
     return "", err
 
+import contextvars  # noqa: E402
+IS_HEAD = contextvars.ContextVar("is_head", default=False)  # set by HeadAsGet: a HEAD is no visit
+
+
 def _write(line: str):
+    if IS_HEAD.get() and '"visit": 1' in line:
+        return  # a link checker's HEAD request is not a reader
     try:
         if LOG.exists() and LOG.stat().st_size > 20_000_000:
             # ponytail: keep one old file, the funnel needs more than a day of history
@@ -3415,6 +3421,14 @@ def guide_page(title: str, desc: str, body: str, canonical: str, faq=None, h1=No
 <title>{html.escape(title)}</title>
 <meta name="description" content="{html.escape(desc)}">
 <link rel="canonical" href="https://epub.ftak.net{canonical}">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="pdf2epub">
+<meta property="og:title" content="{html.escape(title)}">
+<meta property="og:description" content="{html.escape(desc)}">
+<meta property="og:url" content="https://epub.ftak.net{canonical}">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="{html.escape(title)}">
+<meta name="twitter:description" content="{html.escape(desc)}">
 {faq_ld}
 <style>
 :root{{--bg:#faf7f0;--card:#fffdf8;--line:#e4ded2;--txt:#1b1916;--mut:#5b564d;--acc:#6b4ce6;--serif:"Newsreader",Georgia,serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace}}
@@ -6969,6 +6983,29 @@ async def translate_cors(request: Request, call_next):
         resp.headers["Access-Control-Allow-Origin"] = origin
         resp.headers["Vary"] = "Origin"
     return resp
+
+class HeadAsGet:
+    """ponytail (Ahrefs audit 12-06): every page answered HEAD with 405, so link checkers and some crawlers
+    saw the site as broken. A HEAD runs the GET route and sends its headers with no body."""
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["method"] != "HEAD":
+            return await self.inner(scope, receive, send)
+
+        async def no_body(msg):
+            if msg["type"] == "http.response.body":
+                if msg.get("more_body"):
+                    return
+                msg = {"type": "http.response.body", "body": b"", "more_body": False}
+            await send(msg)
+        IS_HEAD.set(True)
+        await self.inner(dict(scope, method="GET"), receive, no_body)
+
+
+app.add_middleware(HeadAsGet)
 
 if __name__ == "__main__":
     import uvicorn
