@@ -137,6 +137,8 @@ AI_CREDITS = 3
 _AI_PAGES = contextvars.ContextVar("ai_pages", default=0)  # AI pages this run may use on a credit key
 POLAR_TOKEN = os.environ.get("POLAR_TOKEN", "")  # ponytail: read-only OAT, only orders:read is needed
 POLAR_ORDERS = "https://api.polar.sh/v1/orders/"
+# ponytail: pin the API version; 2027-01 becomes polar's default in january 2027 and drops order fields
+POLAR_VERSION = "2026-10"
 # ponytail: a paying subscriber gets a key that lifts the per-file ceiling. no accounts, no db:
 # the key is a secret string we mail them, they put it in the url as ?k=KEY
 SHELF_KEYS = Path(os.environ.get("LOG_DIR", ".")) / "shelf-keys.txt"  # one key per line
@@ -228,7 +230,7 @@ def shelf_active(cid: str) -> bool:
         return hit[1]
     def get(q):
         req = urllib.request.Request(POLAR_ORDERS + q, headers={"Authorization": "Bearer " + POLAR_TOKEN,
-                                                                "User-Agent": "pdf2epub/1.0"})
+                                                                "User-Agent": "pdf2epub/1.0", "Polar-Version": POLAR_VERSION})
         with urllib.request.urlopen(req, timeout=5) as r:
             return (json.load(r) or {}).get("items") or []
     try:
@@ -272,7 +274,7 @@ def paid_checkout(cid: str, product_id: str) -> bool:
     # ponytail: cloudflare bans python-urllib's default UA (error 1010), so name ourselves
     req = urllib.request.Request(POLAR_ORDERS + "?limit=1&checkout_id=" + cid,
                                  headers={"Authorization": "Bearer " + POLAR_TOKEN,
-                                          "User-Agent": "pdf2epub/1.0"})
+                                          "User-Agent": "pdf2epub/1.0", "Polar-Version": POLAR_VERSION})
     try:
         with urllib.request.urlopen(req, timeout=5) as r:
             items = (json.load(r) or {}).get("items") or []
@@ -950,7 +952,7 @@ def _order_email(checkout_id: str) -> str:
         return ""
     req = urllib.request.Request(POLAR_ORDERS + "?limit=1&checkout_id=" + checkout_id,
                                  headers={"Authorization": "Bearer " + POLAR_TOKEN,
-                                          "User-Agent": "pdf2epub/1.0"})
+                                          "User-Agent": "pdf2epub/1.0", "Polar-Version": POLAR_VERSION})
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
             items = (json.load(r) or {}).get("items") or []
