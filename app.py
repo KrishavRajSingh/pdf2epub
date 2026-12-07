@@ -133,14 +133,18 @@ LAYER_PRICE = "$1"
 PACK_URL = "https://buy.polar.sh/polar_cl_UHKrpBYADlITuHYEaSSjvvOcEypO7E0XxwOTS3laKCO"
 PACK_PRODUCT = "17775bba-8902-4599-8e3b-5d1aaa6aa5a4"
 PACK_CREDITS = 500
-# ponytail (12-08): convert2epub runs a Christmas sale with a real "N left" count. ours: 12 months of
-# Shelf for $19 once, first 30 buyers, until 2 Jan. "left" is polar's real paid orders, never made up
-HOLIDAY_URL = "https://buy.polar.sh/polar_cl_72pFUJqLJSqZTtH4wJhH5DwPMO0Y5s7V3bQlN2BKnbQ"
-HOLIDAY_PRODUCT = "30f8aac5-9eaf-4e30-ae23-12d466fe7c13"
+# ponytail (12-08): convert2epub runs a Christmas sale with a real "N left" price ladder. ours: 12 months
+# of Shelf paid once, $9 for the first 30, $14 for the next 30, then $19, until 2 Jan. "left" is polar's
+# real paid orders per step, never made up. the pass has no AI pages, so a heavy reader costs only cpu
+HOLIDAY_TIERS = [  # (price, polar product, checkout link, seats or None for the last step)
+    (9, "8cc26711-0827-4d3a-a2ad-d89cc7a2b9e1", "https://buy.polar.sh/polar_cl_69UFHzgv4n0MsAsflMYTSntJEafk53c8LNjAb28PUSI", 30),
+    (14, "82d73c0b-b705-4349-8657-6df29568dda2", "https://buy.polar.sh/polar_cl_EXxaAckXXyz8KpIQfWBqICeMuz71tYwhYa5W817Trlw", 30),
+    (19, "30f8aac5-9eaf-4e30-ae23-12d466fe7c13", "https://buy.polar.sh/polar_cl_72pFUJqLJSqZTtH4wJhH5DwPMO0Y5s7V3bQlN2BKnbQ", None),
+]
+HOLIDAY_PRODUCTS = tuple(t[1] for t in HOLIDAY_TIERS)
 HOLIDAY_DAYS = 365
-HOLIDAY_SPOTS = 30
 HOLIDAY_ENDS = datetime(2027, 1, 3, 8, 0, tzinfo=timezone.utc)  # 2 Jan is over in every timezone
-_HOLIDAY_CACHE = [0.0, 0]
+_HOLIDAY_CACHE: list = [0.0, {}]
 AI_CREDITS = 3
 _AI_PAGES = contextvars.ContextVar("ai_pages", default=0)  # AI pages this run may use on a credit key
 POLAR_TOKEN = os.environ.get("POLAR_TOKEN", "")  # ponytail: read-only OAT, only orders:read is needed
@@ -299,17 +303,15 @@ def paid_checkout(cid: str, product_id: str) -> bool:
     return True
 
 
-def holiday_sold() -> int:
-    """Paid Holiday pass orders: Polar's list (refunds drop out), else the local paid file. 5 min cache."""
-    if time.time() - _HOLIDAY_CACHE[0] < 300:
-        return _HOLIDAY_CACHE[1]
+def _holiday_paid(product: str) -> int:
+    """Paid orders of one Holiday step: Polar's list (refunds drop out), else the local paid file."""
     n = 0
     try:
-        n = sum(1 for ln in PAID.read_text().splitlines() if ln.split()[1:2] == [HOLIDAY_PRODUCT])
+        n = sum(1 for ln in PAID.read_text().splitlines() if ln.split()[1:2] == [product])
     except OSError:
         pass
     if POLAR_TOKEN:
-        req = urllib.request.Request(POLAR_ORDERS + "?limit=100&product_id=" + HOLIDAY_PRODUCT,
+        req = urllib.request.Request(POLAR_ORDERS + "?limit=100&product_id=" + product,
                                      headers={"Authorization": "Bearer " + POLAR_TOKEN,
                                               "User-Agent": "pdf2epub/1.0", "Polar-Version": POLAR_VERSION})
         try:
@@ -318,14 +320,22 @@ def holiday_sold() -> int:
             n = sum(1 for o in items if o.get("status") == "paid")
         except Exception:
             pass  # ponytail: polar down = the local count, the banner never 500s the page
-    _HOLIDAY_CACHE[:] = [time.time(), n]
     return n
 
 
 def holiday_state() -> dict:
-    left = max(HOLIDAY_SPOTS - holiday_sold(), 0)
-    on = datetime.now(timezone.utc) < HOLIDAY_ENDS and left > 0
-    return {"on": on, "left": left, "spots": HOLIDAY_SPOTS, "ends": HOLIDAY_ENDS.isoformat()}
+    """The step on sale now: price, seats left at it (None on the last step), next price. 5 min cache."""
+    if time.time() - _HOLIDAY_CACHE[0] > 300:
+        _HOLIDAY_CACHE[:] = [time.time(), {p: _holiday_paid(p) for p in HOLIDAY_PRODUCTS}]
+    sold = _HOLIDAY_CACHE[1]
+    on = datetime.now(timezone.utc) < HOLIDAY_ENDS
+    for i, (price, product, url, seats) in enumerate(HOLIDAY_TIERS):
+        if seats is None or sold.get(product, 0) < seats:
+            nxt = HOLIDAY_TIERS[i + 1][0] if i + 1 < len(HOLIDAY_TIERS) else None
+            left = None if seats is None else seats - sold.get(product, 0)
+            return {"on": on, "price": price, "left": left, "seats": seats, "next": nxt,
+                    "url": url, "ends": HOLIDAY_ENDS.isoformat()}
+    return {"on": False}
 
 
 def onebook_pages(cid: str) -> int:
@@ -2892,7 +2902,7 @@ PAGE_HEAD = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 __ALT__
 <script type="application/ld+json">__FAQLD__</script>
 <style>__CSS__</style>__CFB__</head><body>
-<aside class="hol" id="hol" hidden><p><span class="holtag">Christmas</span> 12 months of Shelf for <b>$19</b>, paid once, instead of $10 a month. Only <b class="holleft">30</b> of 30 left, until 2 January. <a href="/go/holiday?why=banner">Get the pass</a></p><button type="button" id="holx" aria-label="Close">&times;</button></aside>
+<aside class="hol" id="hol" hidden><p><span class="holtag">Christmas</span> <span id="holmsg">12 months of Shelf, paid once.</span> <a href="/go/holiday?why=banner">Get the pass</a></p><button type="button" id="holx" aria-label="Close">&times;</button></aside>
 <div class="wrap">
 <header class="top">
   <a class="mark" href="#top"><span class="dot"></span>ftak EPUB</a>
@@ -2995,7 +3005,7 @@ __ALT__
   <div class="price"><h3>Shelf</h3><div class="amt">$10 a month</div>
     <p>No monthly limit. Any number of books, each up to 2,000 pages, scans included.</p>
     <p>Or $10 once for 30 days, no renewal.</p>
-    <p id="holline" hidden><b>Christmas:</b> 12 months for $19 once, <span class="holleft">30</span> of 30 left. <a href="/go/holiday?why=prices">Get the pass</a></p>
+    <p id="holline" hidden><b>Christmas:</b> <span id="holline2">12 months, paid once.</span> <a href="/go/holiday?why=prices">Get the pass</a></p>
     <a href="/shelf">See Shelf</a></div>
 </div>
 <p class="refund" style="font-size:14px;color:#5b564d;margin-top:10px">Not happy with the book? Full refund within 30 days, no questions asked.</p>
@@ -3292,7 +3302,9 @@ document.getElementById('again').onclick=()=>{ev('again');drop.scrollIntoView({b
   f.style.cssText='left:'+(Math.random()*100).toFixed(1)+'%;width:'+z+'px;height:'+z+'px;animation-duration:'+(9+Math.random()*10).toFixed(1)+'s;animation-delay:-'+(Math.random()*18).toFixed(1)+'s;--dx:'+Math.round(Math.random()*80-40)+'px';s.appendChild(f)}
  document.body.appendChild(s)}
  fetch('/api/holiday').then(r=>r.ok?r.json():null).then(h=>{if(!h||!h.on)return;
-  document.querySelectorAll('.holleft').forEach(e=>e.textContent=h.left);
+  const step=h.left==null?'':(' Only <b>'+h.left+'</b> of '+h.seats+' left at $'+h.price+', then $'+h.next+'.');
+  document.getElementById('holmsg').innerHTML='12 months of Shelf for <b>$'+h.price+'</b>, paid once (Shelf is $10 a month).'+step+' Until 2 January.';
+  document.getElementById('holline2').innerHTML='12 months for $'+h.price+' once.'+(h.left==null?'':' '+h.left+' left at this price, then $'+h.next+'.');
   document.querySelectorAll('a[href^="/go/holiday"]').forEach(a=>a.href+='&v='+V);
   const l=document.getElementById('holline'),b=document.getElementById('hol');if(l)l.hidden=false;
   let closed=false;try{closed=localStorage.getItem('holx')==='1'}catch(e){}
@@ -3637,7 +3649,7 @@ def thanks(request: Request):
         key = issue_key(cid)
     elif paid_checkout(cid, BATCH_PRODUCT):
         key, batch = issue_key(cid, BATCH_DAYS), True
-    elif paid_checkout(cid, HOLIDAY_PRODUCT):
+    elif any(paid_checkout(cid, p) for p in HOLIDAY_PRODUCTS):
         key, batch, hol = issue_key(cid, HOLIDAY_DAYS), True, True
     elif LIBRARY_PRODUCT and paid_checkout(cid, LIBRARY_PRODUCT):
         key, batch = issue_key(cid, LIBRARY_DAYS, LIBRARY_SHARP), True
@@ -4099,7 +4111,8 @@ BEACONS = {"view", "multi_wall", "pick", "submit", "done", "fail", "pitch", "ret
 
 @app.get("/api/holiday")
 def api_holiday():
-    return JSONResponse(holiday_state(), headers={"Cache-Control": "no-store"})
+    st = {k: v for k, v in holiday_state().items() if k != "url"}
+    return JSONResponse(st, headers={"Cache-Control": "no-store"})
 
 
 @app.post("/e")
@@ -4134,7 +4147,7 @@ def go_checkout(offer: str, request: Request):
     # ponytail: every checkout link goes through here, so a click is counted before polar takes over
     url = {"onebook": ONETIME_URL, "short": SHORT_URL, "layer": LAYER_URL, "pack": PACK_URL, "shelf": SHELF_URL, "batch": BATCH_URL,
            "library": LIBRARY_URL if OPENROUTER_KEY else "",
-           "holiday": HOLIDAY_URL if holiday_state()["on"] else "",
+           "holiday": holiday_state().get("url", "") if holiday_state()["on"] else "",
            "translate": translate.TRANSLATE_URL}.get(offer)  # no model key = no AI reading to sell
     if not url and offer == "holiday":
         return RedirectResponse("/shelf", status_code=302)  # ponytail: sold out or over, an old link still lands
