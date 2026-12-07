@@ -653,7 +653,29 @@ def dave_feedback():
     print("ok dave_feedback")
 
 
+def layer_drop_caps():
+    """davehasl19, A Century of Creepy Stories v2 (12-08): the ABBYY layer keeps a story's drop cap
+    as a line of its own; the reader's text lost it ("HIS thing"), misplaced it ("CNOLONEL",
+    "'N 1779") or spaced it ("A S Foster"). "A"/"I" are words: "A / MAN stepped" stays two words.
+    A title starting with the same word is not the story's first line ("THE STRANGER" / "HE flat")."""
+    L = lambda cap, line: "THE STORY\n" + cap + "\n" + line + "\nmore text on the page"
+    cases = [(L("T", "HIS thing is so rare"), "TITLE\n\nHIS thing is so rare", "TITLE\n\nTHIS thing is so rare"),
+             (L("C", "OLONEL CHARTRES DANE"), "TITLE\n\nCNOLONEL CHARTRES DANE", "TITLE\n\nCOLONEL CHARTRES DANE"),
+             (L("I", "N 1779, the year"), "TITLE\n\n'N 1779, the year", "TITLE\n\nIN 1779, the year"),
+             (L("A", "S Foster moved"), "TITLE\n\nA S Foster moved", "TITLE\n\nAS Foster moved"),
+             (L("M", "R. BUNSTABLE\u2019S book-shop"), "TITLE\n\nR. BUNSTABLE'S book-shop", "TITLE\n\nMR. BUNSTABLE'S book-shop"),
+             (L("T", "HE flat lay deadly"), "THE STRANGER\n\nHE flat lay deadly", "THE STRANGER\n\nTHE flat lay deadly"),
+             (L("A", "MAN stepped out"), "TITLE\n\nMAN stepped out", "TITLE\n\nMAN stepped out"),
+             (L("T", "HE second Mrs. Ryder"), "TITLE\n\nTHE second Mrs. Ryder", "TITLE\n\nTHE second Mrs. Ryder"),
+             ("THE STORY\ni\nW\nITH one foot", "TITLE\n\nWITH one foot", "TITLE\n\nWITH one foot")]
+    for layer, said, want in cases:
+        got = pdf2epub._fix_caps(said, pdf2epub._layer_caps(layer))
+        assert got == want, (layer[:30], got)
+    print("ok layer_drop_caps")
+
+
 if __name__ == "__main__":
+    layer_drop_caps()
     dave_feedback()
     anthology_groups()
     blank_page_unread()

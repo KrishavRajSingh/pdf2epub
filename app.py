@@ -856,7 +856,8 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None) -> li
         return None
     for i in sorted(drove):  # pages Drive read; a failed page keeps the old layer's text as it is
             try:
-                pages[i] = (_lone_words(doc[i], _put_caps(pages[i][0], _cap_rows(doc[i]))), pages[i][1])
+                fixed = _fix_caps(_put_caps(pages[i][0], _cap_rows(doc[i])), _layer_caps(doc[i].get_text()))
+                pages[i] = (_lone_words(doc[i], fixed), pages[i][1])
             except Exception:
                 pass  # ponytail: a page whose layer can't be read keeps Drive's text as it is
     sharp = 0
@@ -980,6 +981,43 @@ def _put_caps(text: str, caps: list) -> str:
         if m and flat[m.start(1)].islower():
             k = m.start(1)
             text, flat = text[:k] + cap + text[k:], flat[:k] + cap + flat[k:]
+    return text
+
+
+def _layer_caps(layer: str) -> list:
+    """[(printed first word, rest, next word)] for each drop cap the page's OCR layer kept as a line of its own.
+
+    ponytail (davehasl19, A Century of Creepy Stories v2, 12-08): an ABBYY layer keeps a story's
+    drop cap as a one-letter line ("T" then "HIS thing is so rare", "C" then "OLONEL CHARTRES",
+    "M" then "R. BUNSTABLE'S"). The reader's text lost the letter or put it in the wrong place on
+    ~15 stories ("HIS thing", "CNOLONEL", "'N 1779", "A S Foster"). "A" and "I" are words too
+    ("A / MAN stepped", "I / SPENT my last"), so they join only a one-letter rest (IN, IT, AS, AT)."""
+    lines = [ln.strip() for ln in layer.split("\n")]
+    got = []
+    for k, ln in enumerate(lines[:12]):
+        if not re.fullmatch(r"[A-Z]", ln) or k + 1 >= len(lines):
+            continue
+        r = re.match(r"([A-Z]+\.?|[0-9]+),?\s+(\w+)", lines[k + 1])
+        if not r or (ln in "AI" and len(r.group(1).rstrip(".")) > 1):
+            continue  # the next line must go on with a word: "I" over a lone "W" is a numeral and a cap
+        got.append((ln + r.group(1), r.group(1), r.group(2)))
+    return got
+
+
+def _fix_caps(text: str, caps: list) -> str:
+    """The reader's page text with each lost or misplaced drop cap from _layer_caps put back, in
+    the page's first 600 letters only, where a story's first line sits."""
+    for word, rest, after in caps:
+        head = text[:600].replace("\u2019", "'").replace("\u2018", "'")  # same length: offsets hold
+        # ponytail: the word after it too, so a title starting "THE" doesn't read as "THE flat" done
+        tail = r",?\s+" + re.escape(after)
+        if re.search(r"(?:^|\n)[ \t]*[\"“‘']?" + re.escape(word) + tail, head):
+            continue  # already printed right
+        cap = word[: len(word) - len(rest)]
+        m = re.search(r"(^|\n)([ \t]*[\"“]?)(?:" + re.escape(cap) + r"\s+|[A-Z]{1,2}|['‘’])?"
+                      + re.escape(rest) + r"(?=" + tail + ")", head)
+        if m:
+            text = text[:m.start()] + m.group(1) + m.group(2) + word + text[m.end():]
     return text
 
 
