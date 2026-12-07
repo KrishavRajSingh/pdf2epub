@@ -133,6 +133,14 @@ LAYER_PRICE = "$1"
 PACK_URL = "https://buy.polar.sh/polar_cl_UHKrpBYADlITuHYEaSSjvvOcEypO7E0XxwOTS3laKCO"
 PACK_PRODUCT = "17775bba-8902-4599-8e3b-5d1aaa6aa5a4"
 PACK_CREDITS = 500
+# ponytail (12-08): convert2epub runs a Christmas sale with a real "N left" count. ours: 12 months of
+# Shelf for $19 once, first 30 buyers, until 2 Jan. "left" is polar's real paid orders, never made up
+HOLIDAY_URL = "https://buy.polar.sh/polar_cl_72pFUJqLJSqZTtH4wJhH5DwPMO0Y5s7V3bQlN2BKnbQ"
+HOLIDAY_PRODUCT = "30f8aac5-9eaf-4e30-ae23-12d466fe7c13"
+HOLIDAY_DAYS = 365
+HOLIDAY_SPOTS = 30
+HOLIDAY_ENDS = datetime(2027, 1, 3, 8, 0, tzinfo=timezone.utc)  # 2 Jan is over in every timezone
+_HOLIDAY_CACHE = [0.0, 0]
 AI_CREDITS = 3
 _AI_PAGES = contextvars.ContextVar("ai_pages", default=0)  # AI pages this run may use on a credit key
 POLAR_TOKEN = os.environ.get("POLAR_TOKEN", "")  # ponytail: read-only OAT, only orders:read is needed
@@ -289,6 +297,35 @@ def paid_checkout(cid: str, product_id: str) -> bool:
         pass
     event("paid", None, checkout_id=cid, product=product_id)  # ponytail: once per checkout, the file dedupes
     return True
+
+
+def holiday_sold() -> int:
+    """Paid Holiday pass orders: Polar's list (refunds drop out), else the local paid file. 5 min cache."""
+    if time.time() - _HOLIDAY_CACHE[0] < 300:
+        return _HOLIDAY_CACHE[1]
+    n = 0
+    try:
+        n = sum(1 for ln in PAID.read_text().splitlines() if ln.split()[1:2] == [HOLIDAY_PRODUCT])
+    except OSError:
+        pass
+    if POLAR_TOKEN:
+        req = urllib.request.Request(POLAR_ORDERS + "?limit=100&product_id=" + HOLIDAY_PRODUCT,
+                                     headers={"Authorization": "Bearer " + POLAR_TOKEN,
+                                              "User-Agent": "pdf2epub/1.0", "Polar-Version": POLAR_VERSION})
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                items = (json.load(r) or {}).get("items") or []
+            n = sum(1 for o in items if o.get("status") == "paid")
+        except Exception:
+            pass  # ponytail: polar down = the local count, the banner never 500s the page
+    _HOLIDAY_CACHE[:] = [time.time(), n]
+    return n
+
+
+def holiday_state() -> dict:
+    left = max(HOLIDAY_SPOTS - holiday_sold(), 0)
+    on = datetime.now(timezone.utc) < HOLIDAY_ENDS and left > 0
+    return {"on": on, "left": left, "spots": HOLIDAY_SPOTS, "ends": HOLIDAY_ENDS.isoformat()}
 
 
 def onebook_pages(cid: str) -> int:
@@ -967,7 +1004,8 @@ def _mail_key(checkout_id: str, key: str, days: int = 0, sharp: int = 0, credits
     if not (RESEND_KEY and re.fullmatch(r"[^@\s]{1,64}@[^@\s]{1,190}\.[A-Za-z]{2,24}", to)):
         event("key_mail_failed", None, checkout=checkout_id[:8], err="no resend key or no email")
         return
-    name = "Credit pack" if credits else ("Library pass" if sharp else ("Batch pass" if days else "Shelf"))
+    name = "Credit pack" if credits else ("Library pass" if sharp else (
+        "Holiday pass" if days == HOLIDAY_DAYS else "Batch pass" if days else "Shelf"))
     plan = (f"Credit pack ({credits} credits, they never expire)" if credits
             else f"{name} ({days} days, it does not renew)" if days else "Shelf")
     if credits:
@@ -2630,6 +2668,14 @@ ev('view',Object.assign({path:location.pathname},H?{h:H}:{}));
 """.replace("__SUPPORT__", SHELF_MAIL).replace("HEAD_B", json.dumps(HEAD_B))
 
 PAGE_CSS = """
+.hol{background:#1f3d2b;color:#f3efe4;font-size:15px;line-height:1.45;position:relative;padding:10px 46px;text-align:center}
+.hol p{margin:0}.hol a{color:#ffd98a;font-weight:600}
+.holtag{display:inline-block;background:#b8322a;color:#fff;border-radius:99px;padding:1px 9px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;margin-right:6px;vertical-align:2px}
+.hol button{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:0;color:#f3efe4;font-size:22px;line-height:1;cursor:pointer;padding:6px}
+.snow{position:fixed;inset:0;pointer-events:none;z-index:50;overflow:hidden}
+.snow i{position:absolute;top:-12px;border-radius:50%;background:#c9d3df;opacity:.85;animation:fall linear infinite}
+@keyframes fall{to{transform:translate3d(var(--dx),105vh,0)}}
+@media (prefers-reduced-motion:reduce){.snow{display:none}}
 :root{--bg:#faf7f0;--panel:#fffdf8;--well:#f4f0e7;--line:#e4ded2;--line2:#d3ccbe;
 --txt:#1b1916;--dim:#5b564d;--faint:#6f685b;--acc:#6b4ce6;--acc2:#553bc4;--ok:#1f7a4d;
 --serif:"Newsreader",Georgia,"Times New Roman",serif;
@@ -2807,7 +2853,9 @@ PAGE_HEAD = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta property="og:description" content="No signup, no watermark, nothing stored. Scans read with OCR.">
 __ALT__
 <script type="application/ld+json">__FAQLD__</script>
-<style>__CSS__</style>__CFB__</head><body><div class="wrap">
+<style>__CSS__</style>__CFB__</head><body>
+<aside class="hol" id="hol" hidden><p><span class="holtag">Christmas</span> 12 months of Shelf for <b>$19</b>, paid once, instead of $10 a month. Only <b class="holleft">30</b> of 30 left, until 2 January. <a href="/go/holiday?why=banner">Get the pass</a></p><button type="button" id="holx" aria-label="Close">&times;</button></aside>
+<div class="wrap">
 <header class="top">
   <a class="mark" href="#top"><span class="dot"></span>ftak EPUB</a>
   <nav class="navl"><a href="#prices">Prices</a><a href="#faq">Questions</a><a href="/guides">Guides</a></nav>
@@ -2909,6 +2957,7 @@ __ALT__
   <div class="price"><h3>Shelf</h3><div class="amt">$10 a month</div>
     <p>No monthly limit. Any number of books, each up to 2,000 pages, scans included.</p>
     <p>Or $10 once for 30 days, no renewal.</p>
+    <p id="holline" hidden><b>Christmas:</b> 12 months for $19 once, <span class="holleft">30</span> of 30 left. <a href="/go/holiday?why=prices">Get the pass</a></p>
     <a href="/shelf">See Shelf</a></div>
 </div>
 <p class="refund" style="font-size:14px;color:#5b564d;margin-top:10px">Not happy with the book? Full refund within 30 days, no questions asked.</p>
@@ -3198,6 +3247,20 @@ wf&&(wf.onsubmit=async e=>{e.preventDefault();const fd=new FormData();
  ev('want_email',{why:WANT});wf.hidden=true;document.getElementById('wantok').hidden=false});
 document.getElementById('navgo').onclick=x=>{x.preventDefault();ev('nav_cta');drop.scrollIntoView({behavior:'smooth',block:'center'});fi.click()};
 document.getElementById('again').onclick=()=>{ev('again');drop.scrollIntoView({behavior:'smooth',block:'center'});fi.click()};
+// ponytail (12-08): christmas offer. "left" comes from /api/holiday (polar's paid orders); banner,
+// price line and snow show only while the offer is on. closing the banner stops the snow for good
+(function(){function snow(){const s=document.createElement('div');s.className='snow';s.setAttribute('aria-hidden','true');
+ for(let i=0;i<28;i++){const f=document.createElement('i'),z=(2+Math.random()*5).toFixed(1);
+  f.style.cssText='left:'+(Math.random()*100).toFixed(1)+'%;width:'+z+'px;height:'+z+'px;animation-duration:'+(9+Math.random()*10).toFixed(1)+'s;animation-delay:-'+(Math.random()*18).toFixed(1)+'s;--dx:'+Math.round(Math.random()*80-40)+'px';s.appendChild(f)}
+ document.body.appendChild(s)}
+ fetch('/api/holiday').then(r=>r.ok?r.json():null).then(h=>{if(!h||!h.on)return;
+  document.querySelectorAll('.holleft').forEach(e=>e.textContent=h.left);
+  document.querySelectorAll('a[href^="/go/holiday"]').forEach(a=>a.href+='&v='+V);
+  const l=document.getElementById('holline'),b=document.getElementById('hol');if(l)l.hidden=false;
+  let closed=false;try{closed=localStorage.getItem('holx')==='1'}catch(e){}
+  if(!b||closed)return;b.hidden=false;ev('holiday_view');snow();
+  document.getElementById('holx').onclick=()=>{b.hidden=true;const s=document.querySelector('.snow');if(s)s.remove();
+   try{localStorage.setItem('holx','1')}catch(e){};ev('holiday_close')}}).catch(()=>{})})();
 </script></body></html>"""
 PAGE_HEAD = PAGE_HEAD.replace("__CFB__", CF_BEACON)
 
@@ -3531,19 +3594,21 @@ def thanks(request: Request):
     _write(line)
     # ponytail: hand the subscriber their key here. polar sends the checkout id, so a junk request
     # gets no key. the key is what lifts the per-file ceiling, no account needed.
-    key, batch = "", False
+    key, batch, hol = "", False, False
     if paid_checkout(cid, SHELF_PRODUCT):
         key = issue_key(cid)
     elif paid_checkout(cid, BATCH_PRODUCT):
         key, batch = issue_key(cid, BATCH_DAYS), True
+    elif paid_checkout(cid, HOLIDAY_PRODUCT):
+        key, batch, hol = issue_key(cid, HOLIDAY_DAYS), True, True
     elif LIBRARY_PRODUCT and paid_checkout(cid, LIBRARY_PRODUCT):
         key, batch = issue_key(cid, LIBRARY_DAYS, LIBRARY_SHARP), True
     elif paid_checkout(cid, PACK_PRODUCT):
         key = issue_key(cid, credits=PACK_CREDITS)
     pack = bool(key) and key_credits(key) is not None
     lib = bool(key) and not pack and sharp_left(key) > 0
-    days = LIBRARY_DAYS if lib else BATCH_DAYS
-    pname = "Credit pack" if pack else ("Library pass" if lib else ("Batch pass" if batch else "Shelf"))
+    days = LIBRARY_DAYS if lib else (HOLIDAY_DAYS if hol else BATCH_DAYS)
+    pname = "Credit pack" if pack else ("Library pass" if lib else ("Holiday pass" if hol else ("Batch pass" if batch else "Shelf")))
     next_step = ("Your key is saved in this browser. Go to the <a href=\"/\">converter</a> and upload: "
                  + ("the page shows your credits left, and a book only spends credits past the free part. "
                     "Tick AI reading for faded scans." if pack else
@@ -3554,7 +3619,8 @@ def thanks(request: Request):
                  "needs OCR 1 per page, AI reading 3 per page it re-reads. Books up to 2,000 pages, scans included.")
     else:
         lead = (f"The Library pass is {LIBRARY_DAYS} days of Shelf plus the sharper AI reading for faded scans, paid once"
-                if lib else ("The Batch pass is 30 days of Shelf, paid once" if batch else "Shelf is $10 a month"))
+                if lib else ("The Holiday pass is 12 months of Shelf, paid once" if hol
+                             else "The Batch pass is 30 days of Shelf, paid once" if batch else "Shelf is $10 a month"))
         intro = lead + ": no monthly limit, any number of books, each up to 2,000 pages, scans included."
     key_html = ""
     if key:
@@ -3990,7 +4056,12 @@ def privacy():
             "Page visits are also counted by Cloudflare Web Analytics, which uses no cookies and does not track you across sites. No accounts, no ad trackers, nothing resold.</p><p><a href='/'>back</a></p>")
 
 BEACONS = {"view", "multi_wall", "pick", "submit", "done", "fail", "pitch", "return", "sample", "lead", "faq", "again",
-           "want_view", "translate_click", "desktop_click", "audio_click", "want_email", "djvu_pick", "kindle_click", "nobuy", "bilingual_click", "koreader_click", "author_lead", "nav_cta"}  # ponytail: want_* = fake doors; kindle (11-16): DropKind sells send-to-Kindle, new-Kindle wave from 11-28
+           "want_view", "translate_click", "desktop_click", "audio_click", "want_email", "djvu_pick", "kindle_click", "nobuy", "bilingual_click", "koreader_click", "author_lead", "nav_cta", "holiday_view", "holiday_close"}  # ponytail: want_* = fake doors; kindle (11-16): DropKind sells send-to-Kindle, new-Kindle wave from 11-28
+
+
+@app.get("/api/holiday")
+def api_holiday():
+    return JSONResponse(holiday_state(), headers={"Cache-Control": "no-store"})
 
 
 @app.post("/e")
@@ -4025,7 +4096,10 @@ def go_checkout(offer: str, request: Request):
     # ponytail: every checkout link goes through here, so a click is counted before polar takes over
     url = {"onebook": ONETIME_URL, "short": SHORT_URL, "layer": LAYER_URL, "pack": PACK_URL, "shelf": SHELF_URL, "batch": BATCH_URL,
            "library": LIBRARY_URL if OPENROUTER_KEY else "",
+           "holiday": HOLIDAY_URL if holiday_state()["on"] else "",
            "translate": translate.TRANSLATE_URL}.get(offer)  # no model key = no AI reading to sell
+    if not url and offer == "holiday":
+        return RedirectResponse("/shelf", status_code=302)  # ponytail: sold out or over, an old link still lands
     if not url:
         raise HTTPException(404, "no such offer")
     if not is_bot(ua_of(request)):
