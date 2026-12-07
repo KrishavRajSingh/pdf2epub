@@ -886,14 +886,18 @@ def _lone_words(page, text: str) -> str:
     layer, at exactly one gap of Drive's text that is not the word's own place. One neighbour
     word was not enough ("and | the" put "kept me going." in another sentence). A short line
     that really is a paragraph ("'Yes.'") matches only at its own place, so it stays; a gap only
-    marks away from that place is the same place ("lady or gentleman | ?'" + "'A gentleman.'")."""
+    marks away from that place is the same place ("lady or gentleman | ?'" + "'A gentleman.'").
+
+    ponytail (davehasl19, A Century of Creepy Stories 12-07): the cut-off bit can be a phrase,
+    "'She went to the dress" (5 words) printed two paragraphs after "Simon's manner contracted.",
+    so up to 8 words move; a longer piece is a paragraph the reader just ordered differently."""
     key = lambda w: re.sub(r"[\W_]+", "", w).lower()
     layer = key(page.get_text())
     paras = text.split("\n\n")
     k = 0
     while k < len(paras):
         lone = key(paras[k])
-        if not 1 <= len(paras[k].split()) <= 3 or len(lone) < 2 or not re.search("[a-z]", lone) or lone not in layer:
+        if not 1 <= len(paras[k].split()) <= 8 or len(lone) < 2 or not re.search("[a-z]", paras[k]) or lone not in layer:
             k += 1
             continue
         toks = [(q, m.end(), key(m.group())) for q, p in enumerate(paras) if q != k for m in re.finditer(r"\S+", p)]
@@ -913,8 +917,8 @@ def _lone_words(page, text: str) -> str:
                     home = True  # fits where it is ("his | son.'" and "Son! | Owen" both fit)
                 else:
                     spots.append(toks[t][:2])
-        if home or len(spots) != 1:
-            k += 1
+        if home or len(spots) != 1 or not re.search("[a-z]", paras[spots[0][0]]):
+            k += 1  # ponytail: never onto a page number or running head ("523 She went away")
             continue
         q, end = spots[0]
         paras[q] = paras[q][:end] + " " + paras[k].strip() + paras[q][end:]

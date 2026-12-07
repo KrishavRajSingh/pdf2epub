@@ -430,6 +430,44 @@ def lone_words():
     assert pdf2epub._lone_words(pg, want) == want  # already in place: nothing moves
     print("ok lone_words")
 
+def lone_phrases():
+    """A Century of Creepy Stories (davehasl19 12-07, The Apple Tree p. 183): the gap after
+    "contracted." cut "'She went to the dress" (5 words) out of its line and the reader printed it
+    two paragraphs later, so the EPUB read "Simon's manner contracted. / rehearsal," he said".
+    Phrases of up to 8 words go back the same way lone words do; a line that sits in its own
+    place ("Well, here we are; here we") stays."""
+    lines = ["\u201cI don't think we're bad for a village,\u201d said Simon modestly,",
+             "Simon's manner contracted. \u201cShe went to the dress",
+             "rehearsal,\u201d he said quickly. \u201cDoesn't she act herself?\u201d",
+             "\u201cI can't get her to try.... Well, here we are; here we",
+             "are!\u201d Simon shouted, stamping across the terrace."]
+    d = pymupdf.open()
+    pg = d.new_page(width=420, height=520)
+    for k, ln in enumerate(lines):
+        pg.insert_text((30, 40 + k * 14), ln, fontsize=9, render_mode=3)
+    drive = ("\u201cI don't think we're bad for a village,\u201d said Simon modestly,\n\n"
+             "Simon's manner contracted.\n\nrehearsal,\u201d he said quickly. \u201cDoesn't she act herself?\u201d\n\n"
+             "\u201cI can't get her to try.\n\n\u201cShe went to the dress\n\nWell, here we are; here we\n\n"
+             "are!\u201d Simon shouted, stamping across the terrace.")
+    got = pdf2epub._lone_words(pg, drive)
+    want = ("\u201cI don't think we're bad for a village,\u201d said Simon modestly,\n\n"
+            "Simon's manner contracted. \u201cShe went to the dress\n\nrehearsal,\u201d he said quickly. "
+            "\u201cDoesn't she act herself?\u201d\n\n\u201cI can't get her to try.\n\nWell, here we are; here we\n\n"
+            "are!\u201d Simon shouted, stamping across the terrace.")
+    assert got == want, got
+    assert pdf2epub._lone_words(pg, want) == want
+    paras = [t for ch in pdf2epub.ocr_chapters(["THE APPLE TREE\n" + got]) for k, t in ch if k == "p"]
+    assert any("contracted. \u201cShe went to the dress rehearsal,\u201d he said" in t for t in paras), paras
+    d2 = pymupdf.open()  # never glued to a page number or running head (p. 523, p. 612)
+    pg2 = d2.new_page(width=420, height=520)
+    for k, ln in enumerate(["THE ROCKING-HORSE WINNER", "523", "She went away to town without saying more.",
+                            "But in the afternoon Uncle Oscar appeared."]):
+        pg2.insert_text((30, 40 + k * 14), ln, fontsize=9, render_mode=3)
+    keep = ("THE ROCKING-HORSE WINNER\n\nShe went away to town without saying more.\n\n523\n\n"
+            "But in the afternoon Uncle Oscar appeared.")
+    assert pdf2epub._lone_words(pg2, keep) == keep, pdf2epub._lone_words(pg2, keep)
+    print("ok lone_phrases")
+
 
 def ai_first():
     """Layer scans: the AI reads first, up to AI_LAYER_PAGES and the day budget; Drive reads the rest
@@ -610,6 +648,7 @@ if __name__ == "__main__":
     blank_page_unread()
     ai_first()
     lone_words()
+    lone_phrases()
     page_end_hyphen()
     anthology_contents()
     reread()
