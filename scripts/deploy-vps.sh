@@ -7,10 +7,11 @@ scripts/check.sh || { print "tests failed, not deploying"; exit 1; }
 # ponytail (P-deploy, 11-25): a restart kills a running paid book (ysvsr 11-19 x2, 11-24 x1, 11-25 x1). Wait up to
 # 20 min while one runs; FORCE=1 skips the wait (only for a site-down fix). The wait sits AFTER the image build and
 # right before the restart: the build takes minutes, and a check before it let a book start mid-build (11-25 16:52).
+# ssh timeouts: the Mac slept mid-wait on 12-06 and a plain ssh hung the deploy for 12 h
 wait_idle() {
   [[ -n $FORCE ]] && return 0
   for i in {1..40}; do
-    busy=$(ssh $host 'tail -n 4000 /opt/pdf2epub/data/conversions.log' | python3 scripts/paid_busy.py)
+    busy=$(ssh -o ConnectTimeout=15 -o ServerAliveInterval=10 -o ServerAliveCountMax=3 $host 'tail -n 4000 /opt/pdf2epub/data/conversions.log' | python3 scripts/paid_busy.py)
     [[ -z $busy ]] && return 0
     (( i == 40 )) && { print "paid conversion still running after 20 min ($busy), not deploying; FORCE=1 to override"; return 1 }
     print "paid conversion running ($busy), waiting 30 s"
