@@ -473,6 +473,10 @@ def lone_phrases():
     paras = [t for ch in pdf2epub.ocr_chapters(["THE TREE\n\nOnce more the drums beat in the night, and the people came.\n\n"
                                                 + "\n\n".join(cut)]) for k, t in ch if k == "p"]
     assert all(c in paras for c in cut), paras  # a compound-looking dash on the same page: not a page-end break
+    sys.path.insert(0, str(Path(__file__).parent / "scripts"))
+    import scan_order
+    assert scan_order.out_of_order(pg.get_text(), drive) == ["\u201cShe went to the dress"], scan_order.out_of_order(pg.get_text(), drive)
+    assert scan_order.out_of_order(pg.get_text(), want) == []
     print("ok lone_phrases")
 
 
