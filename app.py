@@ -2307,7 +2307,8 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
             elif cur and cur[-1][0] == "p" and ((text[:1].islower() or not latin and _caseless(text[:1]))
                                                  and not SENT_END.search(cur[-1][1])
                                                  or re.search(r"[a-z]-$", cur[-1][1]) and text[:1].islower()
-                                                 or re.search(r"[A-Za-z]-[a-z]+-$", cur[-1][1]) and text[:1].isupper() and not head):
+                                                 or re.search(r"[A-Za-z]-[a-z]+-$", cur[-1][1]) and text[:1].isupper() and not head
+                                                 and placed == 1):
                 # ponytail (ysvsr 11-25, Villain): Telugu has no lowercase, so a sentence cut by the line or
                 # page end ("చెప్పింది దేవిక జాకెట్టు" / "వేసుకుంటూ.") never joined: 1 paragraph in 8 was a
                 # fragment. A letter with no case and no sentence end before it goes on the same way
@@ -2315,7 +2316,8 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                 prev = cur[-1][1]
                 # "Grow-up-" / "South by": a hyphen before a capital is the compound's own ("anti-American")
                 # ponytail (davehasl19 12-07): only a compound already hyphenated; "unto-" / "Her words were
-                # drowned" is speech cut off by a dash, 71 such paragraph ends in A Century of Creepy Stories
+                # drowned" is speech cut off by a dash, 71 such paragraph ends in A Century of Creepy Stories; and only
+                # across a page ("fire-somewhere-" / "He was almost certain" sat on one page)
                 cur[-1] = ("p", (prev if text[:1].isupper() else prev[:-1]) + text if prev.endswith("-") else prev + " " + text)
             elif not (cur and cur[-1] == ("p", text) and len(text) <= 40):
                 # ponytail: an imprint page's own layer said "Edition :" 8 times in a row (Narudu, ysvsr 11-25)

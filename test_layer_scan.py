@@ -469,6 +469,10 @@ def lone_phrases():
     cut = ['"Thy words are good; thy offering acceptable unto-', 'Her words were drowned in a great shout.']
     paras = [t for ch in pdf2epub.ocr_chapters(["THE TREE\n\nOnce more the drums beat in the night, and the people came.\n\n" + "\n\n".join(cut)]) for k, t in ch if k == "p"]
     assert all(c in paras for c in cut), paras  # speech cut off by a dash is not a broken word
+    cut = ["A ship on fire-somewhere-", "He was almost certain she had said she was on fire."]
+    paras = [t for ch in pdf2epub.ocr_chapters(["THE TREE\n\nOnce more the drums beat in the night, and the people came.\n\n"
+                                                + "\n\n".join(cut)]) for k, t in ch if k == "p"]
+    assert all(c in paras for c in cut), paras  # a compound-looking dash on the same page: not a page-end break
     print("ok lone_phrases")
 
 
