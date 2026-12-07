@@ -466,6 +466,9 @@ def lone_phrases():
     keep = ("THE ROCKING-HORSE WINNER\n\nShe went away to town without saying more.\n\n523\n\n"
             "But in the afternoon Uncle Oscar appeared.")
     assert pdf2epub._lone_words(pg2, keep) == keep, pdf2epub._lone_words(pg2, keep)
+    cut = ['"Thy words are good; thy offering acceptable unto-', 'Her words were drowned in a great shout.']
+    paras = [t for ch in pdf2epub.ocr_chapters(["THE TREE\n\nOnce more the drums beat in the night, and the people came.\n\n" + "\n\n".join(cut)]) for k, t in ch if k == "p"]
+    assert all(c in paras for c in cut), paras  # speech cut off by a dash is not a broken word
     print("ok lone_phrases")
 
 
