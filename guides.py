@@ -604,6 +604,131 @@ after converting; if a chapter is missing, send the file and we fix the book.</p
         ],
         "Best way to convert a scanned PDF to EPUB for Kindle or Kobo with real chapters",
     ),
+    # 12-09: new-owner pages for the Christmas window (new Kindle / Kobo owners search these 12-25 → 01-05).
+    "put-pdf-books-on-new-kindle": (
+        "New Kindle? How to put your PDF books on it",
+        "Just got a Kindle? Put your own PDF books on it in a few minutes: Send to Kindle, and why converting "
+        "the PDF to EPUB first gives you real chapters and text you can resize. Free up to 150 pages.",
+        """
+<p><b>Short answer:</b> convert the PDF to EPUB on <a href="/?s=seo-newkindle">ftak EPUB</a>, then upload the EPUB
+at <a href="https://www.amazon.com/sendtokindle" rel="nofollow">amazon.com/sendtokindle</a> with the same Amazon
+account your Kindle uses. It shows up on the Kindle in a few minutes, with chapters and text you can make bigger.</p>
+<p><a class="cta" href="/?s=seo-newkindle">Convert a PDF for my Kindle</a></p>
+<h2>Step by step</h2>
+<ol>
+<li><b>Set up the Kindle</b> with your Amazon account and Wi-Fi. Everything below goes to that account.</li>
+<li><b>Convert the PDF.</b> Drop it on <a href="/?s=seo-newkindle">the converter</a>. Books up to 150 pages are
+free, no signup; for a scan, the first 20 pages.</li>
+<li><b>Send the EPUB.</b> Use the Send to Kindle page in a browser, the Send to Kindle app on a computer or phone,
+or email it to your Kindle's @kindle.com address (<a href="/guides/send-pdf-to-kindle">details</a>).</li>
+<li><b>Open it on the Kindle.</b> It lands in your Library. Tap Aa to change the font size; the chapters are in the
+Go To menu.</li>
+</ol>
+<h2>Why not just send the PDF?</h2>
+<p>You can, and it will open. But a PDF keeps the printed page, so on a 6 or 7 inch screen the text is tiny and you
+zoom and scroll on every page. An EPUB is a real ebook: the text reflows to the size you pick, like the books you buy
+from Amazon. That is the difference most new Kindle owners notice on day one.</p>
+<h2>Scanned books</h2>
+<p>If you can't highlight words in the PDF, it's a scan (photos of pages). The converter reads those too, page by
+page, and gives you real text. <a href="/guides/scanned-pdf-to-epub-for-kindle">More on scans</a>.</p>
+<h2>Books you bought from another store</h2>
+<p>Store books with DRM can't be converted here; this is for PDFs you can open yourself: your own documents, public
+domain books, course readers, papers, books an author sent you.</p>
+<h2>Price</h2>
+<p>Free up to 150 pages. A longer book is $5 once, converted whole up to 2,000 pages, with a full refund if you're not happy.</p>
+""",
+        [
+            ("Can a Kindle read PDF files?",
+             "Yes, but as fixed pages, so the text is small and doesn't resize. Convert the PDF to EPUB and send that "
+             "instead; it reads like a normal Kindle book."),
+            ("Do new Kindles support EPUB?",
+             "Yes, through Send to Kindle. Upload the EPUB at amazon.com/sendtokindle or with the app, and Amazon delivers "
+             "it to your Kindle as a Kindle book."),
+            ("Is it free?",
+             "Books up to 150 pages convert free with no signup. Longer books are $5 once."),
+        ],
+        "How do I put my PDF books on my new Kindle?",
+    ),
+    "pdf-text-too-small-on-kindle": (
+        "PDF text too small on Kindle? How to fix it",
+        "Why a PDF shows tiny text on a Kindle and won't let you change the font size, and the fix: convert it to "
+        "EPUB so the text reflows. Free up to 150 pages, no signup.",
+        """
+<p><b>Short answer:</b> a PDF is a fixed page, so the Kindle shrinks the whole page to fit the screen and the font
+size button does nothing. Convert the PDF to EPUB on <a href="/?s=seo-small">ftak EPUB</a> and send the EPUB to your
+Kindle instead. Then the Aa button works like on any Kindle book.</p>
+<p><a class="cta" href="/?s=seo-small">Fix my PDF</a></p>
+<h2>What you can try on the Kindle itself</h2>
+<ul>
+<li><b>Turn the Kindle sideways</b> (landscape). The page gets wider, so the text is a little bigger.</li>
+<li><b>Pinch to zoom</b> and pan. Works, but you do it on every page.</li>
+<li><b>Contrast</b> in the Aa menu makes thin print darker, not bigger.</li>
+</ul>
+<p>None of these change the font size, because a PDF has no flowing text to resize.</p>
+<h2>The fix that works</h2>
+<ol>
+<li>Drop the PDF on <a href="/?s=seo-small">the converter</a>.</li>
+<li>Download the EPUB. Paragraphs stay whole, page numbers and running heads are removed, headings become chapters.</li>
+<li>Send it to the Kindle with <a href="https://www.amazon.com/sendtokindle" rel="nofollow">Send to Kindle</a>
+(<a href="/guides/send-pdf-to-kindle">all the ways</a>).</li>
+</ol>
+<h2>What about Amazon's own "convert"?</h2>
+<p>If you email a PDF with "convert" in the subject, Amazon makes a Kindle book from it. For books it usually keeps the
+printed line breaks, so sentences break mid-line, and you get no chapter list. Try it on a short PDF and compare.</p>
+<h2>When to keep the PDF</h2>
+<p>Comics, music scores, forms and pages that are mostly pictures read better as PDF on a bigger screen. Text books
+read better as EPUB.</p>
+""",
+        [
+            ("Why can't I change the font size of a PDF on Kindle?",
+             "A PDF stores fixed pages, not flowing text, so there is nothing to resize. Convert it to EPUB and the font "
+             "size setting works."),
+            ("Does converting keep the chapters?",
+             "Yes. Headings become chapters you can jump to from the Kindle's Go To menu."),
+            ("Is it free?",
+             "Free up to 150 pages, no signup. Longer books are $5 once with a full refund if you're not happy."),
+        ],
+        "How do I make PDF text bigger on my Kindle?",
+    ),
+    "put-pdf-books-on-new-kobo": (
+        "New Kobo? How to read your PDF books on it",
+        "Just got a Kobo? How to get your PDF books onto it, and why an EPUB reads much better than a PDF on a Kobo "
+        "screen. Free up to 150 pages, no signup.",
+        """
+<p><b>Short answer:</b> a Kobo opens PDF, but as tiny fixed pages. Convert the PDF to EPUB on
+<a href="/?s=seo-newkobo">ftak EPUB</a>, plug the Kobo into a computer with its USB cable and drag the EPUB onto it.
+Unplug, and the book is in your library with chapters and text you can resize.</p>
+<p><a class="cta" href="/?s=seo-newkobo">Convert a PDF for my Kobo</a></p>
+<h2>Step by step</h2>
+<ol>
+<li><b>Convert the PDF.</b> Drop it on <a href="/?s=seo-newkobo">the converter</a>. Free up to 150 pages, no signup;
+scans, the first 20 pages.</li>
+<li><b>Connect the Kobo</b> to your computer with the USB cable and tap Connect on the Kobo screen. It shows up like a
+USB stick.</li>
+<li><b>Drag the EPUB</b> onto the Kobo drive. Any folder works.</li>
+<li><b>Eject and unplug.</b> The Kobo imports the book, and it appears in My Books.</li>
+</ol>
+<p>Some Kobo models can also pull books from a cloud folder (look under More in the Kobo menu). If yours can, put the
+EPUB there instead of using the cable.</p>
+<h2>Why EPUB and not PDF</h2>
+<p>EPUB is the Kobo's own format. Text reflows to the font and size you choose, and the table of contents works. A
+PDF stays the printed page, so on a 6 to 8 inch screen you zoom and pan on every page.</p>
+<h2>Scanned PDFs</h2>
+<p>If the words in your PDF can't be highlighted, it's a scan. The converter reads every page and gives you real
+text. <a href="/guides/scanned-pdf-to-epub-kobo-boox">Scans on Kobo and Boox</a>.</p>
+<h2>Price</h2>
+<p>Free up to 150 pages. A longer book is $5 once, converted whole up to 2,000 pages, with a full refund if you're not happy.</p>
+""",
+        [
+            ("Can a Kobo read PDF files?",
+             "Yes, but as fixed pages with small text. An EPUB reads much better: the text reflows to your font size."),
+            ("How do I put an EPUB on a Kobo?",
+             "Connect the Kobo to a computer with USB, tap Connect, drag the EPUB onto the Kobo drive, then eject."),
+            ("Is it free?",
+             "Books up to 150 pages convert free with no signup. Longer books are $5 once."),
+        ],
+        "How do I put my PDF books on my new Kobo?",
+    ),
 }
 
 INDEX_BODY = """
@@ -623,5 +748,11 @@ INDEX_BODY = """
 <li><a href="/guides/best-pdf-to-epub-converter-for-kindle">Best tool to convert PDF to EPUB for Kindle</a></li>
 <li><a href="/guides/best-free-pdf-to-epub-converter">Best free PDF to EPUB converter</a></li>
 <li><a href="/guides/scanned-pdf-to-epub-kobo-boox">Scanned PDF to EPUB for Kobo, Boox and other e-readers</a></li>
+</ul>
+<h2>New e-reader?</h2>
+<ul>
+<li><a href="/guides/put-pdf-books-on-new-kindle">New Kindle? How to put your PDF books on it</a></li>
+<li><a href="/guides/pdf-text-too-small-on-kindle">PDF text too small on Kindle? How to fix it</a></li>
+<li><a href="/guides/put-pdf-books-on-new-kobo">New Kobo? How to read your PDF books on it</a></li>
 </ul>
 """
