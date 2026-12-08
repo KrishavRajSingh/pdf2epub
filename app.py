@@ -2895,10 +2895,14 @@ h1{letter-spacing:-.015em}}
 PAGE_HEAD = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/fonts.css">
+<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" href="/icon.png" sizes="192x192"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>PDF to EPUB - real chapters, real paragraphs, free</title>
 <meta name="description" content="Free PDF to EPUB with real chapters, a clickable table of contents, scanned books read with OCR. No signup, no watermark, nothing stored.">
 <meta property="og:title" content="PDF to EPUB - real chapters, real paragraphs, free">
 <meta property="og:description" content="No signup, no watermark, nothing stored. Scans read with OCR.">
+<meta property="og:site_name" content="ftak EPUB">
+<meta property="og:image" content="https://epub.ftak.net/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="A PDF page with tiny text and split words on an e-reader, next to the same page as a clean EPUB chapter">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="https://epub.ftak.net/og.png">
 __ALT__
 <script type="application/ld+json">__FAQLD__</script>
 <style>__CSS__</style>__CFB__</head><body>
@@ -3413,6 +3417,7 @@ def index_lang(request: Request):
 SCAN_PAGE = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/fonts.css">
+<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" href="/icon.png" sizes="192x192"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>Scan a book to EPUB - free</title>
 <meta name="description" content="Photograph the pages of a book and get an EPUB with chapters and a table of contents. OCR runs on the pages, nothing is stored.">
 <style>
@@ -3563,6 +3568,7 @@ def guide_page(title: str, desc: str, body: str, canonical: str, faq=None, h1=No
     return HTMLResponse(f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/fonts.css">
+<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" href="/icon.png" sizes="192x192"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>{html.escape(title)}</title>
 <meta name="description" content="{html.escape(desc)}">
 <link rel="canonical" href="https://epub.ftak.net{canonical}">
@@ -3571,7 +3577,8 @@ def guide_page(title: str, desc: str, body: str, canonical: str, faq=None, h1=No
 <meta property="og:title" content="{html.escape(title)}">
 <meta property="og:description" content="{html.escape(desc)}">
 <meta property="og:url" content="https://epub.ftak.net{canonical}">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="https://epub.ftak.net/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="A PDF page with tiny text and split words on an e-reader, next to the same page as a clean EPUB chapter">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="https://epub.ftak.net/og.png">
 <meta name="twitter:title" content="{html.escape(title)}">
 <meta name="twitter:description" content="{html.escape(desc)}">
 {faq_ld}
@@ -3689,6 +3696,7 @@ def thanks(request: Request):
     return HTMLResponse(f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/fonts.css">
+<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" href="/icon.png" sizes="192x192"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>Thanks - ftak EPUB {pname}</title>
 <style>:root{{--bg:#faf7f0;--card:#fffdf8;--line:#e4ded2;--txt:#1b1916;--dim:#5b564d;--acc:#6b4ce6;--serif:"Newsreader",Georgia,serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace}}
 *{{box-sizing:border-box}}body{{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.6}}
@@ -3724,6 +3732,7 @@ def publish_page(request: Request):
     return HTMLResponse("""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/fonts.css">
+<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" href="/icon.png" sizes="192x192"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>Convert a print PDF to EPUB for KDP, Apple Books and Kobo</title>
 <meta name="description" content="Only have the print PDF of your book? ftak EPUB rebuilds it as a reflowable EPUB with real chapters, a working table of contents and linked footnotes, ready to upload to Kindle, Apple Books and Kobo.">
 <link rel="canonical" href="https://epub.ftak.net/publish">
@@ -3813,6 +3822,7 @@ and we will confirm the payment so this page unlocks the converter.</p>
     return HTMLResponse(f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/fonts.css">
+<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" href="/icon.png" sizes="192x192"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>One book - ftak EPUB</title>
 <style>:root{{--bg:#faf7f0;--card:#fffdf8;--line:#e4ded2;--txt:#1b1916;--dim:#5b564d;--acc:#6b4ce6;--serif:"Newsreader",Georgia,serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace}}
 *{{box-sizing:border-box}}body{{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.6}}
@@ -3912,6 +3922,7 @@ def shelf(request: Request):
     return HTMLResponse(f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/fonts.css">
+<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" href="/icon.png" sizes="192x192"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>Shelf - ftak EPUB</title>
 <meta name="description" content="Shelf: $10/month, no monthly limit. Any number of books, each up to 2,000 pages, scans included.">
 <link rel="canonical" href="https://epub.ftak.net/shelf">
@@ -4093,9 +4104,19 @@ def font_file(name: str):
 def healthz():
     return {"ok": True}
 
+BRAND_DIR = Path(__file__).parent / "brand"
+_BRAND = {"favicon.ico": "image/x-icon", "icon.png": "image/png", "apple-touch-icon.png": "image/png", "og.png": "image/png"}
+
+
 @app.get("/favicon.ico")
-def favicon():
-    return HTMLResponse("", status_code=204)
+@app.get("/icon.png")
+@app.get("/apple-touch-icon.png")
+@app.get("/og.png")
+def brand_file(request: Request):
+    # icon + share card: Google shows the favicon next to the result, Reddit/X/WhatsApp show og.png
+    name = request.url.path.lstrip("/")
+    return Response((BRAND_DIR / name).read_bytes(), media_type=_BRAND[name],
+                    headers={"Cache-Control": "public, max-age=86400"})
 
 @app.get("/privacy", response_class=HTMLResponse)
 def privacy():
