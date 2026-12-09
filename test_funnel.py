@@ -611,14 +611,16 @@ if __name__ == "__main__":
 
 
 def test_publish_page():
-    # 11-24: author/publisher test page, lead reason author:<store>, ev author_lead
+    # 11-24 author test page; readout 12-08 FAIL (0 leads), user 12-09: down. URL stays, noindex,
+    # no form, out of the sitemap and the home links, points to the converter.
     from fastapi.testclient import TestClient
     import app as a
     c = TestClient(a.app)
     r = c.get("/publish")
-    assert r.status_code == 200 and "Author edition: $29 a book" in r.text and "author:" in r.text
-    assert "author_lead" in a.BEACONS and "/publish" in a.site_urls()
-    assert 'href="/publish"' in c.get("/").text
+    assert r.status_code == 200 and "not offered right now" in r.text and "noindex" in r.text
+    assert "$29" not in r.text and "<form" not in r.text and 'href="/?s=publish"' in r.text
+    assert "/publish" not in a.site_urls()
+    assert 'href="/publish"' not in c.get("/").text
 
 
 if __name__ == "__main__":

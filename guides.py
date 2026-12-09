@@ -95,7 +95,7 @@ that opens on a Kindle (through Send to Kindle), a Kobo, Apple Books and most ph
 and no watermark.</p>
 <p><b>$5 once: the whole book</b>, up to 2,000 pages. You pay, come back to the upload box, and
 the converter runs on the full book straight away. Full refund within 30 days if the result isn't
-good enough.</p>
+good enough. For comparison, AI page reading elsewhere costs $5-10 per 100 pages and needs an account.</p>
 <h2>What OCR gets right, and what it doesn't</h2>
 <p>OCR reads the pixels on a page and guesses the letters. On clean printed text it does well. It
 struggles with broken letters, stains, decorative capitals and small footnote type, so the EPUB
@@ -529,7 +529,7 @@ page numbers and line-break hyphens of the print book usually stay in the text, 
 <h2>Use something else when</h2>
 <ul>
 <li><b>Send to Kindle alone:</b> the PDF is a few pages, or a form you need to see as printed.</li>
-<li><b>Kindle Create:</b> you're the author and publishing on KDP (or see <a href="/publish">our author page</a>).</li>
+<li><b>Kindle Create:</b> you're the author and publishing on KDP.</li>
 </ul>
 """,
         [
@@ -598,7 +598,7 @@ after converting; if a chapter is missing, send the file and we fix the book.</p
             ("Which e-readers open the EPUB?",
              "Kobo, Boox, PocketBook, Tolino, Apple Books, Google Play Books, and Kindle through Send to Kindle."),
             ("How much is a whole scanned book?",
-             "$5 once, up to 2,000 pages, with a full refund if you're not happy. The first 20 pages are free to check."),
+             "$5 once, up to 2,000 pages, with a full refund if you're not happy. The first 20 pages are free to check. AI page reading elsewhere costs $5-10 per 100 pages and needs an account."),
             ("Can I scan a paper book with my phone?",
              "Yes: take photos of the pages on epub.ftak.net/scan and get one EPUB."),
         ],
