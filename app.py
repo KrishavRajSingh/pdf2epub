@@ -3003,9 +3003,9 @@ __ALT__
   <div class="price"><h3>Free</h3><div class="amt">$0</div>
     <p>One PDF at a time, up to 150 pages and 1GB. Scans up to __FREEOCR__ pages.</p>
     <span class="here">It is the converter above</span></div>
-  <div class="price"><h3>One book</h3><div class="amt">$5 once</div>
-    <p>One book up to 2,000 pages, scans included. Pay, come back to an upload box, convert on the spot.</p>
-    <a href="/go/onebook?why=landing" data-go>Pay $5 for one book</a></div>
+  <div class="price"><h3>One book</h3><div class="amt">$3 or $5 once</div>
+    <p>$3 up to 400 pages, $5 up to 2,000 pages, scans included. Pay, come back to an upload box, convert on the spot.</p>
+    <a href="/go/onebook?why=landing" data-go>One book up to 2,000 pages - $5</a></div>
   <div class="price"><h3>Shelf</h3><div class="amt">$10 a month</div>
     <p>No monthly limit. Any number of books, each up to 2,000 pages, scans included.</p>
     <p>Or $10 once for 30 days, no renewal.</p>
@@ -3083,9 +3083,14 @@ function multi(){const w=wallFiles(),nm=window.capName||'book';
  if(w.indexOf(nm)<0){w.push(nm);window._walls=w;try{sessionStorage.setItem('walls',JSON.stringify(w))}catch(e){}
   if(w.length>=2)ev('multi_wall',{why:String(w.length)})}
  return w.length>=2?w.length:0}
+// 12-10 wall walk (P-wall-12-10): the wall offered "$10/month" while the banner sold 12 months for $9;
+// a phone reader has scrolled past the banner. While the offer is on, the wall shows the pass.
+function shelfBtn(){const h=window.HOL;
+ return h?'<a style="'+GHOST+'" href="/go/holiday?why=pages&v='+V+'">12 months, unlimited - $'+h.price+(h.left==null?'':' ('+h.left+' left)')+'</a>'
+  :'<a style="'+GHOST+'" href="/go/shelf?why=pages&v='+V+'">A whole shelf? $10/month</a>'}
 function multiBox(n,k){return '<div style="margin:0 0 12px;padding:12px 14px;border:2px solid #6b4ce6;border-radius:6px">'
- +'<b>Converting several books?</b> This is your '+(k===2?'second':k===3?'third':k+'th')+' over the free limit today.<br>'
- +'<a style="'+BTN+'" href="/go/pack?why=multi&v='+V+'">500 credits - $5, never expire</a></div>'}
+ +'<b>Converting several books?</b> This is your '+(k===2?'second':k===3?'third':k+'th')+' over the free limit today. '
+ +'The 500-credit pack below covers several books, and the credits never expire.</div>'}
 // 11-25 credits: what this book costs from a $5 pack of 500 (past the free part), and the pack button
 function cost(kind,n){n=+n||0;return kind==='ocr'?Math.max(1,n-__FREEOCR__):Math.max(1,Math.ceil((n-(kind==='layer'?__FREEOCR__:150))/10))}
 function packBtn(kind,n){const c=cost(kind,n),b=Math.floor(500/c);
@@ -3104,11 +3109,11 @@ function pitchPages(n){const k=multi();return seen()+(k?multiBox(n,k):'')+'This 
  +packBtn('pages',n)
  +(short(n)?'<a style="'+GHOST+'" href="'+buy3(window.previewDone?'pages-seen':'pages')+'">Just this book - $3</a>'
   :'<a style="'+GHOST+'" href="'+buy(window.previewDone?'pages-seen':'pages')+'">Just this book - $5</a>')
- +'<a style="'+GHOST+'" href="/go/shelf?why=pages&v='+V+'">A whole shelf? $10/month</a>'
+ +shelfBtn()
  +'<br><span style="font-size:16px"><b>Not happy with the book? Full refund, no questions asked.</b></span>'
  +'<br><span style="font-size:13px;color:#5b564d">Pay once, you come straight back here and the book converts '
  +'on the spot, up to 2,000 pages. Nothing stored.</span>'
- +'<br><br><span style="font-size:13px;color:#5b564d">Bigger than 2,000 pages? Still $5. Leave your email and we raise the limit for your book.</span><br>'
+ +'<br><br><span style="font-size:13px;color:#5b564d">Over 2,000 pages? Leave your email and we raise the limit for your book.</span><br>'
  +'<input id="leadmail" type="email" placeholder="your email" '
  +'style="max-width:340px;background:#f4f0e7;border:1px solid #e4ded2;color:#1b1916;'
  +'border-radius:4px;padding:10px 12px;font:inherit;font-size:14px"> '
@@ -3306,7 +3311,7 @@ document.getElementById('again').onclick=()=>{ev('again');drop.scrollIntoView({b
  for(let i=0;i<28;i++){const f=document.createElement('i'),z=(2+Math.random()*5).toFixed(1);
   f.style.cssText='left:'+(Math.random()*100).toFixed(1)+'%;width:'+z+'px;height:'+z+'px;animation-duration:'+(9+Math.random()*10).toFixed(1)+'s;animation-delay:-'+(Math.random()*18).toFixed(1)+'s;--dx:'+Math.round(Math.random()*80-40)+'px';s.appendChild(f)}
  document.body.appendChild(s)}
- fetch('/api/holiday').then(r=>r.ok?r.json():null).then(h=>{if(!h||!h.on)return;
+ fetch('/api/holiday').then(r=>r.ok?r.json():null).then(h=>{if(!h||!h.on)return;window.HOL=h;
   const step=h.left==null?'':(' Only <b>'+h.left+'</b> of '+h.seats+' left at $'+h.price+', then $'+h.next+'.');
   document.getElementById('holmsg').innerHTML='12 months of Shelf for <b>$'+h.price+'</b>, paid once (Shelf is $10 a month).'+step+' Until 2 January.';
   document.getElementById('holline2').innerHTML='12 months for $'+h.price+' once.'+(h.left==null?'':' '+h.left+' left at this price, then $'+h.next+'.');
@@ -3925,7 +3930,7 @@ limits. No account, no password, nothing to set up.</p>
 <a class="btn" href="/go/onebook?why=shelfpage" data-go>One book - $5</a>
 <p style="margin:12px 0 0;font-size:14px">Not happy with the book? Full refund within 30 days, no questions asked.</p>
 </div>
-<p>Bigger than 2,000 pages? Still $5.
+<p>Over 2,000 pages?
 <a href="mailto:{SHELF_MAIL}?subject=Over%202000%20pages">Email us the page count</a>
 and we raise the limit for your book.</p>
 <p>The <a href="/">free converter</a> handles one PDF up to 1GB and 150 pages, and scans up to
