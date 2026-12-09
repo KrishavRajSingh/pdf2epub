@@ -717,6 +717,58 @@ for _code, _tr in (("fr", _FR), ("de", _DE), ("it", _IT), ("nl", _NL)):
     assert len(_tr) == len(_EN), (_code, len(_tr), len(_EN))
     LANGS[_code] = {"hreflang": _code, "pairs": list(zip(_EN, _tr))}
 
+# ponytail (12-09, user picked "option 4, shortest" wall): the old wall lines are gone from the page, so
+# their pairs retire here (kept above so the fr/de/it/nl lists stay aligned with _EN), and the short
+# wall's lines are added for every language.
+_RETIRED_1209 = {
+    "'This PDF has '+(n||'over 150')+' pages. The free converter stops at 150.<br>'",
+    ">Just this book - $5</a>", ">Just this book - $3</a>", ">A whole shelf? $10/month</a>",
+    "Pay once, you come straight back here and the book converts ",
+    "on the spot, up to 2,000 pages. Nothing stored.", "on the spot. Nothing stored.</span>",
+    "Bigger than 2,000 pages? Still $5. Leave your email and we raise the limit for your book.",
+    ">Ask</button>",
+    "'This is a scan ('+(n||'many')+' pages), so every page has to be read with OCR. '",
+    "'Pages the scan makes hard to read are listed at the end of your book. '",
+    "'Free OCR covers __FREEOCR__ pages.<br>'",
+    "<b>Not happy with the book? Full refund, no questions asked.</b>",
+    'Over 2,000 pages? Leave your email and we raise the limit for your book.',
+}
+_WALL_EN = ["'Over 150'", "' pages · the free converter stops at 150'", "Get the full book - $",
+            "or every book for a year - $", "' (Christmas)</a>'", ">or every book - $10/month</a>",
+            "Refund if it’s not right.", "'Scanned book, '", "' pages · free reads the first __FREEOCR__'",
+            "' pages · free OCR covers __FREEOCR__'", "Not buying? Tell me why</summary>",
+            "' Hard-to-read pages are listed at the end of your book.'"]
+_WALL_TR = {
+    "pt": ["'Mais de 150'", "' páginas · o conversor grátis vai até 150'", "Converter o livro inteiro - US$",
+           "ou todos os livros por um ano - US$", "' (Natal)</a>'", ">ou todos os livros - US$10/mês</a>",
+           "Reembolso se não ficar bom.", "'Livro escaneado, '", "' páginas · grátis lê as primeiras __FREEOCR__'",
+           "' páginas · OCR grátis cobre __FREEOCR__'", "Não vai comprar? Conte por quê</summary>", "' As páginas difíceis de ler aparecem listadas no fim do livro.'"],
+    "es": ["'Más de 150'", "' páginas · el conversor gratis llega a 150'", "Convertir el libro entero - US$",
+           "o todos los libros durante un año - US$", "' (Navidad)</a>'", ">o todos los libros - US$10/mes</a>",
+           "Te devolvemos el dinero si no queda bien.", "'Libro escaneado, '", "' páginas · gratis lee las primeras __FREEOCR__'",
+           "' páginas · OCR gratis cubre __FREEOCR__'", "¿No vas a comprar? Dime por qué</summary>", "' Las páginas difíciles de leer aparecen al final del libro.'"],
+    "fr": ["'Plus de 150'", "' pages · le convertisseur gratuit s’arrête à 150'", "Convertir le livre entier - US$",
+           "ou tous les livres pendant un an - US$", "' (Noël)</a>'", ">ou tous les livres - US$10/mois</a>",
+           "Remboursé si le résultat ne convient pas.", "'Livre scanné, '", "' pages · gratuit pour les __FREEOCR__ premières'",
+           "' pages · OCR gratuit pour __FREEOCR__ pages'", "Vous n’achetez pas ? Dites-moi pourquoi</summary>", "' Les pages difficiles à lire sont listées à la fin du livre.'"],
+    "de": ["'Über 150'", "' Seiten · der kostenlose Konverter endet bei 150'", "Ganzes Buch umwandeln - US$",
+           "oder alle Bücher ein Jahr lang - US$", "' (Weihnachten)</a>'", ">oder alle Bücher - US$10/Monat</a>",
+           "Geld zurück, wenn es nicht passt.", "'Gescanntes Buch, '", "' Seiten · kostenlos die ersten __FREEOCR__'",
+           "' Seiten · kostenlose OCR für __FREEOCR__'", "Kein Kauf? Sag mir, warum</summary>", "' Schwer lesbare Seiten stehen am Ende des Buchs.'"],
+    "it": ["'Oltre 150'", "' pagine · il convertitore gratuito si ferma a 150'", "Converti tutto il libro - US$",
+           "oppure tutti i libri per un anno - US$", "' (Natale)</a>'", ">oppure tutti i libri - US$10/mese</a>",
+           "Rimborso se il risultato non va bene.", "'Libro scansionato, '", "' pagine · gratis le prime __FREEOCR__'",
+           "' pagine · OCR gratuito per __FREEOCR__'", "Non compri? Dimmi perché</summary>", "' Le pagine difficili da leggere sono elencate alla fine del libro.'"],
+    "nl": ["'Meer dan 150'", "' pagina’s · de gratis converter stopt bij 150'", "Het hele boek omzetten - US$",
+           "of alle boeken een jaar lang - US$", "' (Kerst)</a>'", ">of alle boeken - US$10/maand</a>",
+           "Geld terug als het niet goed is.", "'Gescand boek, '", "' pagina’s · gratis de eerste __FREEOCR__'",
+           "' pagina’s · gratis OCR voor __FREEOCR__'", "Niet kopen? Vertel me waarom</summary>", "' Slecht leesbare pagina’s staan achteraan in het boek.'"],
+}
+for _code in LANGS:
+    assert len(_WALL_TR[_code]) == len(_WALL_EN), _code
+    LANGS[_code]["pairs"] = ([p for p in LANGS[_code]["pairs"] if p[0] not in _RETIRED_1209]
+                             + list(zip(_WALL_EN, _WALL_TR[_code])))
+
 
 FAQS["fr"] = [
     ("Comment convertir un PDF en EPUB pour Kindle ?",

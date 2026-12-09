@@ -3103,40 +3103,30 @@ function seen(){return window.previewDone?'Your first '+PN+' pages are downloade
 // 11-28: the old "free part" reason got 3 of 4 taps, but over the limit there is no free part since 11-22,
 // so the answer said nothing. Now: just looking, and can't pay online (most wall readers are outside the US).
 function nobuy(){const r=[['price','Too expensive'],['later','Just looking for now'],['card','I can’t pay online'],['calibre','I use Calibre or another tool'],['unsure','Not sure the full book comes out right']];
- return '<div id="nobuy" style="margin-top:14px;font-size:13px;color:#5b564d">Not buying? Tell me why (one tap): '
- +r.map(x=>'<button data-nobuy="'+x[0]+'" style="'+GHOST+'font-size:13px;padding:4px 10px">'+x[1]+'</button>').join('')+'</div>'}
-function pitchPages(n){const k=multi();return seen()+(k?multiBox(n,k):'')+'This PDF has '+(n||'over 150')+' pages. The free converter stops at 150.<br>'
- +packBtn('pages',n)
- +(short(n)?'<a style="'+GHOST+'" href="'+buy3(window.previewDone?'pages-seen':'pages')+'">Just this book - $3</a>'
-  :'<a style="'+GHOST+'" href="'+buy(window.previewDone?'pages-seen':'pages')+'">Just this book - $5</a>')
- +shelfBtn()
- +'<br><span style="font-size:16px"><b>Not happy with the book? Full refund, no questions asked.</b></span>'
- +'<br><span style="font-size:13px;color:#5b564d">Pay once, you come straight back here and the book converts '
- +'on the spot, up to 2,000 pages. Nothing stored.</span>'
- +'<br><br><span style="font-size:13px;color:#5b564d">Over 2,000 pages? Leave your email and we raise the limit for your book.</span><br>'
- +'<input id="leadmail" type="email" placeholder="your email" '
- +'style="max-width:340px;background:#f4f0e7;border:1px solid #e4ded2;color:#1b1916;'
- +'border-radius:4px;padding:10px 12px;font:inherit;font-size:14px"> '
- +'<button id="leadbtn" style="'+BTN+'">Ask</button>'+nobuy()}
+ return '<details id="nobuy" style="margin-top:14px;font-size:13px;color:#5b564d"><summary style="cursor:pointer">Not buying? Tell me why</summary>'
+ +r.map(x=>'<button data-nobuy="'+x[0]+'" style="'+GHOST+'font-size:13px;padding:4px 10px">'+x[1]+'</button>').join('')+'</details>'}
+// ponytail (12-09, user picked "option 4, shortest"): the wall had 3 prices, credits maths, a bold refund
+// headline, a 2,000-page email box and 5 buttons (~120 words). Now: one line, one big button with this
+// book's price, the Christmas year (or Shelf) as the only second choice, a small refund line, why-not folded.
+const BIG=BTN+';font-size:17px;padding:14px 22px';
+function holLine(why){const h=window._hol;return h&&h.on
+ ?'<a style="display:inline-block;margin-top:12px;font-size:15px" href="/go/holiday?why='+why+'&v='+V+'">or every book for a year - $'+h.price+' (Christmas)</a>'
+ :'<a style="display:inline-block;margin-top:12px;font-size:15px" href="/go/shelf?why='+why+'&v='+V+'">or every book - $10/month</a>'}
+function refundNote(x){return '<div style="margin-top:8px;font-size:13px;color:#5b564d">Refund if it’s not right.'+(x||'')+'</div>'}
+function wallHead(t){return '<div style="font-size:15px;color:#5b564d;margin-bottom:4px">'+t+'</div>'}
+function pitchPages(n){multi();const s=short(n),w=window.previewDone?'pages-seen':'pages';
+ return seen()+wallHead((n||'Over 150')+' pages · the free converter stops at 150')
+ +'<a style="'+BIG+'" href="'+(s?buy3(w):buy(w))+'">Get the full book - $'+(s?3:5)+'</a><br>'
+ +holLine('pages')+refundNote()+nobuy()}
 // 11-25 test b: a scan that already has a text layer gets the whole book for $1 (rival ~$0.35)
-function pitchLayer(n){const k=multi();return seen()+(k?multiBox(n,k):'')+'This is a scanned book that already has a text layer ('+(n||'many')+' pages). '
- +'Free reads the first __FREEOCR__ pages.<br>'
- +'<a style="'+BTN+'" href="/go/layer?why='+(window.previewDone?'layer-seen':'layer')+'&v='+V+'">Convert the whole book - $1</a>'
- +'<a style="'+GHOST+'" href="/go/pack?why=layer'+(window.previewDone?'-seen':'')+'&v='+V+'">More books like this? 500 credits - $5 (this one: '+cost('layer',n)+')</a>'
- +'<br><span style="font-size:16px"><b>Not happy with the book? Full refund, no questions asked.</b></span>'
- +'<br><span style="font-size:13px;color:#5b564d">Pay once, you come straight back here and the book converts '
- +'on the spot, pictures and cover included. Nothing stored.</span>'+nobuy()}
-function pitchOcr(n){const k=multi();return seen()+(k?multiBox(n,k):'')+'This is a scan ('+(n||'many')+' pages), so every page has to be read with OCR. '
- +'Pages the scan makes hard to read are listed at the end of your book. '
- +'Free OCR covers __FREEOCR__ pages.<br>'
- +'<span style="font-size:14px">AI page reading elsewhere costs $5-10 per 100 pages and needs an account. '
- +'Here it is one price for the whole book, no account.</span><br>'
- +packBtn('ocr',n)
- +(short(n)?'<a style="'+GHOST+'" href="'+buy3(window.previewDone?'ocr-seen':'ocr')+'">Just this book - $3</a>'
-  :'<a style="'+GHOST+'" href="'+buy(window.previewDone?'ocr-seen':'ocr')+'">Just this book - $5</a>')
- +'<br><span style="font-size:16px"><b>Not happy with the book? Full refund, no questions asked.</b></span>'
- +'<br><span style="font-size:13px;color:#5b564d">Pay once, you come straight back here and the book converts '
- +'on the spot. Nothing stored.</span>'+nobuy()}
+function pitchLayer(n){multi();
+ return seen()+wallHead('Scanned book, '+(n||'many')+' pages · free reads the first __FREEOCR__')
+ +'<a style="'+BIG+'" href="/go/layer?why='+(window.previewDone?'layer-seen':'layer')+'&v='+V+'">Get the full book - $1</a><br>'
+ +holLine('layer')+refundNote()+nobuy()}
+function pitchOcr(n){multi();const s=short(n),w=window.previewDone?'ocr-seen':'ocr';
+ return seen()+wallHead('Scanned book, '+(n||'many')+' pages · free OCR covers __FREEOCR__')
+ +'<a style="'+BIG+'" href="'+(s?buy3(w):buy(w))+'">Get the full book - $'+(s?3:5)+'</a><br>'
+ +holLine('ocr')+refundNote(' Hard-to-read pages are listed at the end of your book.')+nobuy()}
 document.addEventListener('click',async(e)=>{
  if(e.target.dataset&&e.target.dataset.nobuy){ev('nobuy',{why:e.target.dataset.nobuy});
   const b=document.getElementById('nobuy');if(b)b.textContent='Thanks, that helps.';return}
@@ -3311,7 +3301,7 @@ document.getElementById('again').onclick=()=>{ev('again');drop.scrollIntoView({b
  for(let i=0;i<28;i++){const f=document.createElement('i'),z=(2+Math.random()*5).toFixed(1);
   f.style.cssText='left:'+(Math.random()*100).toFixed(1)+'%;width:'+z+'px;height:'+z+'px;animation-duration:'+(9+Math.random()*10).toFixed(1)+'s;animation-delay:-'+(Math.random()*18).toFixed(1)+'s;--dx:'+Math.round(Math.random()*80-40)+'px';s.appendChild(f)}
  document.body.appendChild(s)}
- fetch('/api/holiday').then(r=>r.ok?r.json():null).then(h=>{if(!h||!h.on)return;window.HOL=h;
+ fetch('/api/holiday').then(r=>r.ok?r.json():null).then(h=>{window._hol=h;if(!h||!h.on)return;window.HOL=h;
   const step=h.left==null?'':(' Only <b>'+h.left+'</b> of '+h.seats+' left at $'+h.price+', then $'+h.next+'.');
   document.getElementById('holmsg').innerHTML='12 months of Shelf for <b>$'+h.price+'</b>, paid once (Shelf is $10 a month).'+step+' Until 2 January.';
   document.getElementById('holline2').innerHTML='12 months for $'+h.price+' once.'+(h.left==null?'':' '+h.left+' left at this price, then $'+h.next+'.');

@@ -436,6 +436,8 @@ def main():
         page = client.get(path).text
         assert 'id="next" hidden' in page and 'data-want="translate"' in page and 'data-want="desktop"' in page and 'data-want="audio"' in page and 'data-want="kindle"' in page, path
         assert word in page, (path, word)
+        assert "function holLine(" in page and "window._hol=h" in page and '<details id="nobuy"' in page, path
+        assert "Leave your email and we raise the limit for your book" not in page and 'id="leadbtn"' not in page, path
         assert page.count("static.cloudflareinsights.com/beacon.min.js") == 1, path  # 11-16: CF visitor counter, once
     mac = {"user-agent": "Mozilla/5.0 (Macintosh) Safari/605", "content-type": "application/json"}
     for n in ("want_view", "want_view", "translate_click", "desktop_click", "audio_click", "want_email", "djvu_pick", "kindle_click"):
@@ -461,9 +463,15 @@ def main():
 
     # hard wall again (11-22): over the limit there is no free part, the page pitches $5 with the refund in bold.
     # The 11-07 preview: 0 of 136 wall readers paid; the hard wall before it: 2 of 18.
-    for path, word in (("/", "<b>Not happy with the book? Full refund, no questions asked.</b>"),
-                       ("/pt/", "<b>Não gostou do livro? Reembolso total, sem perguntas.</b>"),
-                       ("/es/", "<b>¿No te convence el libro? Te devolvemos todo, sin preguntas.</b>")):
+    # 12-09 short wall (user picked "option 4"): one line, one price button, the Christmas year or Shelf,
+    # a small refund line, why-not folded; no credits pitch, no 2,000-page email box, every language translated.
+    for path, word in (("/", "Refund if it’s not right."),
+                       ("/pt/", "Reembolso se não ficar bom."),
+                       ("/es/", "Te devolvemos el dinero si no queda bien."),
+                       ("/fr/", "Remboursé si le résultat ne convient pas."),
+                       ("/de/", "Geld zurück, wenn es nicht passt."),
+                       ("/it/", "Rimborso se il risultato non va bene."),
+                       ("/nl/", "Geld terug als het niet goed is.")):
         page = client.get(path).text
         assert "return convert(true)" not in page and 'id="preview"' not in page, path
         assert "if(preview)fd.append('preview','1')" in page and "pitchPages(n)" in page, path
