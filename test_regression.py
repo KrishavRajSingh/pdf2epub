@@ -1090,6 +1090,17 @@ AI_PAGE_CASES["ai_dreamboats_preview"] = (
      "toc": ["THE SUNLIT SEA", "HISTORIES"]})
 
 
+# 12-10 davehasl19, The Haunted Omnibus (IA scan, 17 pages as the AI read them on the server): contents
+# entries end in ", Author"; titles set over 2-5 short lines ("THE HALF" / "PINT FLASK", letter-spaced
+# "T H E" / "T R E A S U R E"); "THE HAUNTED OMNIBUS" + "9" and author names head the inner pages
+AI_PAGE_CASES["ai_haunted_anthology"] = (
+    json.loads((Path(__file__).parent / "tests" / "ai_pages_haunted.json").read_text()),
+    {"has": ["I picked up the book", "There was once a poor Brahman", "DuBose Heyward"],
+     "hasnt": ["THE HAUNTED OMNIBUS", "DUBOSE HEYWARD", "W. F. HARVEY", "T R E A S U R E", "PINT FLASK I picked"],
+     "ch_max": 4,
+     "toc": ["AUGUST HEAT", "THE HALF PINT FLASK", "THE BRAHMAN, THE THIEF, AND THE GHOST", "THE TREASURE OF ABBOT THOMAS"]})
+
+
 def ai_page_checks():
     errs = []
     for name, (pages, rules) in AI_PAGE_CASES.items():

@@ -1731,6 +1731,15 @@ def layer_pics(doc) -> dict:
             rs = _scan_photos(page, page.get_text("dict")["blocks"], known)
         except Exception:
             continue
+        # ponytail (davehasl19 12-10, The Haunted Omnibus): Internet Archive PDFs lay each illustration
+        # over the page scan as an image of its own (a story's woodcut, a plate); the ink finder above
+        # missed all 62 in that book, so its pictures never reached the EPUB. Those boxes are the pictures.
+        A = page.rect.width * page.rect.height
+        for info in page.get_image_info():
+            b = pymupdf.Rect(info["bbox"]) & page.rect
+            if 0.04 <= b.width * b.height / A <= 0.85 and b.width >= 0.15 * page.rect.width \
+                    and b.height >= 0.15 * page.rect.height and not any((b & q).get_area() > 0.5 * b.get_area() for q in rs):
+                rs.append(b)
         found[i] = [(p, _region_spread(page, p)) for p in rs]
         flat += sum(_flat_region(page, p, sd) for p, sd in found[i])
     # ponytail: when nearly every 'picture' in a book is bare paper, the finder is reading the paper's
@@ -1975,9 +1984,46 @@ def _contents_entries(pages: list[str]) -> list:
         if numbered and not (num[j] or j and num[j - 1] and re.search(r"[.)]\s*$", lines[j - 1])
                              and not any(c.isalpha() for c in ENTRY_NUM.sub("", lines[j - 1]))):
             continue
+        # ponytail (davehasl19 12-10, The Haunted Omnibus): an anthology's entry is "AUGUST HEAT, W. F. Harvey";
+        # the story's page says only "AUGUST HEAT", under the 12-letter prefix rule of _in_contents, so the
+        # story opened no chapter. A CAPS title before a mixed-case author is the entry
+        m = re.fullmatch(r"(.+?),\s+([^,]*[a-z][^,]*)", body)
+        if m and m.group(1).upper() == m.group(1) and any(c.isalpha() for c in m.group(1)):
+            body = m.group(1).strip()
         if len(_squash(body)) >= 3 and all(_squash(body) != k for k, _ in got):
             got.append((_squash(body), body))
     return got if len(got) >= 3 else []
+
+
+def _join_title_lines(paras: list[str], entries: list) -> list[str]:
+    """A contents title set over several short lines at the top of a page, read as one line each
+    ("THE HALF" / "PINT FLASK", "T H E" / "T R E A S U R E" / "O F A B B O T" / "T H O M A S"),
+    joined into one, in the contents' spelling.
+
+    ponytail (davehasl19 12-10, The Haunted Omnibus): each line alone matched no entry, so the first
+    became the chapter ("THE HALF") or none did, and the rest stayed in the story as paragraphs."""
+    if not entries:
+        return paras
+    # only titles the contents prints in capitals like the page: Dream Boats lists "The Sunlit Sea—a
+    # Foreword" and the page sets "A FOREWORD" under "THE SUNLIT SEA" as a subtitle, not one title
+    titles = {k: t for k, t in entries if t.upper() == t}
+    caps = lambda q: len(q) <= 40 and q.upper() == q and any(c.isalpha() for c in q)
+    out, j = [], 0
+    while j < len(paras):
+        best = None
+        if j <= 3 and caps(paras[j]):
+            for k in range(j + 1, min(j + 7, len(paras))):
+                if not caps(paras[k]):
+                    break
+                if _squash(" ".join(paras[j:k + 1])) in titles:
+                    best = k
+        if best is None:
+            out.append(paras[j])
+            j += 1
+        else:
+            out.append(titles[_squash(" ".join(paras[j:best + 1]))])
+            j = best + 1
+    return out
 
 
 def _contents_keys(pages: list[str]) -> set:
@@ -2268,6 +2314,7 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
     # next entry opens it wherever it sits, and a short line naming the open entry is its page foot.
     # Latin books keep the rules above (regression suite); their spreads are split before OCR.
     entries = _contents_entries(pages) if not latin else []
+    joins = _contents_entries(pages) if latin and contents else []
     nxt = 0
 
     def flush():
@@ -2291,6 +2338,7 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                            or bool(chapter_heads) and bool(HEAD_WORD.match(q)))
         if i in contents_pages:
             continue  # ponytail: the printed contents page; its "CHAPTER 1 ..." lines became chapters (11-21)
+        paras = _join_title_lines(paras, joins)
         # ponytail: a title page is short lines only and its title is the running head's words, so
         # "THE FEASTING" was dropped as a head and "DEAD" stood alone (11-21). Heads sit over text.
         edges = _edges(paras) if any(len(p.split()) >= 8 for p in paras) else []
@@ -2317,6 +2365,14 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
             if j in edges and FOLIO.fullmatch(para) and any(
                     0 <= k < len(paras) and is_head(paras[k]) for k in (j - 1, j + 1)):
                 continue  # the page number beside the running head; "11" reads as "II" and was a chapter
+            if j == 0 and len(paras) > 2 and len(para) <= 50 and not entry and _caps_head(para) \
+                    and FOLIO.fullmatch(paras[1]) and not HEAD_WORD.match(para):
+                # head first, number after: a chapter opener is the other way round ("2" / "JACKKNIFED")
+                # ponytail (davehasl19 12-10, The Haunted Omnibus): "THE HAUNTED OMNIBUS" / "9" heads the
+                # pages where a story ends; too few in a book for _running_heads, and a chapter here
+                continue
+            if j == len(paras) - 1 > 1 and re.fullmatch(r"[IVX]{1,4}", para):
+                continue  # the folio "11" read as "II" at the foot of a story's first page
             if edges and (re.fullmatch(r"[ivxlc]{1,7}", para) and j in (0, len(paras) - 1)
                           or re.fullmatch(r"\d{1,4}", para) and j == len(paras) - 1 > 0):
                 # ponytail (12-06, Dream Boats foreword): a roman page number ("vii") at either edge, or a
