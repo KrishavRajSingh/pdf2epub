@@ -551,8 +551,10 @@ def _sharp_page(img: bytes, lang: str) -> str | None:
                 return text
         except Exception as e:
             print(f"sharp: {type(e).__name__}: {str(e)[:120]}", flush=True)
-            if getattr(e, "code", None) == 402:
-                _ai_out_of_credits()
+            # ponytail (12-10): a per-key spend cap answers 403 "Key limit exceeded", not 402; 1,300 pages
+            # failed twice each for a day with no mail. Both mean no AI until someone adds money.
+            if getattr(e, "code", None) in (402, 403):
+                _ai_out_of_credits(e.code)
                 return None
     return None
 
@@ -561,7 +563,7 @@ _AI_BROKE = {"until": 0.0, "mailed": 0.0}
 AI_PAUSE = 600  # seconds to skip AI reads after OpenRouter says 402
 
 
-def _ai_out_of_credits():
+def _ai_out_of_credits(code: int = 402):
     """ponytail (12-05): OpenRouter ran dry 12-02 11:54 → 12-04 19:11 UTC; 12,180 page calls failed silently for
     55 h while paid scans fell back to Drive. Pause the AI for 10 min per 402 and mail the owner once per 6 h."""
     now = time.time()
@@ -574,8 +576,9 @@ def _ai_out_of_credits():
         event("ai_out_of_credits", None)
         threading.Thread(target=_send_mail, daemon=True, args=(
             SHELF_MAIL, "pdf2epub: OpenRouter is out of credits",
-            "OpenRouter answered 402 Payment Required. AI page reading is paused; scans fall back to Drive OCR "
-            "until credits are added at https://openrouter.ai/settings/credits")).start()
+            f"OpenRouter answered {code} ({'the API key hit its spend limit' if code == 403 else 'Payment Required'}). "
+            "AI page reading is paused; scans fall back to Drive OCR until credits are added at "
+            "https://openrouter.ai/settings/credits or the key's limit is raised at https://openrouter.ai/settings/keys")).start()
 
 
 def sharp_pages(doc, layout: list, confs: dict, lang: str, key: str, read=None, img=None) -> int:
@@ -749,6 +752,32 @@ def _strip_pen(page) -> tuple[bytes, bool]:
 AI_LAYER_PAGES = 600  # ponytail (11-28): ~$0.0012 a page; a $1 layer book past ~600 pages would cost more than it nets
 AI_DAY_PAGES = 5000  # ~$6 a day at most, so a bot uploading scans can't run up the bill
 _AI_DAY = {"d": "", "n": 0}
+# ponytail (12-10): every layer scan got its first 600 pages read by the AI, whoever sent it; two $10 Batch
+# passes then had ~16K AI pages read in a week (Lowe 9,779 = his whole $10) and the $15 key cap ran out.
+# A key now gets AI_KEY_PAGES per AI_KEY_DAYS (~5 books, at most ~$1.80); past that Drive reads the pages.
+AI_KEY_PAGES = 1500
+AI_KEY_DAYS = 30
+AI_KEY_USED = Path(os.environ.get("LOG_DIR", ".")) / "ai-key-pages.txt"  # "DATE KEY PAGES" per book
+
+
+def ai_key_left(key: str) -> int:
+    """AI pages this key may still use in the rolling AI_KEY_DAYS window."""
+    since = (datetime.now(timezone.utc) - timedelta(days=AI_KEY_DAYS)).date().isoformat()
+    used = 0
+    try:
+        for ln in AI_KEY_USED.read_text().splitlines():
+            d, k, n = (ln.split() + ["", "", "0"])[:3]
+            if k == key and d >= since and n.isdigit():
+                used += int(n)
+    except OSError:
+        pass
+    return max(0, AI_KEY_PAGES - used)
+
+
+def ai_key_use(key: str, n: int):
+    if key and n > 0:
+        with _SHARP_LOCK, AI_KEY_USED.open("a") as fh:
+            fh.write(f"{datetime.now(timezone.utc).date().isoformat()} {key} {n}\n")
 
 
 def _ai_reserve(n: int) -> int:
@@ -820,7 +849,8 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None) -> li
     if drive is None:
         if not (OPENROUTER_KEY or DRIVE_REFRESH) or not len(doc):
             return None
-        first = set(range(_ai_reserve(min(len(doc), AI_LAYER_PAGES)) if OPENROUTER_KEY else 0))
+        cap = min(len(doc), AI_LAYER_PAGES, ai_key_left(key) if key else AI_LAYER_PAGES)
+        first = set(range(_ai_reserve(cap) if OPENROUTER_KEY else 0))
 
         def read_page(i, img):
             if i in first:
@@ -862,6 +892,8 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None) -> li
             confs[i] = 0.0 if (text is None or (win[i][1] and i not in ai_used)) else 100.0
             if win[i][1]:
                 inked.add(i)
+    if key and drive is None:
+        ai_key_use(key, len(ai_used))
     if failed > len(doc) / 2:
         return None
     for i in sorted(drove):  # pages Drive read; a failed page keeps the old layer's text as it is
