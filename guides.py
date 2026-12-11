@@ -15,7 +15,7 @@ EPUB conversions come out with broken paragraphs, and it takes ten seconds to te
 <ol>
 <li><b>Check the PDF has text.</b> Open it and drag across a sentence. If it highlights, it's a text PDF.
 If nothing highlights, it's a scan and needs OCR (the converter does that too; see below).</li>
-<li><b>Drop it on the converter.</b> No account. Books up to 150 pages convert free; scans, the first 20 pages.</li>
+<li><b>Drop it on the converter.</b> No account. Text PDFs convert free up to 2,000 pages; scans, the first 20 pages.</li>
 <li><b>Download the EPUB</b> when it's done, usually under a minute for a novel.</li>
 <li><b>Open the first chapter and look at one paragraph.</b> It should be one block of text, not one line
 per printed line, with no page number or book title in the middle of a sentence.</li>
@@ -62,13 +62,13 @@ Here OCR runs as part of the conversion and the paragraphs and chapters are rebu
 reads well; faded pages and tiny footnotes still produce mistakes you'll see. More in
 <a href="/guides/scanned-pdf-to-epub">scanned PDF to EPUB</a>.</p>
 <h2>Price and privacy</h2>
-<p>Free up to 150 pages, no signup, no watermark. A longer book is $5 once (up to 2,000 pages), with a full
+<p>Free up to 2,000 pages, no signup, no watermark. A whole scanned book is $5 once (up to 2,000 pages), with a full
 refund if you're not happy. The PDF is converted and never saved; the EPUB is deleted after you download
 it, an hour at most.</p>
 """,
         [
             ("How do I convert a PDF to EPUB?",
-             "Drop the PDF on epub.ftak.net, wait for the conversion, and download the EPUB. Books up to 150 pages "
+             "Drop the PDF on epub.ftak.net, wait for the conversion, and download the EPUB. Books up to 2,000 pages "
              "are free with no account. Then send the EPUB to your Kindle, or copy it to a Kobo, Boox or phone."),
             ("Why does my converted EPUB have broken paragraphs?",
              "Many converters turn every printed line into its own paragraph and leave page numbers and running heads "
@@ -78,7 +78,7 @@ it, an hour at most.</p>
             ("Will the EPUB have chapters?",
              "Yes, when the book has headings: they become chapters and a clickable table of contents."),
             ("Is it free?",
-             "Free up to 150 pages, no signup. Longer books are $5 once, with a full refund if you're not happy."),
+             "Free up to 2,000 pages, no signup. Whole scanned books are $5 once, with a full refund if you're not happy."),
         ],
         "PDF to EPUB: how to convert a PDF into a real book",
     ),
@@ -126,7 +126,7 @@ if you don't.</p>
 """,
         [
             ("Can I convert a scanned PDF to EPUB for free?",
-             "Yes, the first 20 pages of a scan. A PDF that already has text is free up to 150 pages."),
+             "Yes, the first 20 pages of a scan. A PDF that already has text is free up to 2,000 pages."),
             ("How much does a whole scanned book cost?",
              "$5 once for one book up to 2,000 pages, OCR included. There's no subscription. If you're not happy "
              "with it, you get a full refund within 30 days."),
@@ -148,7 +148,7 @@ if you don't.</p>
     "send-pdf-to-kindle": (
         "Send a PDF to Kindle (and make the text actually readable)",
         "Three ways to send a PDF to your Kindle, and why converting it to EPUB first gives you resizable "
-        "text and chapters. Free up to 150 pages, no signup.",
+        "text and chapters. Free up to 2,000 pages, no signup.",
         """
 <p>Sent a PDF to your Kindle and got tiny text you can't make bigger? That's the PDF, not the
 Kindle. Here's how to send a file, and how to make it read like a real Kindle book.</p>
@@ -184,7 +184,7 @@ is unaffected, which is why it's the route to use.</p>
 <p>Kobo, Boox and PocketBook read EPUB directly: copy it over USB into the books folder. On a Boox or PocketBook
 you can also install KOReader. On a phone, open the EPUB in Apple Books or Google Play Books.</p>
 <h2>Price</h2>
-<p>Free up to 150 pages, no signup (scans: the first 20 pages free). A longer book is $5 once, converted whole up
+<p>Free up to 2,000 pages, no signup (scans: the first 20 pages free). A whole scanned book is $5 once, converted up
 to 2,000 pages, with a full refund if you're not happy.</p>
 """,
         [
@@ -232,7 +232,7 @@ four books ran past 15 minutes. You end up fixing the file by hand in Sigil or C
 <h2>Where Calibre wins</h2>
 <ul>
 <li><b>Your file never leaves your computer.</b> Ours is uploaded, converted and not kept, but it does reach our server.</li>
-<li><b>Long text books are free.</b> We're free up to 150 pages; past that a book is $5.</li>
+<li><b>Long text books are free.</b> So are we now, up to 2,000 pages; we charge only for whole scans.</li>
 <li><b>Libraries and formats.</b> Hundreds of books, MOBI, AZW3, KEPUB, metadata editing: Calibre.</li>
 <li><b>Charts and magazine sidebars.</b> On a magazine and a chart-heavy report we dropped about 4% of the words
 (chart labels, sidebars); Calibre keeps them, as loose lines.</li>
@@ -277,7 +277,7 @@ Only four do OCR, paragraphs and chapters in one pass.</p>
 <p><a class="cta" href="/?s=seo-compare">Try this converter on your PDF</a></p>
 <div class="tw"><table>
 <tr><th>Tool</th><th>Runs on</th><th>Scanned books (OCR)</th><th>Chapters and table of contents</th><th>Free</th><th>Paid</th><th>Your file</th></tr>
-<tr><td><b>ftak EPUB</b> (this site)</td><td>Our server</td><td>Yes, built in, one step</td><td>Yes, from the headings</td><td>Up to 150 pages per PDF; scans: first 20 pages. No account</td><td>One book $5 once (up to 2,000 pages), scans included, full refund if unhappy; Shelf $10 a month</td><td>PDF never saved; EPUB deleted after download, an hour at most</td></tr>
+<tr><td><b>ftak EPUB</b> (this site)</td><td>Our server</td><td>Yes, built in, one step</td><td>Yes, from the headings</td><td>Up to 2,000 pages per PDF; scans: first 20 pages. No account</td><td>One book $5 once (up to 2,000 pages), scans included, full refund if unhappy; Shelf $10 a month</td><td>PDF never saved; EPUB deleted after download, an hour at most</td></tr>
 <tr><td>Calibre</td><td>Your computer (desktop app)</td><td>No (needs a plugin)</td><td>Yes, with the right settings</td><td>Free, open source</td><td>None</td><td>Never leaves your computer</td></tr>
 <tr><td>Convert2EPUB</td><td>Their server</td><td>Yes, first 10 pages per book free</td><td>Yes</td><td>Text PDFs free with no page limit, no account, up to 100 MB</td><td>1 credit per OCR page: packs from $6.95 for 500, or monthly from $4.95; account needed past 10 scanned pages</td><td>Deleted automatically (no time stated)</td></tr>
 <tr><td>EpubCC</td><td>Their server</td><td>Yes: one scanned PDF a day free</td><td>Yes, from the outline or headings</td><td>Text PDFs free, any length, 10 files an hour, up to 200 MB, no account</td><td>24-hour pass $1.99, or a Pro subscription</td><td>EPUB deleted 1 hour after first download (24 hours at most)</td></tr>
@@ -301,8 +301,8 @@ download a new PDF and convert again. Here the first 20 pages are free, so you c
 on your own book before paying; a whole book is $5 once, with a full refund if it reads badly.
 EpubCC does one whole scanned PDF a day free; RifflePages and Convert2EPUB give an 8-page and a
 10-page free sample.</p>
-<p><b>A long text PDF, and you want to pay nothing.</b> Calibre, Convert2EPUB, EpubCC or pdf2ereader.
-All four convert text PDFs past 150 pages free. We don't.</p>
+<p><b>A long text PDF, and you want to pay nothing.</b> This site, Calibre, Convert2EPUB, EpubCC or
+pdf2ereader: all five convert long text PDFs free (here up to 2,000 pages).</p>
 <p><b>The file must never leave your computer.</b> Calibre or pdf2ereader. Both convert on your
 own machine. This site, like every server converter, receives the PDF to convert it.</p>
 <p><b>A whole library, or you want MOBI, AZW3 or full control.</b> Calibre. It manages a library,
@@ -310,8 +310,6 @@ writes every format and has twenty years of work in it, at the cost of an instal
 afternoon learning its settings.</p>
 <h2>Where this site loses</h2>
 <ul>
-<li><b>Long text books aren't free.</b> Past 150 pages you pay $5, where four of the tools
-above convert text PDFs free with no page cap.</li>
 <li><b>Fewer free scanned pages.</b> We read 20 scanned pages free; EpubCC reads one whole scanned
 PDF a day free.</li>
 <li><b>Your PDF is uploaded.</b> It is converted and not saved, but it does reach our server.</li>
@@ -434,7 +432,7 @@ free limits</a>, <a href="/guides/pdf-to-epub-vs-calibre">this converter vs Cali
              "Not in this test: all 10 have a text layer. Scans need OCR, which is free here up to 20 pages. Scans are "
              "the next round of the test."),
             ("How much does it cost?",
-             "Free up to 150 pages, no signup. Longer books are $5, with a full refund if you're not happy."),
+             "Free up to 2,000 pages, no signup. Whole scanned books are $5, with a full refund if you're not happy."),
             ("Can I check the results myself?",
              "Yes. Every PDF is public (the list is WandPDF's) and we send the scoring script and the EPUBs to anyone who asks."),
         ],
@@ -448,7 +446,7 @@ free limits</a>, <a href="/guides/pdf-to-epub-vs-calibre">this converter vs Cali
         """
 <p><b>Short answer:</b> use a converter that rebuilds the book from its headings, not one that copies the printed
 lines. <a href="/?s=answers">ftak EPUB</a> turns headings into chapters with a clickable table of contents, joins
-wrapped lines back into paragraphs and drops page numbers; books up to 150 pages are free with no signup.</p>
+wrapped lines back into paragraphs and drops page numbers; books up to 2,000 pages are free with no signup.</p>
 <p><a class="cta" href="/?s=answers">Convert a PDF with chapters</a></p>
 <h2>The number</h2>
 <p>On 10 public PDFs (novels, papers, a court opinion, a tax guide), Calibre 8.5 on default settings left split
@@ -469,7 +467,7 @@ paragraphs or page numbers in all 10. <a href="/guides/pdf-to-epub-converters-te
             ("Does the table of contents work on Kindle?",
              "Yes. Send the EPUB with Send to Kindle; the chapters show in the Go To menu."),
             ("How much does it cost?",
-             "Free up to 150 pages, no signup. Longer books are $5 once, with a full refund if you're not happy."),
+             "Free up to 2,000 pages, no signup. Whole scanned books are $5 once, with a full refund if you're not happy."),
             ("What if my PDF has no headings?",
              "Then no converter can find chapters from structure alone; you get one long section. Send the file and we look at it."),
         ],
@@ -518,7 +516,7 @@ Kindle shows one short line per printed line.</p>
         """
 <p><b>Short answer:</b> for a short, simple PDF, Amazon's own Send to Kindle is enough. For a book you'll actually
 read, convert it to EPUB first with <a href="/?s=answers">ftak EPUB</a> (real paragraphs, chapters in the Go To menu,
-no page numbers in the text), then send the EPUB with Send to Kindle. Free up to 150 pages.</p>
+no page numbers in the text), then send the EPUB with Send to Kindle. Free up to 2,000 pages.</p>
 <p><a class="cta" href="/?s=answers">Convert a PDF for Kindle</a></p>
 <h2>What Send to Kindle does with a PDF</h2>
 <p>It keeps the page as a page, or, with "convert", reflows the text line by line. Either way the running headers,
@@ -548,12 +546,12 @@ page numbers and line-break hyphens of the print book usually stay in the text, 
         "Calibre, PDF24, CloudConvert and ftak EPUB.",
         """
 <p><b>Short answer:</b> for a free online converter that keeps paragraphs and chapters, use
-<a href="/?s=answers">ftak EPUB</a>: free up to 150 pages per book, no signup, no watermark. For a free offline
+<a href="/?s=answers">ftak EPUB</a>: free up to 2,000 pages per book, no signup, no watermark. For a free offline
 app, use Calibre and expect to clean up line breaks by hand.</p>
 <p><a class="cta" href="/?s=answers">Convert a PDF free</a></p>
 <h2>What "free" gets you</h2>
 <ul>
-<li><b>ftak EPUB:</b> 150 pages per book free (scans: 20 pages), chapters and table of contents, no account.</li>
+<li><b>ftak EPUB:</b> 2,000 pages per book free (scans: 20 pages), chapters and table of contents, no account.</li>
 <li><b>Calibre:</b> free with no limits, offline. Keeps printed lines and page numbers unless you tune it; none of 10
 books came out clean on default settings in <a href="/guides/pdf-to-epub-converters-tested">our test</a>.</li>
 <li><b>PDF24, CloudConvert:</b> free general converters. Fine for short documents; they copy the layout line by line.</li>
@@ -565,7 +563,7 @@ books came out clean on default settings in <a href="/guides/pdf-to-epub-convert
 """,
         [
             ("Is it really free?",
-             "Yes, up to 150 pages per book, as many books as you like. Longer books are $5 once."),
+             "Yes, up to 2,000 pages per book, as many books as you like. Whole scanned books are $5 once."),
             ("Do I need an account?",
              "No. Drop the PDF, download the EPUB."),
             ("Is there a watermark?",
@@ -608,7 +606,7 @@ after converting; if a chapter is missing, send the file and we fix the book.</p
     "put-pdf-books-on-new-kindle": (
         "New Kindle? How to put your PDF books on it",
         "Just got a Kindle? Put your own PDF books on it in a few minutes: Send to Kindle, and why converting "
-        "the PDF to EPUB first gives you real chapters and text you can resize. Free up to 150 pages.",
+        "the PDF to EPUB first gives you real chapters and text you can resize. Free up to 2,000 pages.",
         """
 <p><b>Short answer:</b> convert the PDF to EPUB on <a href="/?s=seo-newkindle">ftak EPUB</a>, then upload the EPUB
 at <a href="https://www.amazon.com/sendtokindle" rel="nofollow">amazon.com/sendtokindle</a> with the same Amazon
@@ -617,7 +615,7 @@ account your Kindle uses. It shows up on the Kindle in a few minutes, with chapt
 <h2>Step by step</h2>
 <ol>
 <li><b>Set up the Kindle</b> with your Amazon account and Wi-Fi. Everything below goes to that account.</li>
-<li><b>Convert the PDF.</b> Drop it on <a href="/?s=seo-newkindle">the converter</a>. Books up to 150 pages are
+<li><b>Convert the PDF.</b> Drop it on <a href="/?s=seo-newkindle">the converter</a>. Books up to 2,000 pages are
 free, no signup; for a scan, the first 20 pages.</li>
 <li><b>Send the EPUB.</b> Use the Send to Kindle page in a browser, the Send to Kindle app on a computer or phone,
 or email it to your Kindle's @kindle.com address (<a href="/guides/send-pdf-to-kindle">details</a>).</li>
@@ -635,7 +633,7 @@ page, and gives you real text. <a href="/guides/scanned-pdf-to-epub-for-kindle">
 <p>Store books with DRM can't be converted here; this is for PDFs you can open yourself: your own documents, public
 domain books, course readers, papers, books an author sent you.</p>
 <h2>Price</h2>
-<p>Free up to 150 pages. A longer book is $5 once, converted whole up to 2,000 pages, with a full refund if you're not happy.</p>
+<p>Free up to 2,000 pages. A whole scanned book is $5 once, converted up to 2,000 pages, with a full refund if you're not happy.</p>
 """,
         [
             ("Can a Kindle read PDF files?",
@@ -645,14 +643,14 @@ domain books, course readers, papers, books an author sent you.</p>
              "Yes, through Send to Kindle. Upload the EPUB at amazon.com/sendtokindle or with the app, and Amazon delivers "
              "it to your Kindle as a Kindle book."),
             ("Is it free?",
-             "Books up to 150 pages convert free with no signup. Longer books are $5 once."),
+             "Books up to 2,000 pages convert free with no signup. Whole scanned books are $5 once."),
         ],
         "How do I put my PDF books on my new Kindle?",
     ),
     "pdf-text-too-small-on-kindle": (
         "PDF text too small on Kindle? How to fix it",
         "Why a PDF shows tiny text on a Kindle and won't let you change the font size, and the fix: convert it to "
-        "EPUB so the text reflows. Free up to 150 pages, no signup.",
+        "EPUB so the text reflows. Free up to 2,000 pages, no signup.",
         """
 <p><b>Short answer:</b> a PDF is a fixed page, so the Kindle shrinks the whole page to fit the screen and the font
 size button does nothing. Convert the PDF to EPUB on <a href="/?s=seo-small">ftak EPUB</a> and send the EPUB to your
@@ -686,14 +684,14 @@ read better as EPUB.</p>
             ("Does converting keep the chapters?",
              "Yes. Headings become chapters you can jump to from the Kindle's Go To menu."),
             ("Is it free?",
-             "Free up to 150 pages, no signup. Longer books are $5 once with a full refund if you're not happy."),
+             "Free up to 2,000 pages, no signup. Whole scanned books are $5 once with a full refund if you're not happy."),
         ],
         "How do I make PDF text bigger on my Kindle?",
     ),
     "put-pdf-books-on-new-kobo": (
         "New Kobo? How to read your PDF books on it",
         "Just got a Kobo? How to get your PDF books onto it, and why an EPUB reads much better than a PDF on a Kobo "
-        "screen. Free up to 150 pages, no signup.",
+        "screen. Free up to 2,000 pages, no signup.",
         """
 <p><b>Short answer:</b> a Kobo opens PDF, but as tiny fixed pages. Convert the PDF to EPUB on
 <a href="/?s=seo-newkobo">ftak EPUB</a>, plug the Kobo into a computer with its USB cable and drag the EPUB onto it.
@@ -701,7 +699,7 @@ Unplug, and the book is in your library with chapters and text you can resize.</
 <p><a class="cta" href="/?s=seo-newkobo">Convert a PDF for my Kobo</a></p>
 <h2>Step by step</h2>
 <ol>
-<li><b>Convert the PDF.</b> Drop it on <a href="/?s=seo-newkobo">the converter</a>. Free up to 150 pages, no signup;
+<li><b>Convert the PDF.</b> Drop it on <a href="/?s=seo-newkobo">the converter</a>. Free up to 2,000 pages, no signup;
 scans, the first 20 pages.</li>
 <li><b>Connect the Kobo</b> to your computer with the USB cable and tap Connect on the Kobo screen. It shows up like a
 USB stick.</li>
@@ -717,7 +715,7 @@ PDF stays the printed page, so on a 6 to 8 inch screen you zoom and pan on every
 <p>If the words in your PDF can't be highlighted, it's a scan. The converter reads every page and gives you real
 text. <a href="/guides/scanned-pdf-to-epub-kobo-boox">Scans on Kobo and Boox</a>.</p>
 <h2>Price</h2>
-<p>Free up to 150 pages. A longer book is $5 once, converted whole up to 2,000 pages, with a full refund if you're not happy.</p>
+<p>Free up to 2,000 pages. A whole scanned book is $5 once, converted up to 2,000 pages, with a full refund if you're not happy.</p>
 """,
         [
             ("Can a Kobo read PDF files?",
@@ -725,7 +723,7 @@ text. <a href="/guides/scanned-pdf-to-epub-kobo-boox">Scans on Kobo and Boox</a>
             ("How do I put an EPUB on a Kobo?",
              "Connect the Kobo to a computer with USB, tap Connect, drag the EPUB onto the Kobo drive, then eject."),
             ("Is it free?",
-             "Books up to 150 pages convert free with no signup. Longer books are $5 once."),
+             "Books up to 2,000 pages convert free with no signup. Whole scanned books are $5 once."),
         ],
         "How do I put my PDF books on my new Kobo?",
     ),

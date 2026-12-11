@@ -16,17 +16,17 @@ LANGS = {
             ("<title>PDF to EPUB - real chapters, real paragraphs, free</title>",
              "<title>Converter PDF para EPUB grátis, com capítulos de verdade</title>"),
             ("Free PDF to EPUB with real chapters, a clickable table of contents, scanned books read with OCR. No signup, no watermark, nothing stored.",
-             "Converta PDF em EPUB grátis: parágrafos inteiros, capítulos e sumário clicável. Até 150 páginas sem cadastro. Abre no Kindle, Kobo e Apple Books."),
+             "Converta PDF em EPUB grátis: parágrafos inteiros, capítulos e sumário clicável. Até 2.000 páginas sem cadastro. Abre no Kindle, Kobo e Apple Books."),
             ('content="PDF to EPUB - real chapters, real paragraphs, free"',
              'content="PDF para EPUB grátis - capítulos e parágrafos de verdade"'),
             ("No signup, no watermark, nothing stored. Scans read with OCR.",
-             "Grátis até 150 páginas, sem cadastro e sem marca d’água. Parágrafos inteiros e capítulos, não uma linha por linha impressa."),
+             "Grátis até 2.000 páginas, sem cadastro e sem marca d’água. Parágrafos inteiros e capítulos, não uma linha por linha impressa."),
             ("files not stored &middot; <b>no account</b>", "arquivos não guardados &middot; <b>sem conta</b>"),
             ('<h1>Your PDF, as a <span class="em">real book</span>.</h1>',
              '<h1>Converter PDF em EPUB <span class="em">grátis</span></h1>'),
             ("Real chapters, real paragraphs. Free, no signup, nothing kept.",
-             "Seu PDF, como um livro de verdade: parágrafos inteiros e capítulos no sumário, pronto para o Kindle, o Kobo ou o Apple Books. Até 150 páginas é grátis, sem cadastro e sem marca d’água."),
-            ("/ 150 pages</span>", "/ 150 páginas</span>"),
+             "Seu PDF, como um livro de verdade: parágrafos inteiros e capítulos no sumário, pronto para o Kindle, o Kobo ou o Apple Books. Até 2.000 páginas é grátis, sem cadastro e sem marca d’água."),
+            ("/ 2,000 pages</span>", "/ 2.000 páginas</span>"),
             ("Scans: OCR free for <b>__FREEOCR__ pages</b>", "Escaneados: OCR grátis em <b>__FREEOCR__ páginas</b>"),
             ("<h2>Convert a PDF</h2>", "<h2>Converter PDF em EPUB</h2>"),
             ("<b>Drop a PDF here</b><span>or click to choose one</span>",
@@ -52,8 +52,8 @@ LANGS = {
             (">Privacy</a>", ">Privacidade</a>"),
             ("No account &middot; no watermark &middot; files deleted after download",
              "Sem conta &middot; sem marca d’água &middot; arquivos apagados depois do download"),
-            ("'This PDF has '+(n||'over 150')+' pages. The free converter stops at 150.<br>'",
-             "'Este PDF tem '+(n||'mais de 150')+' páginas. O conversor grátis vai até 150.<br>'"),
+            ("'This PDF has '+(n||'over 2,000')+' pages. The free converter stops at 2,000.<br>'",
+             "'Este PDF tem '+(n||'mais de 2.000')+' páginas. O conversor grátis vai até 2.000.<br>'"),
             (">Just this book - $5</a>", ">Só este livro - US$5</a>"),
             (">Just this book - $3</a>", ">Só este livro - US$3</a>"),
             (">500 credits - $5</a>", ">500 créditos - US$5</a>"),
@@ -110,7 +110,7 @@ LANGS = {
             ('Featured in the <b>deepculture</b> newsletter, issue #243. One of its readers converted 68 books in 32 minutes.', 'Destaque na newsletter <b>deepculture</b>, edição #243. Uma pessoa que leu a edição converteu 68 livros em 32 minutos.'),
             ('>Prices<', '>Preços<'),
             ('<h3>Free</h3>', '<h3>Grátis</h3>'),
-            ('One PDF at a time, up to 150 pages and 1GB. Scans up to __FREEOCR__ pages.', 'Um PDF por vez, até 150 páginas e 1GB. Escaneados até __FREEOCR__ páginas.'),
+            ('One PDF at a time, up to 2,000 pages and 1GB. Scans up to __FREEOCR__ pages.', 'Um PDF por vez, até 2.000 páginas e 1GB. Escaneados até __FREEOCR__ páginas.'),
             ('It is the converter above', 'É o conversor aí em cima'),
             ('<h3>One book</h3>', '<h3>Um livro</h3>'),
             ('$3 or $5 once', 'US$3 ou US$5, uma vez'),
@@ -152,7 +152,7 @@ LANGS = {
              '<h1>Tu PDF, como un <span class="em">libro de verdad</span>.</h1>'),
             ("Real chapters, real paragraphs. Free, no signup, nothing kept.",
              "Convertir PDF a EPUB con capítulos y párrafos reales. Gratis, sin registro, no se guarda nada."),
-            ("/ 150 pages</span>", "/ 150 páginas</span>"),
+            ("/ 2,000 pages</span>", "/ 2.000 páginas</span>"),
             ("Scans: OCR free for <b>__FREEOCR__ pages</b>", "Escaneos: OCR gratis en <b>__FREEOCR__ páginas</b>"),
             ("<h2>Convert a PDF</h2>", "<h2>Convertir PDF a EPUB</h2>"),
             ("<b>Drop a PDF here</b><span>or click to choose one</span>",
@@ -178,8 +178,8 @@ LANGS = {
             (">Privacy</a>", ">Privacidad</a>"),
             ("No account &middot; no watermark &middot; files deleted after download",
              "Sin cuenta &middot; sin marca de agua &middot; archivos borrados después de la descarga"),
-            ("'This PDF has '+(n||'over 150')+' pages. The free converter stops at 150.<br>'",
-             "'Este PDF tiene '+(n||'más de 150')+' páginas. El conversor gratis llega hasta 150.<br>'"),
+            ("'This PDF has '+(n||'over 2,000')+' pages. The free converter stops at 2,000.<br>'",
+             "'Este PDF tiene '+(n||'más de 2.000')+' páginas. El conversor gratis llega hasta 2.000.<br>'"),
             (">Just this book - $5</a>", ">Solo este libro - US$5</a>"),
             (">Just this book - $3</a>", ">Solo este libro - US$3</a>"),
             (">500 credits - $5</a>", ">500 créditos - US$5</a>"),
@@ -236,7 +236,7 @@ LANGS = {
             ('Featured in the <b>deepculture</b> newsletter, issue #243. One of its readers converted 68 books in 32 minutes.', 'Destacado en el boletín <b>deepculture</b>, número 243. Uno de sus lectores convirtió 68 libros en 32 minutos.'),
             ('>Prices<', '>Precios<'),
             ('<h3>Free</h3>', '<h3>Gratis</h3>'),
-            ('One PDF at a time, up to 150 pages and 1GB. Scans up to __FREEOCR__ pages.', 'Un PDF a la vez, hasta 150 páginas y 1GB. Escaneos hasta __FREEOCR__ páginas.'),
+            ('One PDF at a time, up to 2,000 pages and 1GB. Scans up to __FREEOCR__ pages.', 'Un PDF a la vez, hasta 2.000 páginas y 1GB. Escaneos hasta __FREEOCR__ páginas.'),
             ('It is the converter above', 'Es el conversor de arriba'),
             ('<h3>One book</h3>', '<h3>Un libro</h3>'),
             ('$3 or $5 once', 'US$3 o US$5, una vez'),
@@ -271,7 +271,7 @@ FAQS = {
          "pelo app ou pela página web). Ele aparece na sua biblioteca do Kindle com o sumário funcionando. Kobo, Apple Books "
          "e a maioria dos leitores de celular abrem o EPUB direto."),
         ("É grátis mesmo?",
-         "Sim, até 150 páginas por PDF, sem cadastro e sem marca d’água. Livros escaneados têm OCR grátis nas primeiras "
+         "Sim, até 2.000 páginas por PDF, sem cadastro e sem marca d’água. Livros escaneados têm OCR grátis nas primeiras "
          "__FREEOCR__ páginas. Livro maior que isso custa US$5, uma vez, e vale para até 2.000 páginas."),
         ("Qual a diferença para os outros conversores grátis?",
          "A maioria copia o PDF linha por linha, então cada linha impressa vira uma linha solta no leitor e o texto fica "
@@ -287,10 +287,10 @@ FAQS = {
          "entram como imagens."),
         ("Dá para converter um livro comprado na loja da Kindle ou da Kobo?",
          "Não. Livros de loja têm DRM e não são PDFs. Ele converte PDFs que você mesmo consegue abrir."),
-        ("E se o livro tiver mais de 150 páginas?",
-         "Livros de até 150 páginas convertem grátis. Um livro maior custa US$5, uma vez, e converte inteiro, até 2.000 páginas, "
-         "com reembolso total se não gostar. "
-         "Acima disso continua US$5: mande um e-mail e aumentamos o limite para o seu livro."),
+        ("Tem limite de páginas?",
+         "PDFs com texto convertem grátis até 2.000 páginas, então quase qualquer livro passa inteiro. Escaneados são grátis nas "
+         "primeiras __FREEOCR__ páginas; o escaneado inteiro custa US$5, uma vez, até 2.000 páginas, com reembolso total se não gostar. "
+         "Acima disso: mande um e-mail e aumentamos o limite para o seu livro."),
         ("E se a conversão paga não ficar boa?",
          "Me mande um e-mail em até 30 dias e eu devolvo o valor inteiro, sem perguntas."),
     ],
@@ -308,10 +308,10 @@ FAQS = {
          "casi solo imagen salen como imágenes."),
         ("¿Puede convertir un libro comprado en la tienda de Kindle o Kobo?",
          "No. Los libros de tienda llevan DRM y no son PDF. Convierte los PDF que tú mismo puedes abrir."),
-        ("¿Y si mi libro tiene más de 150 páginas?",
-         "Los libros de hasta 150 páginas se convierten gratis. Un libro más largo cuesta US$5, una vez, y se convierte entero, hasta 2.000 páginas, "
-         "con reembolso total si no te convence. "
-         "Si es más grande, sigue costando US$5: escríbenos y subimos el límite para tu libro."),
+        ("¿Hay un límite de páginas?",
+         "Los PDF con texto se convierten gratis hasta 2.000 páginas, así que casi cualquier libro pasa entero. Los escaneos son gratis en "
+         "las primeras __FREEOCR__ páginas; el escaneo entero cuesta US$5, una vez, hasta 2.000 páginas, con reembolso total si no te convence. "
+         "Si es más grande: escríbenos y subimos el límite para tu libro."),
         ("¿Y si la conversión de pago no queda bien?",
          "Escríbeme en un plazo de 30 días y te devuelvo el importe completo, sin preguntas."),
     ],
@@ -326,11 +326,11 @@ _FR = [
     "<title>Convertir PDF en EPUB gratuit, avec de vrais chapitres</title>",
     "Passez votre PDF en EPUB gratuitement : paragraphes entiers, chapitres et sommaire cliquable. OCR pour les livres scannés. Sans inscription. Kindle, Kobo.",
     'content="Convertir PDF en EPUB gratuit, avec de vrais chapitres"',
-    "Gratuit jusqu'à 150 pages, sans inscription et sans filigrane. Livres scannés lus avec l'OCR.",
+    "Gratuit jusqu'à 2 000 pages, sans inscription et sans filigrane. Livres scannés lus avec l'OCR.",
     "fichiers non conservés &middot; <b>sans compte</b>",
     '<h1>Convertir PDF en EPUB, <span class="em">comme un vrai livre</span>.</h1>',
     "Des paragraphes entiers et les chapitres dans le sommaire, prêt pour Kindle, Kobo ou Apple Books. Gratuit, sans inscription, rien n'est gardé.",
-    "/ 150 pages</span>",
+    "/ 2 000 pages</span>",
     "Scans : OCR gratuit sur <b>__FREEOCR__ pages</b>",
     "<h2>Convertir un PDF en EPUB</h2>",
     "<b>Déposez un PDF ici</b><span>ou cliquez pour en choisir un</span>",
@@ -350,7 +350,7 @@ _FR = [
     ">Guides (en anglais)</a>",
     ">Confidentialité</a>",
     "Sans compte &middot; sans filigrane &middot; fichiers supprimés après le téléchargement",
-    "'Ce PDF fait '+(n||'plus de 150')+' pages. Le convertisseur gratuit s\\'arrête à 150.<br>'",
+    "'Ce PDF fait '+(n||'plus de 2 000')+' pages. Le convertisseur gratuit s\\'arrête à 2 000.<br>'",
     ">Juste ce livre - 5 US$</a>",
     ">Juste ce livre - 3 US$</a>",
     ">500 crédits - 5 US$</a>",
@@ -398,7 +398,7 @@ _FR = [
     "Présenté dans la newsletter <b>deepculture</b>, numéro 243. Un de ses lecteurs a converti 68 livres en 32 minutes.",
     ">Tarifs<",
     "<h3>Gratuit</h3>",
-    "Un PDF à la fois, jusqu'à 150 pages et 1 Go. Scans jusqu'à __FREEOCR__ pages.",
+    "Un PDF à la fois, jusqu'à 2 000 pages et 1 Go. Scans jusqu'à __FREEOCR__ pages.",
     "C'est le convertisseur ci-dessus",
     "<h3>Un livre</h3>",
     "3 US$ ou 5 US$, une fois",
@@ -424,11 +424,11 @@ _DE = [
     "<title>PDF in EPUB umwandeln, kostenlos und mit Kapiteln</title>",
     "PDF kostenlos in EPUB umwandeln: ganze Absätze, echte Kapitel, klickbares Inhaltsverzeichnis. OCR für gescannte Bücher. Ohne Anmeldung. Kindle, Kobo, Tolino.",
     'content="PDF in EPUB umwandeln, kostenlos und mit Kapiteln"',
-    "Kostenlos bis 150 Seiten, ohne Anmeldung und ohne Wasserzeichen. Gescannte Bücher per OCR.",
+    "Kostenlos bis 2.000 Seiten, ohne Anmeldung und ohne Wasserzeichen. Gescannte Bücher per OCR.",
     "Dateien nicht gespeichert &middot; <b>kein Konto</b>",
     '<h1>PDF in EPUB umwandeln, <span class="em">wie ein richtiges Buch</span>.</h1>',
     "Ganze Absätze und Kapitel im Inhaltsverzeichnis, fertig für Kindle, Kobo, Tolino oder Apple Books. Kostenlos, ohne Anmeldung, nichts wird gespeichert.",
-    "/ 150 Seiten</span>",
+    "/ 2.000 Seiten</span>",
     "Scans: OCR kostenlos für <b>__FREEOCR__ Seiten</b>",
     "<h2>PDF in EPUB umwandeln</h2>",
     "<b>PDF hier ablegen</b><span>oder klicken und eins auswählen</span>",
@@ -448,7 +448,7 @@ _DE = [
     ">Anleitungen (auf Englisch)</a>",
     ">Datenschutz</a>",
     "Kein Konto &middot; kein Wasserzeichen &middot; Dateien nach dem Download gelöscht",
-    "'Dieses PDF hat '+(n||'über 150')+' Seiten. Der kostenlose Konverter geht bis 150.<br>'",
+    "'Dieses PDF hat '+(n||'über 2.000')+' Seiten. Der kostenlose Konverter geht bis 2.000.<br>'",
     ">Nur dieses Buch - 5 US$</a>",
     ">Nur dieses Buch - 3 US$</a>",
     ">500 Credits - 5 US$</a>",
@@ -496,7 +496,7 @@ _DE = [
     "Vorgestellt im Newsletter <b>deepculture</b>, Ausgabe 243. Einer der Leser hat 68 Bücher in 32 Minuten umgewandelt.",
     ">Preise<",
     "<h3>Kostenlos</h3>",
-    "Ein PDF auf einmal, bis 150 Seiten und 1 GB. Scans bis __FREEOCR__ Seiten.",
+    "Ein PDF auf einmal, bis 2.000 Seiten und 1 GB. Scans bis __FREEOCR__ Seiten.",
     "Das ist der Konverter oben",
     "<h3>Ein Buch</h3>",
     "3 US$ oder 5 US$ einmalig",
@@ -522,11 +522,11 @@ _IT = [
     "<title>Convertire PDF in EPUB gratis, con capitoli veri</title>",
     "Converti il tuo PDF in EPUB gratis: paragrafi interi, capitoli e indice cliccabile. OCR per i libri scansionati. Senza registrazione. Kindle e Kobo.",
     'content="Convertire PDF in EPUB gratis, con capitoli veri"',
-    "Gratis fino a 150 pagine, senza registrazione e senza filigrana. Libri scansionati letti con l'OCR.",
+    "Gratis fino a 2.000 pagine, senza registrazione e senza filigrana. Libri scansionati letti con l'OCR.",
     "file non salvati &middot; <b>senza account</b>",
     '<h1>Convertire PDF in EPUB, <span class="em">come un libro vero</span>.</h1>',
     "Paragrafi interi e i capitoli nell'indice, pronto per Kindle, Kobo o Apple Books. Gratis, senza registrazione, non si salva niente.",
-    "/ 150 pagine</span>",
+    "/ 2.000 pagine</span>",
     "Scansioni: OCR gratis per <b>__FREEOCR__ pagine</b>",
     "<h2>Convertire un PDF in EPUB</h2>",
     "<b>Trascina qui un PDF</b><span>o clicca per sceglierne uno</span>",
@@ -546,7 +546,7 @@ _IT = [
     ">Guide (in inglese)</a>",
     ">Privacy</a>",
     "Senza account &middot; senza filigrana &middot; file cancellati dopo il download",
-    "'Questo PDF ha '+(n||'più di 150')+' pagine. Il convertitore gratis arriva a 150.<br>'",
+    "'Questo PDF ha '+(n||'più di 2.000')+' pagine. Il convertitore gratis arriva a 2.000.<br>'",
     ">Solo questo libro - 5 US$</a>",
     ">Solo questo libro - 3 US$</a>",
     ">500 crediti - 5 US$</a>",
@@ -594,7 +594,7 @@ _IT = [
     "Segnalato nella newsletter <b>deepculture</b>, numero 243. Uno dei suoi lettori ha convertito 68 libri in 32 minuti.",
     ">Prezzi<",
     "<h3>Gratis</h3>",
-    "Un PDF alla volta, fino a 150 pagine e 1 GB. Scansioni fino a __FREEOCR__ pagine.",
+    "Un PDF alla volta, fino a 2.000 pagine e 1 GB. Scansioni fino a __FREEOCR__ pagine.",
     "È il convertitore qui sopra",
     "<h3>Un libro</h3>",
     "3 US$ o 5 US$, una volta",
@@ -620,11 +620,11 @@ _NL = [
     "<title>PDF naar EPUB omzetten, gratis en met hoofdstukken</title>",
     "Zet je PDF gratis om naar EPUB: hele alinea's, echte hoofdstukken en een klikbare inhoudsopgave. OCR voor gescande boeken. Zonder account. Kindle en Kobo.",
     'content="PDF naar EPUB omzetten, gratis en met hoofdstukken"',
-    "Gratis tot 150 pagina's, zonder account en zonder watermerk. Gescande boeken gelezen met OCR.",
+    "Gratis tot 2.000 pagina's, zonder account en zonder watermerk. Gescande boeken gelezen met OCR.",
     "bestanden niet bewaard &middot; <b>geen account</b>",
     '<h1>PDF naar EPUB omzetten, <span class="em">als een echt boek</span>.</h1>',
     "Hele alinea's en de hoofdstukken in de inhoudsopgave, klaar voor Kindle, Kobo of Apple Books. Gratis, zonder account, er wordt niets bewaard.",
-    "/ 150 pagina's</span>",
+    "/ 2.000 pagina's</span>",
     "Scans: OCR gratis voor <b>__FREEOCR__ pagina's</b>",
     "<h2>PDF naar EPUB omzetten</h2>",
     "<b>Sleep hier een PDF</b><span>of klik om er een te kiezen</span>",
@@ -644,7 +644,7 @@ _NL = [
     ">Handleidingen (in het Engels)</a>",
     ">Privacy</a>",
     "Geen account &middot; geen watermerk &middot; bestanden verwijderd na het downloaden",
-    "'Deze PDF heeft '+(n||'meer dan 150')+' pagina\\'s. De gratis converter stopt bij 150.<br>'",
+    "'Deze PDF heeft '+(n||'meer dan 2.000')+' pagina\\'s. De gratis converter stopt bij 2.000.<br>'",
     ">Alleen dit boek - 5 US$</a>",
     ">Alleen dit boek - 3 US$</a>",
     ">500 credits - 5 US$</a>",
@@ -692,7 +692,7 @@ _NL = [
     "Uitgelicht in de nieuwsbrief <b>deepculture</b>, nummer 243. Een van de lezers zette 68 boeken om in 32 minuten.",
     ">Prijzen<",
     "<h3>Gratis</h3>",
-    "Eén PDF tegelijk, tot 150 pagina's en 1 GB. Scans tot __FREEOCR__ pagina's.",
+    "Eén PDF tegelijk, tot 2.000 pagina's en 1 GB. Scans tot __FREEOCR__ pagina's.",
     "Dat is de converter hierboven",
     "<h3>Eén boek</h3>",
     "3 US$ of 5 US$, eenmalig",
@@ -721,7 +721,7 @@ for _code, _tr in (("fr", _FR), ("de", _DE), ("it", _IT), ("nl", _NL)):
 # their pairs retire here (kept above so the fr/de/it/nl lists stay aligned with _EN), and the short
 # wall's lines are added for every language.
 _RETIRED_1209 = {
-    "'This PDF has '+(n||'over 150')+' pages. The free converter stops at 150.<br>'",
+    "'This PDF has '+(n||'over 2,000')+' pages. The free converter stops at 2,000.<br>'",
     ">Just this book - $5</a>", ">Just this book - $3</a>", ">A whole shelf? $10/month</a>",
     "Pay once, you come straight back here and the book converts ",
     "on the spot, up to 2,000 pages. Nothing stored.", "on the spot. Nothing stored.</span>",
@@ -733,33 +733,33 @@ _RETIRED_1209 = {
     "<b>Not happy with the book? Full refund, no questions asked.</b>",
     'Over 2,000 pages? Leave your email and we raise the limit for your book.',
 }
-_WALL_EN = ["'Over 150'", "' pages · the free converter stops at 150'", "Get the full book - $",
+_WALL_EN = ["'Over 2,000'", "' pages · the free converter stops at 2,000'", "Get the full book - $",
             "or every book for a year - $", "' (Christmas)</a>'", ">or every book - $10/month</a>",
             "Refund if it’s not right.", "'Scanned book, '", "' pages · free reads the first __FREEOCR__'",
             "' pages · free OCR covers __FREEOCR__'", "Not buying? Tell me why</summary>",
             "' Hard-to-read pages are listed at the end of your book.'"]
 _WALL_TR = {
-    "pt": ["'Mais de 150'", "' páginas · o conversor grátis vai até 150'", "Converter o livro inteiro - US$",
+    "pt": ["'Mais de 2.000'", "' páginas · o conversor grátis vai até 2.000'", "Converter o livro inteiro - US$",
            "ou todos os livros por um ano - US$", "' (Natal)</a>'", ">ou todos os livros - US$10/mês</a>",
            "Reembolso se não ficar bom.", "'Livro escaneado, '", "' páginas · grátis lê as primeiras __FREEOCR__'",
            "' páginas · OCR grátis cobre __FREEOCR__'", "Não vai comprar? Conte por quê</summary>", "' As páginas difíceis de ler aparecem listadas no fim do livro.'"],
-    "es": ["'Más de 150'", "' páginas · el conversor gratis llega a 150'", "Convertir el libro entero - US$",
+    "es": ["'Más de 2.000'", "' páginas · el conversor gratis llega a 2.000'", "Convertir el libro entero - US$",
            "o todos los libros durante un año - US$", "' (Navidad)</a>'", ">o todos los libros - US$10/mes</a>",
            "Te devolvemos el dinero si no queda bien.", "'Libro escaneado, '", "' páginas · gratis lee las primeras __FREEOCR__'",
            "' páginas · OCR gratis cubre __FREEOCR__'", "¿No vas a comprar? Dime por qué</summary>", "' Las páginas difíciles de leer aparecen al final del libro.'"],
-    "fr": ["'Plus de 150'", "' pages · le convertisseur gratuit s’arrête à 150'", "Convertir le livre entier - US$",
+    "fr": ["'Plus de 2 000'", "' pages · le convertisseur gratuit s’arrête à 2 000'", "Convertir le livre entier - US$",
            "ou tous les livres pendant un an - US$", "' (Noël)</a>'", ">ou tous les livres - US$10/mois</a>",
            "Remboursé si le résultat ne convient pas.", "'Livre scanné, '", "' pages · gratuit pour les __FREEOCR__ premières'",
            "' pages · OCR gratuit pour __FREEOCR__ pages'", "Vous n’achetez pas ? Dites-moi pourquoi</summary>", "' Les pages difficiles à lire sont listées à la fin du livre.'"],
-    "de": ["'Über 150'", "' Seiten · der kostenlose Konverter endet bei 150'", "Ganzes Buch umwandeln - US$",
+    "de": ["'Über 2.000'", "' Seiten · der kostenlose Konverter endet bei 2.000'", "Ganzes Buch umwandeln - US$",
            "oder alle Bücher ein Jahr lang - US$", "' (Weihnachten)</a>'", ">oder alle Bücher - US$10/Monat</a>",
            "Geld zurück, wenn es nicht passt.", "'Gescanntes Buch, '", "' Seiten · kostenlos die ersten __FREEOCR__'",
            "' Seiten · kostenlose OCR für __FREEOCR__'", "Kein Kauf? Sag mir, warum</summary>", "' Schwer lesbare Seiten stehen am Ende des Buchs.'"],
-    "it": ["'Oltre 150'", "' pagine · il convertitore gratuito si ferma a 150'", "Converti tutto il libro - US$",
+    "it": ["'Oltre 2.000'", "' pagine · il convertitore gratuito si ferma a 2.000'", "Converti tutto il libro - US$",
            "oppure tutti i libri per un anno - US$", "' (Natale)</a>'", ">oppure tutti i libri - US$10/mese</a>",
            "Rimborso se il risultato non va bene.", "'Libro scansionato, '", "' pagine · gratis le prime __FREEOCR__'",
            "' pagine · OCR gratuito per __FREEOCR__'", "Non compri? Dimmi perché</summary>", "' Le pagine difficili da leggere sono elencate alla fine del libro.'"],
-    "nl": ["'Meer dan 150'", "' pagina’s · de gratis converter stopt bij 150'", "Het hele boek omzetten - US$",
+    "nl": ["'Meer dan 2.000'", "' pagina’s · de gratis converter stopt bij 2.000'", "Het hele boek omzetten - US$",
            "of alle boeken een jaar lang - US$", "' (Kerst)</a>'", ">of alle boeken - US$10/maand</a>",
            "Geld terug als het niet goed is.", "'Gescand boek, '", "' pagina’s · gratis de eerste __FREEOCR__'",
            "' pagina’s · gratis OCR voor __FREEOCR__'", "Niet kopen? Vertel me waarom</summary>", "' Slecht leesbare pagina’s staan achteraan in het boek.'"],
@@ -776,7 +776,7 @@ FAQS["fr"] = [
      "depuis l'appli ou le site). Il apparaît dans votre bibliothèque Kindle avec le sommaire qui fonctionne. Kobo, Apple Books "
      "et la plupart des applis de lecture ouvrent l'EPUB directement."),
     ("C'est vraiment gratuit ?",
-     "Oui, jusqu'à 150 pages par PDF, sans inscription et sans filigrane. Pour les livres scannés, l'OCR est gratuit sur les "
+     "Oui, jusqu'à 2 000 pages par PDF, sans inscription et sans filigrane. Pour les livres scannés, l'OCR est gratuit sur les "
      "__FREEOCR__ premières pages. Un livre plus long coûte 5 US$, une seule fois, jusqu'à 2 000 pages."),
     ("Quelle différence avec les autres convertisseurs gratuits ?",
      "La plupart recopient le PDF ligne par ligne : chaque ligne imprimée devient une ligne isolée sur la liseuse et le texte "
@@ -794,10 +794,10 @@ FAQS["fr"] = [
      "en image sortent en images."),
     ("Peut-on convertir un livre acheté sur Kindle ou Kobo ?",
      "Non. Les livres des boutiques ont des DRM et ne sont pas des PDF. Convertissez les PDF que vous pouvez ouvrir vous-même."),
-    ("Et si mon livre fait plus de 150 pages ?",
-     "Jusqu'à 150 pages, la conversion est gratuite. Un livre plus long coûte 5 US$, une fois, et se convertit en entier, "
-     "jusqu'à 2 000 pages, remboursé intégralement s'il ne vous convient pas. Au-delà, c'est toujours 5 US$ : écrivez-nous "
-     "et on augmente la limite pour votre livre."),
+    ("Y a-t-il une limite de pages ?",
+     "Les PDF avec du texte se convertissent gratuitement jusqu'à 2 000 pages : presque tous les livres passent en entier. "
+     "Les scans sont gratuits sur les __FREEOCR__ premières pages ; le scan entier coûte 5 US$, une fois, jusqu'à 2 000 pages, "
+     "remboursé intégralement s'il ne vous convient pas. Au-delà : écrivez-nous et on augmente la limite pour votre livre."),
     ("Et si la conversion payante n'est pas bonne ?",
      "Écrivez-moi sous 30 jours et je vous rembourse entièrement, sans questions."),
 ]
@@ -810,7 +810,7 @@ FAQS["de"] = [
      "Ja. Der Tolino liest EPUB direkt. Kopier die Datei per USB auf das Gerät oder lade sie in die Tolino-Cloud hoch. "
      "Kobo und Apple Books öffnen das EPUB ebenfalls direkt."),
     ("Ist das wirklich kostenlos?",
-     "Ja, bis 150 Seiten pro PDF, ohne Anmeldung und ohne Wasserzeichen. Bei gescannten Büchern ist die OCR für die ersten "
+     "Ja, bis 2.000 Seiten pro PDF, ohne Anmeldung und ohne Wasserzeichen. Bei gescannten Büchern ist die OCR für die ersten "
      "__FREEOCR__ Seiten kostenlos. Ein längeres Buch kostet einmalig 5 US$, bis 2.000 Seiten."),
     ("Was ist anders als bei anderen kostenlosen Konvertern?",
      "Die meisten kopieren das PDF Zeile für Zeile. Dann wird jede gedruckte Zeile auf dem E-Reader zu einer eigenen Zeile "
@@ -828,9 +828,10 @@ FAQS["de"] = [
      "aus Bild bestehen, bleiben Bilder."),
     ("Kann ich ein bei Kindle oder Kobo gekauftes Buch umwandeln?",
      "Nein. Bücher aus den Shops haben DRM und sind keine PDFs. Wandle PDFs um, die du selbst öffnen kannst."),
-    ("Und wenn mein Buch mehr als 150 Seiten hat?",
-     "Bis 150 Seiten ist die Umwandlung kostenlos. Ein längeres Buch kostet einmalig 5 US$ und wird ganz umgewandelt, bis "
-     "2.000 Seiten. Gefällt es dir nicht, bekommst du innerhalb von 30 Tagen dein Geld zurück, ohne Rückfragen."),
+    ("Gibt es eine Seitengrenze?",
+     "PDFs mit Text werden bis 2.000 Seiten kostenlos umgewandelt, fast jedes Buch geht also ganz durch. Scans sind auf den ersten "
+     "__FREEOCR__ Seiten kostenlos; der ganze Scan kostet einmalig 5 US$, bis 2.000 Seiten. Gefällt es dir nicht, bekommst du "
+     "innerhalb von 30 Tagen dein Geld zurück, ohne Rückfragen."),
 ]
 
 FAQS["it"] = [
@@ -839,7 +840,7 @@ FAQS["it"] = [
      "dal sito). Compare nella tua libreria Kindle con l'indice funzionante. Kobo, Apple Books e quasi tutte le app di "
      "lettura aprono l'EPUB direttamente."),
     ("È davvero gratis?",
-     "Sì, fino a 150 pagine per PDF, senza registrazione e senza filigrana. Per i libri scansionati l'OCR è gratis sulle "
+     "Sì, fino a 2.000 pagine per PDF, senza registrazione e senza filigrana. Per i libri scansionati l'OCR è gratis sulle "
      "prime __FREEOCR__ pagine. Un libro più lungo costa 5 US$, una volta sola, fino a 2.000 pagine."),
     ("Che differenza c'è con gli altri convertitori gratuiti?",
      "Quasi tutti copiano il PDF riga per riga, così ogni riga stampata diventa una riga a sé sull'e-reader e il testo esce "
@@ -857,9 +858,10 @@ FAQS["it"] = [
      "come immagini."),
     ("Posso convertire un libro comprato su Kindle o Kobo?",
      "No. I libri dei negozi hanno il DRM e non sono PDF. Converti i PDF che puoi aprire tu."),
-    ("E se il mio libro ha più di 150 pagine?",
-     "Fino a 150 pagine la conversione è gratis. Un libro più lungo costa 5 US$, una volta, e si converte intero, fino a "
-     "2.000 pagine, con rimborso completo se non ti convince. Oltre, costa sempre 5 US$: scrivici e alziamo il limite."),
+    ("C'è un limite di pagine?",
+     "I PDF con testo si convertono gratis fino a 2.000 pagine, quindi quasi ogni libro passa intero. Le scansioni sono gratis "
+     "sulle prime __FREEOCR__ pagine; la scansione intera costa 5 US$, una volta, fino a 2.000 pagine, con rimborso completo se "
+     "non ti convince. Oltre: scrivici e alziamo il limite."),
     ("E se la conversione a pagamento non viene bene?",
      "Scrivimi entro 30 giorni e ti rimborso tutto, senza domande."),
 ]
@@ -872,7 +874,7 @@ FAQS["nl"] = [
      "Download de EPUB en stuur hem met Send to Kindle van Amazon (per e-mail, via de app of de website). Hij verschijnt "
      "in je Kindle-bibliotheek."),
     ("Is het echt gratis?",
-     "Ja, tot 150 pagina's per PDF, zonder account en zonder watermerk. Bij gescande boeken is de OCR gratis voor de eerste "
+     "Ja, tot 2.000 pagina's per PDF, zonder account en zonder watermerk. Bij gescande boeken is de OCR gratis voor de eerste "
      "__FREEOCR__ pagina's. Een langer boek kost eenmalig 5 US$, tot 2.000 pagina's."),
     ("Wat is het verschil met andere gratis converters?",
      "De meeste kopiëren de PDF regel voor regel. Dan wordt elke gedrukte regel op je e-reader een eigen regel en valt de "
@@ -890,7 +892,8 @@ FAQS["nl"] = [
      "alleen beeld zijn, blijven afbeeldingen."),
     ("Kan ik een boek omzetten dat ik bij Kindle of Kobo heb gekocht?",
      "Nee. Boeken uit de winkels hebben DRM en zijn geen PDF's. Zet PDF's om die je zelf kunt openen."),
-    ("En als mijn boek meer dan 150 pagina's heeft?",
-     "Tot 150 pagina's is het gratis. Een langer boek kost eenmalig 5 US$ en wordt helemaal omgezet, tot 2.000 pagina's. "
-     "Ben je niet blij met het boek, dan krijg je binnen 30 dagen je geld terug, zonder vragen."),
+    ("Is er een paginalimiet?",
+     "PDF's met tekst worden gratis omgezet tot 2.000 pagina's, dus bijna elk boek gaat er helemaal door. Scans zijn gratis "
+     "voor de eerste __FREEOCR__ pagina's; de hele scan kost eenmalig 5 US$, tot 2.000 pagina's. Ben je niet blij met het boek, "
+     "dan krijg je binnen 30 dagen je geld terug, zonder vragen."),
 ]

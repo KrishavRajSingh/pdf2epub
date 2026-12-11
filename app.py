@@ -48,10 +48,10 @@ FAQ = {"en": [
      "come through as images."),
     ("Can it convert a book I bought from Kindle or Kobo?",
      "No. Store books are locked with DRM and are not PDFs. It converts PDFs you can open yourself."),
-    ("What if my book has more than 150 pages?",
-     "Books up to 150 pages convert free. A longer book is $5 once and converts whole, up to 2,000 pages, "
-     "with a full refund if you are not happy. "
-     "Anything bigger is still $5: email us and we raise the limit for your book."),
+    ("Is there a page limit?",
+     "Text PDFs convert free up to 2,000 pages, so almost any book goes through whole. Scans are free for the "
+     "first __FREEOCR__ pages; the whole scan is $5 once, up to 2,000 pages, with a full refund if you are not happy. "
+     "Anything bigger: email us and we raise the limit for your book."),
     ("What if the paid conversion is not good enough?",
      "Email me within 30 days and I refund the full amount, no questions asked."),
 ]}
@@ -66,10 +66,10 @@ app = FastAPI()
 MAX_MB = 1000  # ponytail: launched at 50, then 200; 11-08 a 490MB upload was refused 3x, a 1GB test peaks ~5GB of the 8GB box
 BIG_MB = 200  # ponytail: files over this convert one at a time across both workers, so two 1GB books cannot OOM the box together
 BIG_LOCK = Path(os.environ.get("JOB_DIR", "/tmp/pdf2epub-jobs")).parent / "pdf2epub-big.lock"
-MAX_PAGES = 150  # ponytail: 500 let almost every book through, so the $5 offer met ~1 reader a day (11-03)
+MAX_PAGES = 2000  # ponytail (12-10, user yes): text free at any length. 13 paid orders: 7+ scans, 1 long text ($3); rival convert2epub is free on text and earns on scans. 150 (11-03) only walled readers Calibre serves free
 OCR_MAX_PAGES = 200
 # ponytail: OCR is the expensive work and the real pain, so that is where the wall sits. text PDFs
-# stay free to 150 pages; a scan is free to 20 pages, then $5 unlocks the whole book right away
+# stay free to 2,000 pages; a scan is free to 20 pages, then $5 unlocks the whole book right away
 FREE_OCR_PAGES = 20
 PAID_OCR_MAX_PAGES = 2000  # ponytail: 11-08 raised from 600 (user: run big paid scans as one long job, never refuse). ponytail: OCR runs as a background job now (the page polls), so railway's
 # 5-minute idle cut no longer applies. 11-05: a 302-page scan in the request got a 502 and was thrown away
@@ -160,7 +160,7 @@ FREEBOOK = Path(os.environ.get("LOG_DIR", ".")) / "freebook.txt"  # token email 
 # ponytail (11-16): Cloudflare Web Analytics, same visitor counter as QRigin/DOMolition; the funnel stays on our log
 CF_BEACON = '<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon=\'{"token": "33b7cc180a8c4904b7cef84cbfbbc46b"}\'></script>'  # ggignore: public beacon id, served in every page's HTML, not a credential
 FUNNEL_KEY = os.environ.get("FUNNEL_KEY", "")  # ponytail: /funnel shows money numbers, so it needs ?k=
-SHELF_MAX_PAGES = 2000  # ponytail: the free tier stops at 150, a preview of most books
+SHELF_MAX_PAGES = 2000  # ponytail: same as the free text tier since 12-10; the paid part is whole scans
 SHELF_MAX_MB = 1000
 LOG = Path(os.environ.get("LOG_DIR", ".")) / "conversions.log"  # ponytail: on Railway set LOG_DIR=/data + volume, else dies with container
 _HITS: dict[str, list[float]] = {}  # ponytail: in-mem throttle, redis when paid
@@ -3007,7 +3007,7 @@ __ALT__
 <p class="lede">Real chapters, real paragraphs. Free, no signup, nothing kept.</p>
 <div class="facts mono">
   <span class="fact">files not stored &middot; <b>no account</b></span>
-  <span class="fact"><b>1GB</b> / 150 pages</span>
+  <span class="fact"><b>1GB</b> / 2,000 pages</span>
   <span class="fact">Scans: OCR free for <b>__FREEOCR__ pages</b></span>
   <span class="fact">EPUB3, Kindle, Kobo, Apple Books</span>
   <span class="fact" id="st" hidden></span>
@@ -3089,7 +3089,7 @@ __ALT__
 <h2 id="prices">Prices</h2>
 <div class="prices">
   <div class="price"><h3>Free</h3><div class="amt">$0</div>
-    <p>One PDF at a time, up to 150 pages and 1GB. Scans up to __FREEOCR__ pages.</p>
+    <p>One PDF at a time, up to 2,000 pages and 1GB. Scans up to __FREEOCR__ pages.</p>
     <span class="here">It is the converter above</span></div>
   <div class="price"><h3>One book</h3><div class="amt">$3 or $5 once</div>
     <p>$3 up to 400 pages, $5 up to 2,000 pages, scans included. Pay, come back to an upload box, convert on the spot.</p>
@@ -3180,7 +3180,7 @@ function multiBox(n,k){return '<div style="margin:0 0 12px;padding:12px 14px;bor
  +'<b>Converting several books?</b> This is your '+(k===2?'second':k===3?'third':k+'th')+' over the free limit today. '
  +'The 500-credit pack below covers several books, and the credits never expire.</div>'}
 // 11-25 credits: what this book costs from a $5 pack of 500 (past the free part), and the pack button
-function cost(kind,n){n=+n||0;return kind==='ocr'?Math.max(1,n-__FREEOCR__):Math.max(1,Math.ceil((n-(kind==='layer'?__FREEOCR__:150))/10))}
+function cost(kind,n){n=+n||0;return kind==='ocr'?Math.max(1,n-__FREEOCR__):Math.max(1,Math.ceil((n-(kind==='layer'?__FREEOCR__:2000))/10))}
 function packBtn(kind,n){const c=cost(kind,n),b=Math.floor(500/c);
  return '<a style="'+BTN+'" href="/go/pack?why='+kind+(window.previewDone?'-seen':'')+'&v='+V+'">500 credits - $5</a>'
  +'<span style="font-size:14px;color:#5b564d">This book: '+c+' credits'+(b>1?', so the pack covers about '+b+' like it':'')+'. Credits never expire, no account.</span><br>'}
@@ -3203,7 +3203,7 @@ function holLine(why){const h=window._hol;return h&&h.on
 function refundNote(x){return '<div style="margin-top:8px;font-size:13px;color:#5b564d">Refund if it’s not right.'+(x||'')+'</div>'}
 function wallHead(t){return '<div style="font-size:15px;color:#5b564d;margin-bottom:4px">'+t+'</div>'}
 function pitchPages(n){multi();const s=short(n),w=window.previewDone?'pages-seen':'pages';
- return seen()+wallHead((n||'Over 150')+' pages · the free converter stops at 150')
+ return seen()+wallHead((n||'Over 2,000')+' pages · the free converter stops at 2,000')
  +'<a style="'+BIG+'" href="'+(s?buy3(w):buy(w))+'">Get the full book - $'+(s?3:5)+'</a><br>'
  +holLine('pages')+refundNote()+nobuy()}
 // 11-25 test b: a scan that already has a text layer gets the whole book for $1 (rival ~$0.35)
@@ -3339,7 +3339,7 @@ async function convert(preview){
    +' or <a href="/go/onebook?why=freebook-done&v='+V+'">$5 for the next one</a>.</span>';ev('free_done')}
   const lc=(window.lastCap||'').split(':');
   if(!preview&&(lc[0]==='pages'||lc[0]==='ocr'||lc[0]==='layer')){window.capKind=lc[0];window.capPages=+lc[1]||0;window.capName=(f&&f.name)||'book';
-   PN=lc[0]==='pages'?'150':'__FREEOCR__';ev('preview_auto',{why:lc[0]});preview=true}
+   PN=lc[0]==='pages'?'2,000':'__FREEOCR__';ev('preview_auto',{why:lc[0]});preview=true}
   if(preview&&window.capKind){window.previewDone=true;msg.className='';
    msg.innerHTML=window.capKind==='layer'?pitchLayer(window.capPages):window.capKind==='ocr'?pitchOcr(window.capPages):pitchPages(window.capPages);ev('pitch',{why:window.capKind+'-seen'})}}
  catch(e){msg.className='err';msg.innerHTML=failHtml(e);ev('fail',{status:String(e.status||'net')});
@@ -3822,8 +3822,8 @@ def publish_page(request: Request):
 .wrap{max-width:560px;margin:0 auto;padding:72px 20px}h1{font-family:"Newsreader",Georgia,serif;font-weight:500;font-size:30px;margin:0 0 12px}
 p{color:#5b564d}a{color:#6b4ce6}</style></head><body><div class="wrap">
 <h1>The author edition is not offered right now.</h1>
-<p>You can still turn your book's PDF into an EPUB yourself: the <a href="/?s=publish">converter</a> does the first
-150 pages free, and the whole book is $5.</p>
+<p>You can still turn your book's PDF into an EPUB yourself: the <a href="/?s=publish">converter</a> does text PDFs free
+up to 2,000 pages; a scanned book is free for the first 20 pages, and the whole scan is $5.</p>
 </div></body></html>""")
 
 
@@ -3986,7 +3986,7 @@ hit the free page cap. Shelf is for that reader.</p>
 <p><b>$10 a month, included</b></p>
 <ul>
 <li><b>No monthly limit.</b> Convert as many books as you like.</li>
-<li><b>Big books go through.</b> The free converter stops at 150 pages, enough to try a book. Shelf takes up to 2,000 pages per file, scans included.</li>
+<li><b>Whole scans go through.</b> The free converter reads the first {FREE_OCR_PAGES} pages of a scan. Shelf reads whole scans, up to 2,000 pages per file.</li>
 <li>Repair: re-run and fix a conversion as many times as you want.</li>
 <li>Nothing stored. The PDF is never saved and the EPUB is deleted after the download, same as the free tier.</li>
 </ul>
@@ -4011,7 +4011,7 @@ limits. No account, no password, nothing to set up.</p>
 <p>Over 2,000 pages?
 <a href="mailto:{SHELF_MAIL}?subject=Over%202000%20pages">Email us the page count</a>
 and we raise the limit for your book.</p>
-<p>The <a href="/">free converter</a> handles one PDF up to 1GB and 150 pages, and scans up to
+<p>The <a href="/">free converter</a> handles one PDF up to 1GB and 2,000 pages, and scans up to
 {FREE_OCR_PAGES} pages, with no signup.</p>
 </div><script>{TRACK_JS}
 document.querySelectorAll('[data-go]').forEach(a=>a.href+='&v='+V);</script></body></html>""")
@@ -4086,7 +4086,7 @@ def llms_txt():
 
 ## Pricing
 
-- Free: one PDF at a time, up to 150 pages and 1GB. Scanned books: the first {FREE_OCR_PAGES} pages get OCR free.
+- Free: one PDF at a time, any length up to 2,000 pages and 1GB. Scanned books: the first {FREE_OCR_PAGES} pages get OCR free.
 - One book: $5 once, up to 2,000 pages, scans included: https://epub.ftak.net/shelf
 - Shelf: $10 a month, no monthly limit, any number of books up to 2,000 pages each, scans included: https://epub.ftak.net/shelf
 - Batch pass: $10 once, the Shelf limits for 30 days, no renewal: https://epub.ftak.net/shelf
