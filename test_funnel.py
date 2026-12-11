@@ -669,7 +669,7 @@ def test_layer_offer():
     real = (a.DRIVE_REFRESH, a.layer_scan_pages, a.paid_checkout)
     a._HITS.clear()  # earlier tests in this file used up the per-ip limit
     a.DRIVE_REFRESH = "x"
-    a.layer_scan_pages = lambda doc, lang, key="": [(f"Chapter {i + 1}\n\n" + "Real words of the book. " * 20, 1.0)
+    a.layer_scan_pages = lambda doc, lang, key="", **kw: [(f"Chapter {i + 1}\n\n" + "Real words of the book. " * 20, 1.0)
                                                      for i in range(len(doc))]
     try:
         wall = c.post("/convert", files={"f": ("s.pdf", sraw, "application/pdf")})

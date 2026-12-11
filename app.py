@@ -807,7 +807,10 @@ def _strip_pen(page) -> tuple[bytes, bool]:
 
 
 AI_LAYER_PAGES = 600  # ponytail (11-28): ~$0.0012 a page; a $1 layer book past ~600 pages would cost more than it nets
-AI_DAY_PAGES = 5000  # ~$6 a day at most, so a bot uploading scans can't run up the bill
+# ponytail (12-12, user): free previews only (~$2.40 a day), so a bot uploading scans can't run up the bill.
+# Paid books skip it: a busy free day must not send a buyer's book to Drive; AI_KEY_PAGES and
+# AI_LAYER_PAGES bound what one buyer can cost
+AI_DAY_PAGES = 2000
 _AI_DAY = {"d": "", "n": 0}
 # ponytail (12-10): every layer scan got its first 600 pages read by the AI, whoever sent it; two $10 Batch
 # passes then had ~16K AI pages read in a week (Lowe 9,779 = his whole $10) and the $15 key cap ran out.
@@ -886,7 +889,7 @@ def _blank_page(page) -> bool:
     return sum(v < med - 60 for v in vals) < 0.0001 * len(vals)
 
 
-def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None) -> list | None:
+def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid: bool = False) -> list | None:
     """Pages of a scan that carries someone else's OCR layer, read again: pen ink removed, Google
     Drive's OCR first, then for paid keys the AI re-read on inked pages and failed reads.
     [(text, 1.0), ...], or None when Drive is not set up or failed on most pages (the caller then
@@ -907,7 +910,7 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None) -> li
         if not (OPENROUTER_KEY or DRIVE_REFRESH) or not len(doc):
             return None
         cap = min(len(doc), AI_LAYER_PAGES, ai_key_left(key) if key else AI_LAYER_PAGES)
-        first = set(range(_ai_reserve(cap) if OPENROUTER_KEY else 0))
+        first = set(range((cap if key or paid else _ai_reserve(cap)) if OPENROUTER_KEY else 0))
 
         def read_page(i, img):
             if i in first:
@@ -6272,7 +6275,7 @@ def suspect_rebuild(doc, read=None, key: str = ""):
     lang = doc_lang(doc)
     # ponytail (12-12): the key goes along so the rebuild counts against its AI_KEY_PAGES; without it a
     # $9 Holiday pass had an 865-page book re-read in full (12-11) outside the cap. Past the cap Drive reads
-    pages = layer_scan_pages(doc, lang, drive=read) if read else layer_scan_pages(doc, lang, key)
+    pages = layer_scan_pages(doc, lang, drive=read) if read else layer_scan_pages(doc, lang, key, paid=True)
     texts = [t for t, _ in pages or []]
     if not texts or not ocr_ok(texts):
         return None
@@ -7043,7 +7046,7 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                     log(False, total, kb_in, 0, "ocr-wall", ref, email.strip()[:120], request=request)
                 doc.select(range(FREE_OCR_PAGES))
             elang = doc_lang(doc)
-            pages = layer_scan_pages(doc, elang, key)
+            pages = layer_scan_pages(doc, elang, key, paid=paid)
             event("layer_scan", request, pages=len(doc), total=total, paid=paid, ok=bool(pages))
             texts = [t for t, _ in pages or []]
             if pages and ocr_ok(texts):

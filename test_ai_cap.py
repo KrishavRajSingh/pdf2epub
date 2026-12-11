@@ -48,6 +48,17 @@ def main():
     calls.clear()
     pdf2epub.suspect_rebuild(book(4), key="K4")
     assert calls.count("ai") == 3 and pdf2epub.ai_key_left("K4") == 0, calls
+    # the site's daily budget is for free previews: once they use it up, paid books still get the AI
+    pdf2epub.AI_KEY_PAGES = 1500
+    pdf2epub._AI_DAY.update(d=pdf2epub.datetime.now(pdf2epub.timezone.utc).date().isoformat(),
+                            n=pdf2epub.AI_DAY_PAGES)
+    calls.clear()
+    pdf2epub.layer_scan_pages(book(2), "en", "")
+    assert calls.count("ai") == 0, calls
+    pdf2epub.layer_scan_pages(book(2), "en", "K5")
+    pdf2epub.layer_scan_pages(book(2), "en", "", paid=True)  # a one-book purchase, no key
+    assert calls.count("ai") == 4, calls
+    pdf2epub.AI_KEY_PAGES = 3
     # usage older than the window no longer counts
     pdf2epub.AI_KEY_USED.write_text("2000-01-01 K3 999\n")
     assert pdf2epub.ai_key_left("K3") == 3
