@@ -9,6 +9,9 @@ os.environ["LOG_DIR"] = tempfile.mkdtemp()  # keep the real conversions.log clea
 import pymupdf
 from fastapi.testclient import TestClient
 import app as pdf2epub
+# 12-10: text is free to 2,000 pages now (test_text_free.py checks that). These checks exercise the
+# over-limit wall, preview cut and paid lifts, so they pin the old 150 limit to keep the books small.
+pdf2epub.MAX_PAGES = 150
 
 
 def make_pdf() -> bytes:
