@@ -61,13 +61,17 @@ def main():
         a._job_start(rec("batch-1"), name="k1", cid="c" * 36, owner="KEYA")
         a._job_start(rec("batch-2"), name="k2", cid="c" * 36, owner="KEYA")
         a._job_start(rec("other-buyer"), name="o", cid="d" * 36, owner="KEYB")
+        # the other buyer (nothing running) jumps the batch's second book; free goes last. Checked on the
+        # queue itself: with 2 runners the last two run side by side and can finish in either order (12-12,
+        # failed 2 of 2 deploy runs under the full suite as [..., 'free', 'batch-2'] while the queue was right)
+        queued = [args[3] for _, _, _, _, args in sorted(a._JOB_Q.queue)]
+        assert queued == ["k1", "o", "k2", "f"], queued
         gate.set()
         for _ in range(100):
             if len(order) == 4:
                 break
             time.sleep(0.05)
-        # the other buyer (nothing running) jumps the batch's second book; free goes last
-        assert order == ["batch-1", "other-buyer", "batch-2", "free"], order
+        assert sorted(order[:2]) == ["batch-1", "other-buyer"] and sorted(order[2:]) == ["batch-2", "free"], order
 
         # --- a paid book is mailed to the buyer's Polar email, a free one without email is not
         mailed.clear()
