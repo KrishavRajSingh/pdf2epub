@@ -100,6 +100,9 @@ _JOB_LIVE_LOCK = threading.Lock()
 def _job_runner():
     while True:
         _, _, owner, fn, args = _JOB_Q.get()
+        if fn is None:  # shutdown marker, queued after every real book
+            _JOB_Q.task_done()
+            return
         try:
             fn(*args)
         except Exception:
@@ -111,8 +114,21 @@ def _job_runner():
             _JOB_Q.task_done()
 
 
-for _i in range(2):
-    threading.Thread(target=_job_runner, daemon=True, name=f"job-runner-{_i}").start()
+_JOB_RUNNERS = [threading.Thread(target=_job_runner, daemon=True, name=f"job-runner-{_i}") for _i in range(2)]
+for _t in _JOB_RUNNERS:
+    _t.start()
+
+
+def _job_stop():
+    """At exit, let queued and running books finish first (the old ThreadPoolExecutor did the same), so a
+    runner is never killed in the middle of writing a log line (12-12: 'could not acquire lock for stdout')."""
+    for _ in _JOB_RUNNERS:
+        _JOB_Q.put(((9, 0), next(_JOB_SEQ), "", None, ()))
+    for t in _JOB_RUNNERS:
+        t.join(120)
+
+
+threading._register_atexit(_job_stop)
 OCR_MAX_PX = 3400  # long side; A4 at 200dpi is 2339
 OCR_DPI = 200  # ponytail: 300 was 2x the cpu for no readable gain on print; trial credit is scarce
 SCAN_FIG_DPI = 150  # ponytail: full-page scan at 200dpi is 4k pixels; 150 keeps maps readable and epub smaller
