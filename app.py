@@ -6246,7 +6246,7 @@ def _suspect(chapters, pages: int) -> str:
     return ""
 
 
-def suspect_rebuild(doc, read=None):
+def suspect_rebuild(doc, read=None, key: str = ""):
     """Chapters for a broken-looking text book, rebuilt from the page pictures by the AI reader
     (the same pass a scan with an old text layer gets), or None when the read fails.
 
@@ -6254,7 +6254,9 @@ def suspect_rebuild(doc, read=None):
     (hundreds of chapters, chapters of a sentence), 0 complained, 0 paid. Buyers are the ones who
     would write in, so paid books only; ~$0.0015 a page, inside the AI_DAY_PAGES budget."""
     lang = doc_lang(doc)
-    pages = layer_scan_pages(doc, lang, drive=read) if read else layer_scan_pages(doc, lang)
+    # ponytail (12-12): the key goes along so the rebuild counts against its AI_KEY_PAGES; without it a
+    # $9 Holiday pass had an 865-page book re-read in full (12-11) outside the cap. Past the cap Drive reads
+    pages = layer_scan_pages(doc, lang, drive=read) if read else layer_scan_pages(doc, lang, key)
     texts = [t for t, _ in pages or []]
     if not texts or not ocr_ok(texts):
         return None
@@ -7095,7 +7097,7 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
             event("suspect", request, why=why, pages=len(doc), ch=len(chapters), ocr_layer=_ocr_layer(doc))
             if (key or book) and not cut_pages:  # paid books only: the AI read costs per page
                 try:
-                    alt = suspect_rebuild(doc)
+                    alt = suspect_rebuild(doc, key=key)
                 except Exception as e:
                     print(f"suspect_rebuild: {type(e).__name__}: {str(e)[:120]}", flush=True)
                     alt = None

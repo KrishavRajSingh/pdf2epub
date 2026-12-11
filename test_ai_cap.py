@@ -44,6 +44,10 @@ def main():
     pdf2epub.layer_scan_pages(book(2), "en", "K2")
     pdf2epub.layer_scan_pages(book(4), "en", "")
     assert calls.count("ai") == 6, calls
+    # the rebuild of a broken-looking paid text book counts against the same key
+    calls.clear()
+    pdf2epub.suspect_rebuild(book(4), key="K4")
+    assert calls.count("ai") == 3 and pdf2epub.ai_key_left("K4") == 0, calls
     # usage older than the window no longer counts
     pdf2epub.AI_KEY_USED.write_text("2000-01-01 K3 999\n")
     assert pdf2epub.ai_key_left("K3") == 3
