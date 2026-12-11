@@ -7,4 +7,4 @@ COPY app.py guides.py i18n.py translate.py ligwords.txt .
 COPY fonts ./fonts
 COPY brand ./brand
 COPY scripts/epub_lint.py ./scripts/epub_lint.py
-CMD ["sh", "-c", "uvicorn app:app --host 0.0.0.0 --port ${PORT:-8000} --workers 2"]
+CMD ["sh", "-c", "uvicorn app:app --host 0.0.0.0 --port ${PORT:-8000} --workers 2 --timeout-worker-healthcheck 120"]

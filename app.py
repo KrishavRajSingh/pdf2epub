@@ -85,7 +85,34 @@ RESEND_KEY = os.environ.get("RESEND_API_KEY", "")
 MAIL_FROMS = [x for x in [os.environ.get("MAIL_FROM", ""), "ftak EPUB <books@epub.ftak.net>",
                           "ftak EPUB <books@opencorp.live>"] if x]
 MAIL_AFTER = 90  # ponytail: mail the link only if the epub is still unfetched this long after it is done
-_JOB_POOL = ThreadPoolExecutor(max_workers=2)  # per uvicorn worker, so 4 books at once on the box
+# ponytail (12-12, user: "paid ones always on priority"): a priority queue instead of a plain pool. Paid books
+# (a key or a one-book checkout) always start before free ones; among paid, a key with nothing running goes
+# before a key that already has a book in, so one batch can't make another buyer wait (Syaqir 12-10 waited
+# ~30 min behind a Batch key's scans). 2 runners per uvicorn worker, so 4 books at once on the box.
+import itertools as _itertools
+import queue as _queue
+_JOB_Q = _queue.PriorityQueue()
+_JOB_SEQ = _itertools.count()
+_JOB_LIVE = Counter()  # owner (key or checkout) -> books queued or running in this process
+_JOB_LIVE_LOCK = threading.Lock()
+
+
+def _job_runner():
+    while True:
+        _, _, owner, fn, args = _JOB_Q.get()
+        try:
+            fn(*args)
+        except Exception:
+            traceback.print_exc()
+        finally:
+            if owner:
+                with _JOB_LIVE_LOCK:
+                    _JOB_LIVE[owner] -= 1
+            _JOB_Q.task_done()
+
+
+for _i in range(2):
+    threading.Thread(target=_job_runner, daemon=True, name=f"job-runner-{_i}").start()
 OCR_MAX_PX = 3400  # long side; A4 at 200dpi is 2339
 OCR_DPI = 200  # ponytail: 300 was 2x the cpu for no readable gain on print; trial credit is scarce
 SCAN_FIG_DPI = 150  # ponytail: full-page scan at 200dpi is 4k pixels; 150 keeps maps readable and epub smaller
@@ -212,6 +239,20 @@ def shelf_key(request: Request) -> str:
 
 
 _KEY_FOLD = str.maketrans("1IO", "ll0")
+
+
+def key_checkout(key: str) -> str:
+    """The Polar checkout a key was minted for ("" for manual keys), so a paid book can be mailed to its buyer."""
+    if not key:
+        return ""
+    try:
+        for ln in SHELF_KEYS.read_text().splitlines():
+            parts = ln.split()
+            if len(parts) >= 2 and parts[1] == key:
+                return parts[0] if re.fullmatch(r"[0-9a-f-]{36}", parts[0]) else ""
+    except OSError:
+        pass
+    return ""
 
 
 def _key_fold(k: str) -> str:
@@ -2767,9 +2808,28 @@ async function runJob(url,fd,hdr,tick){
  let r;try{r=await fetch(url,{method:'POST',body:fd,headers:Object.assign({'X-Job':'1'},hdr||{})})}
  catch(e){const er=new Error('The upload did not reach the server. Check your connection and try again. If you opened this inside the Reddit or Instagram app, open epub.ftak.net in Chrome or Safari instead.');er.status='net';throw er}
  if(r.status!==202){if(!r.ok)throw fail(r.status,(await r.text()).slice(0,160));window.lastCap=r.headers.get('X-Cap')||'';return URL.createObjectURL(await r.blob())}
- const j=(await r.json()).job;
+ const j=(await r.json()).job;window.curJob=j;
  try{localStorage.setItem('job',JSON.stringify({j:j,t:Date.now(),name:(fd.get('f')&&fd.get('f').name)||'book.pdf'}))}catch(e){}
- return pollJob(j,tick)}
+ // ponytail (12-12): a worker that dies mid-book loses it (503 "restarted"); the tab still has the file, so it
+ // sends it again once, by itself, instead of telling the reader to start over
+ try{return await pollJob(j,tick)}
+ catch(e){if(e.status===503&&/restarted/.test(e.message)&&!(hdr&&hdr['X-Retry-Of'])){ev('job_resend');
+  return runJob(url,fd,Object.assign({},hdr||{},{'X-Retry-Of':j}),tick)}throw e}}
+// ponytail (12-12, user: "say it's running in the background and mail the book"): a free book still
+// converting after a minute offers to mail it; a paid one is mailed to the buyer anyway
+function mailAsk(show){let d=document.getElementById('mailask');
+ if(!show){if(d)d.remove();return}
+ if(d||document.getElementById('email').value)return;
+ d=document.createElement('div');d.id='mailask';d.style.cssText='margin-top:10px;font-size:14px';
+ d.innerHTML='Taking a while? Leave your email and we will send you the book when it is ready, so you can close this tab.<br>'
+  +'<input id="mailaskin" type="email" placeholder="your email" style="max-width:260px;margin-top:6px;background:#f4f0e7;border:1px solid #e4ded2;border-radius:4px;padding:9px 11px;font:inherit;font-size:14px"> '
+  +'<button id="mailaskbtn" style="'+BTN+'">Email it to me</button>';
+ msg.after(d);
+ document.getElementById('mailaskbtn').onclick=async()=>{const v=document.getElementById('mailaskin').value.trim();
+  if(!/^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/.test(v)){document.getElementById('mailaskin').focus();return}
+  try{const q=await fetch('/job/'+window.curJob+'/email',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:v})});
+   if(!q.ok)throw 0;d.textContent='Thanks. We will email the book to '+v+' as soon as it is ready. You can close this tab.';ev('mail_ask')}
+  catch(e){d.textContent='That did not work. Keep this tab open, the book still downloads here.'}}}
 // ponytail: the job id sits in localStorage, so closing the tab and opening the site again within the
 // hour picks the book back up. no email provider needed
 function pendingJob(){try{const p=JSON.parse(localStorage.getItem('job')||'null');
@@ -3328,9 +3388,13 @@ async function convert(preview){
  if(preview)fd.append('preview','1');window.lastCap='';if(window.AI)fd.append('ai','1');
  if(window.FREE)fd.append('free',window.FREE);
  try{
-  const u=await runJob('/convert'+location.search,fd,{'X-V':V,'X-K':K},n=>{if(n>=20)msg.textContent='Still converting ('+clock(n)
+  const u=await runJob('/convert'+location.search,fd,{'X-V':V,'X-K':K},n=>{
+   if(K&&n>=5){msg.textContent='Converting your book ('+clock(n)+'). Big books take a few minutes. You can close this tab: we will email the book to the address you paid with as soon as it is ready.';return}
+   if(n>=20)msg.textContent='Still converting ('+clock(n)
    +'). Big books and scans take a few minutes. If you close this tab, open epub.ftak.net again within the hour and it picks up'
-   +(document.getElementById('email').value?', or use the link I email you.':'.')});
+   +(document.getElementById('email').value?', or use the link I email you.':'.');
+   if(n>=60&&!K)mailAsk(true)});
+  mailAsk(false);
   const a=document.createElement('a');a.href=u;
   a.download=(f.name||'book').replace(/\.pdf$/i,'')+'.epub';a.click();ev('done');showNext();
   msg.className='ok';msg.textContent=preview?'Done. The preview EPUB has the first '+PN+' pages.':'Done. EPUB downloaded.'
@@ -3342,7 +3406,7 @@ async function convert(preview){
    PN=lc[0]==='pages'?'2,000':'__FREEOCR__';ev('preview_auto',{why:lc[0]});preview=true}
   if(preview&&window.capKind){window.previewDone=true;msg.className='';
    msg.innerHTML=window.capKind==='layer'?pitchLayer(window.capPages):window.capKind==='ocr'?pitchOcr(window.capPages):pitchPages(window.capPages);ev('pitch',{why:window.capKind+'-seen'})}}
- catch(e){msg.className='err';msg.innerHTML=failHtml(e);ev('fail',{status:String(e.status||'net')});
+ catch(e){mailAsk(false);msg.className='err';msg.innerHTML=failHtml(e);ev('fail',{status:String(e.status||'net')});
   const n=+(e.message.match(/\((\d+) here\)/)||[])[1]||0;
   const cap=e.status===413&&!K?'pages':(e.status===402&&/scanned/.test(e.message)?'ocr':'');
   // over the limit on a full run: convert the free part straight away instead of asking first
@@ -3887,7 +3951,7 @@ if(go)go.onclick=async()=>{{
  go.disabled=true;msg.className='';msg.textContent='Converting... a long scan takes a few minutes.';
  const fd=new FormData();fd.append('f',f);
  try{{const u=await runJob('/convert?paid='+encodeURIComponent({json.dumps(cid)}),fd,{{'X-V':V}},
-   n=>{{msg.textContent='Still converting ('+clock(n)+'). Keep this tab open.'}});
+   n=>{{if(n>=5)msg.textContent='Converting your book ('+clock(n)+'). Big books take a few minutes. You can close this tab: we will email the book to the address you paid with as soon as it is ready.'}});
   const a=document.createElement('a');a.href=u;
   a.download=(f.name||'book').replace(/\.pdf$/i,'')+'.epub';a.click();
   msg.className='ok';msg.textContent='Done. EPUB downloaded.';try{{localStorage.removeItem('onebook')}}catch(e){{}}}}
@@ -7069,7 +7133,13 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
 
     if request.headers.get("x-job") == "1":
         # ponytail: the page polls /job/<id>, so no request runs past railway's 5-minute idle cut
-        jid = _job_start(traced, email, re.sub(r"[\r\n]", " ", f.filename or "book.pdf")[:80])
+        cid = (request.query_params.get("paid") or "")[:80] or key_checkout(key)
+        retry_of = (request.headers.get("x-retry-of") or "")[:40]
+        if re.fullmatch(r"[0-9A-Za-z_-]{20,40}", retry_of) and (JOB_DIR / f"{retry_of}.json").exists():
+            _job_write(retry_of, state="retried")  # the tab re-sent it after a server restart: no sorry-mail
+            event("job_retried", request, job=retry_of[:6])
+        jid = _job_start(traced, email, re.sub(r"[\r\n]", " ", f.filename or "book.pdf")[:80],
+                         cid=cid, owner=key or cid)
         return JSONResponse({"job": jid}, status_code=202)
     # ponytail: off the event loop, so one heavy book no longer freezes the site for everyone else
     return await run_in_threadpool(traced)
@@ -7136,14 +7206,29 @@ def _mail_link(jid: str, to: str, name: str):
         event("link_mail_failed", None, job=jid[:6], err=err)
 
 
-def _job_run(jid: str, work, email: str = "", name: str = "book"):
-    _job_write(jid, state="running")
+def _job_mail_to(jid: str, email: str = "", cid: str = "") -> str:
+    """Who gets the book by mail: the email typed on the page, one added while it ran, else the buyer's Polar email."""
+    to = (email or "").strip()
+    if not to:
+        try:
+            to = (JOB_DIR / f"{jid}.mail").read_text().strip()
+        except OSError:
+            to = ""
+    if not to and cid:
+        to = _order_email(cid)
+    return to if re.fullmatch(r"[^@\s]{1,64}@[^@\s]{1,190}\.[A-Za-z]{2,24}", to) else ""
+
+
+def _job_run(jid: str, work, email: str = "", name: str = "book", cid: str = ""):
+    _job_write(jid, state="running", paid=bool(cid))
     try:
         resp = work()
         (JOB_DIR / f"{jid}.epub").write_bytes(resp.body)
         _job_write(jid, state="done", cap=resp.headers.get("x-cap", ""))
-        to = (email or "").strip()
-        if RESEND_KEY and re.fullmatch(r"[^@\s]{1,64}@[^@\s]{1,190}\.[A-Za-z]{2,24}", to):
+        # ponytail (12-12): paid books always go by mail too (the buyer's Polar email), so "you can close this
+        # tab" is true; _mail_link still skips the mail when the tab already downloaded it
+        to = _job_mail_to(jid, email, cid)
+        if RESEND_KEY and to:
             threading.Thread(target=_mail_link, args=(jid, to, name), daemon=True).start()
     except HTTPException as e:
         _job_write(jid, state="error", status=e.status_code, detail=str(e.detail))
@@ -7153,16 +7238,27 @@ def _job_run(jid: str, work, email: str = "", name: str = "book"):
                    f"{SHELF_MAIL} so we can fix the converter for it and rerun it")
 
 
-def _job_start(work, email: str = "", name: str = "book") -> str:
+def _job_start(work, email: str = "", name: str = "book", cid: str = "", owner: str = "") -> str:
     JOB_DIR.mkdir(parents=True, exist_ok=True)
     _job_sweep()
     jid = secrets.token_urlsafe(18)
-    _job_write(jid, state="queued")
+    _job_write(jid, state="queued", paid=bool(cid))
     try:
         (JOB_DIR / f"{jid}.name").write_text(name)
+        if cid:
+            (JOB_DIR / f"{jid}.cid").write_text(cid)
+        if email.strip():
+            (JOB_DIR / f"{jid}.mail").write_text(email.strip()[:254])
     except OSError:
         pass
-    _JOB_POOL.submit(_job_run, jid, work, email, name)
+    owner = owner or cid
+    with _JOB_LIVE_LOCK:
+        busy = _JOB_LIVE[owner] if owner else 0
+        if owner:
+            _JOB_LIVE[owner] += 1
+    # (0, 0) paid with nothing running, (0, n) paid with n books in already, (1, 0) free
+    prio = (0, busy) if cid else (1, 0)
+    _JOB_Q.put((prio, next(_JOB_SEQ), owner, _job_run, (jid, work, email, name, cid)))
     return jid
 
 
@@ -7183,14 +7279,94 @@ def job_status(jid: str):
     # ysvsr's paid batch) and its jobs said "running" until the tab gave up hours later. A dead owner = 503,
     # which the batch page retries after 30 s and the single page answers with "email it to us"
     if s.get("state") in ("queued", "running") and s.get("proc") and not _proc_alive(s["proc"]):
-        s = {"t": time.time(), "state": "error", "status": 503,
-             "detail": "the server restarted while converting this book. Upload it again; it is not your file"}
-        try:
-            _job_write(jid, **s)
-        except OSError:
-            pass
-        event("job_orphaned", None, job=jid[:6])
+        s = _job_orphan(jid, s)
     return JSONResponse(s, headers={"Cache-Control": "no-store"})
+
+
+ORPHAN_MAIL_AFTER = 180  # ponytail: the open tab re-sends the book within seconds; mail only if nobody did
+
+
+def _job_orphan(jid: str, s: dict) -> dict:
+    """Mark a job whose uvicorn worker died. The page re-sends the file on its own (it still has it)."""
+    s = {"t": time.time(), "state": "error", "status": 503, "orphan": 1, "paid": s.get("paid", False),
+         "detail": "the server restarted while converting this book. Upload it again; it is not your file"}
+    try:
+        _job_write(jid, **s)
+    except OSError:
+        pass
+    event("job_orphaned", None, job=jid[:6], paid=s["paid"])
+    return s
+
+
+def _orphan_mail(jid: str, s: dict):
+    """No tab re-sent an orphaned book: tell the reader (it is gone, the PDF is never kept) and tell us."""
+    try:
+        name = (JOB_DIR / f"{jid}.name").read_text()
+    except OSError:
+        name = "your book"
+    try:
+        cid = (JOB_DIR / f"{jid}.cid").read_text().strip()
+    except OSError:
+        cid = ""
+    to = _job_mail_to(jid, "", cid)
+    _job_write(jid, **{**s, "mailed": 1})
+    if RESEND_KEY and to:
+        body = (f"Sorry: our server restarted while it was converting {name}, so the book did not finish. "
+                "It is on our side, not your file. We never keep your PDF, so please upload it again at "
+                "https://epub.ftak.net (with your key link if you have one).\n\n"
+                "If it fails again, reply to this email with a screenshot and the file name, and I will convert it "
+                "and send you the EPUB myself.\n\nKrishav, ftak EPUB")
+        ok, err = _send_mail(to, f"Your book didn't finish: {name}", body)
+        event("orphan_mailed" if ok else "orphan_mail_failed", None, job=jid[:6], err=err or "")
+    _send_mail(SHELF_MAIL, f"[pdf2epub] job orphaned{' (PAID)' if cid else ''}: {name}",
+               f"Job {jid[:6]} died with its worker and no tab re-sent it. Reader mailed: {bool(to)}.")
+
+
+def _orphan_watch():
+    """Every minute: find books whose worker died (even with the tab closed) and mail when nobody re-sent them."""
+    while True:
+        time.sleep(60)
+        try:
+            for f in JOB_DIR.glob("*.json"):
+                try:
+                    s = json.loads(f.read_text())
+                except (OSError, ValueError):
+                    continue
+                if s.get("state") in ("queued", "running") and s.get("proc") and not _proc_alive(s["proc"]):
+                    _job_orphan(f.stem, s)
+                elif (s.get("orphan") and s.get("state") == "error" and not s.get("mailed")
+                      and time.time() - s.get("t", 0) > ORPHAN_MAIL_AFTER):
+                    _orphan_mail(f.stem, s)
+        except Exception:
+            traceback.print_exc()
+
+
+threading.Thread(target=_orphan_watch, daemon=True, name="orphan-watch").start()
+
+
+@app.post("/job/{jid}/email")
+async def job_email(jid: str, request: Request):
+    """'Taking a while? Leave your email': the book is mailed when it is done (or now, if it already is)."""
+    throttle(request)
+    try:
+        to = ((await request.json()) or {}).get("email", "").strip()[:254]
+    except Exception:
+        to = ""
+    if not re.fullmatch(r"[^@\s]{1,64}@[^@\s]{1,190}\.[A-Za-z]{2,24}", to):
+        raise HTTPException(400, "that email doesn't look right")
+    p = _job_path(jid, "json")
+    if not p.exists():
+        raise HTTPException(404, "no such job")
+    _job_path(jid, "mail").write_text(to)
+    event("job_email", request, job=jid[:6])
+    try:
+        s = json.loads(p.read_text())
+    except (OSError, ValueError):
+        s = {}
+    if s.get("state") == "done" and RESEND_KEY:
+        name = (JOB_DIR / f"{jid}.name").read_text() if (JOB_DIR / f"{jid}.name").exists() else "book"
+        threading.Thread(target=_mail_link, args=(jid, to, name), daemon=True).start()
+    return JSONResponse({"ok": True})
 
 
 @app.get("/job/{jid}/epub")
@@ -7214,7 +7390,7 @@ def job_file(jid: str):
 
 
 def _job_drop(jid: str):
-    for ext in ("epub", "got", "name"):
+    for ext in ("epub", "got", "name", "mail", "cid"):
         (JOB_DIR / f"{jid}.{ext}").unlink(missing_ok=True)
     # ponytail (12-01, P-paid-retry-502): Lowe took his 1,512-p book from the mailed link; 10 min later the job
     # was gone, his sleeping tab woke, got 404 = "job lost" and re-uploaded the whole book (50 min of OCR again).
