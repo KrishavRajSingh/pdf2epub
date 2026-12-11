@@ -6119,6 +6119,8 @@ def _blocks(doc):
     # contents came out as chapters and the copyright page (8 tabs) was the only page dropped (11-24)
     toc_pages = {k for k in range(min(15, len(doc))) if _toc_like(doc[k].get_text("text"))} \
         if not ocr and _bookmarks(doc) else set()
+    if not ocr and toc_pages is not None:
+        toc_pages |= getattr(doc, "_printed_contents", set())  # its entries are now the EPUB's contents
     # cached on the doc: a credit key runs _text_blocks once to price the book and once to convert it
     word_pics = {} if ocr else getattr(doc, "_word_pics", None)
     if word_pics is None:
@@ -6286,6 +6288,81 @@ def _bm_norm(t: str) -> str:
     return re.sub(r"[^\w]", "", unicodedata.normalize("NFC", t or "").lower())
 
 
+def _rows(page) -> list[str]:
+    """The page's printed lines, one string per baseline: a LaTeX contents row is 4 lines in the PDF
+    ("1.5" | "Values and types" | ". . . ." | "4"), and reading them as one row makes it an entry."""
+    rows = {}
+    try:
+        blocks = page.get_text("dict")["blocks"]
+    except Exception:
+        return []
+    for b in blocks:
+        for ln in b.get("lines", []):
+            t = "".join(sp["text"] for sp in ln["spans"]).strip()
+            if t:
+                rows.setdefault(round(ln["bbox"][3] / 3), []).append((ln["bbox"][0], t))
+    return [" ".join(t for _, t in sorted(v)) for _, v in sorted(rows.items())]
+
+
+def _printed_outline(doc) -> list:
+    """[(1, title, page index)] read off the book's printed contents page, for a PDF with no outline.
+
+    ponytail (r/ebooks 12-12, anotherlevl): with no bookmarks the chapters were guessed from type
+    size, the contents list matched nothing the book printed, the printed contents stayed in as dead
+    text, and a chapter title alone at the top of its page was dropped as a running head. The book's
+    own contents page says what the chapters are: each entry is found, in order, as a line near the
+    top of a page after the contents, and that line becomes the chapter (like a bookmark)."""
+    cached = getattr(doc, "_printed_toc", None)
+    if cached is not None:
+        return cached
+    out, cpages = [], set()
+    n = len(doc)
+    try:
+        front = min(n, _front(range(n)) + 3)
+        pages = ["\n\n".join(_rows(doc[i])) for i in range(front)]
+        entries = _contents_entries(pages)
+        cpages = _contents_pages(pages) if entries else set()
+    except Exception:
+        entries = []
+    if entries and cpages:
+        tops = {}
+
+        def top(q):
+            if q not in tops:
+                r = [_squash(x) for x in _rows(doc[q])[:8]]
+                tops[q] = set(r) | {a + b for a, b in zip(r, r[1:])}  # a title over two lines
+            return tops[q]
+
+        start = max(cpages) + 1
+        skip, skip_ok = set(), set()
+        for key, title in entries:
+            # "Preface v", "List of Figures page viii", "Acknowledgements\u2002 ix": the folio stays on a text-layer row
+            title = re.sub(r"[\s\u2002\u2003]+(?:page\s+)?(?:[ivxlcdm]{1,7}|\d{1,4})$", "", title, flags=re.I).strip()
+            key = _squash(title)
+            if len(key) < 4:
+                continue
+            lvl = 2 if re.match(r"\d{1,3}\.\d{1,3}\b", title) else 1  # "1.1 What is a program?" sits under chapter 1
+            for q in range(start, n):
+                if q in skip or q not in skip_ok and _toc_like(doc[q].get_text("text")):
+                    skip.add(q)  # a contents page past the ones found ("Index" there opened a chapter, Think Stats)
+                    continue
+                skip_ok.add(q)
+                if key in top(q) or any(len(key) >= 10 and t.startswith(key) and len(t) <= len(key) + 12
+                                        for t in top(q)):
+                    out.append((lvl, re.sub(r"^\d{1,3}\.\d{1,3}\.?\s*", "", title) if lvl == 2 else title, q))
+                    start = q
+                    break
+        # half the entries found, in order, or it is not this book's contents (an index, a list of plates)
+        if len(out) < 3 or len(out) * 2 < len(entries):
+            out = []
+    try:
+        doc._printed_toc = out
+        doc._printed_contents = cpages if out else set()
+    except AttributeError:
+        pass
+    return out
+
+
 def _bookmarks(doc) -> dict:
     """All PDF bookmark levels as {page index: [[level, title, norm, used], ...]}; {} when none.
 
@@ -6296,11 +6373,13 @@ def _bookmarks(doc) -> dict:
     try:
         toc = [(lvl, _clean(t).strip(), p - 1) for lvl, t, p, *_ in doc.get_toc() if t.strip() and p >= 1]
     except Exception:
-        return {}
+        toc = []
     pages = Counter(p for _, _, p in toc)
     # a bookmark per page ("1", "2", scan page lists) is navigation, not a heading outline
     if not toc or len(pages) > max(30, len(doc) * 0.8) or sum(len(_bm_norm(t)) <= 3 for _, t, _ in toc) > len(toc) / 2:
-        return {}
+        toc = _printed_outline(doc)
+        if not toc:
+            return {}
     out = {}
     for lvl, t, p in toc:
         out.setdefault(p, []).append([min(lvl, 3), t, _bm_norm(t), False, _bm_head(t)])
@@ -6567,6 +6646,7 @@ def _structure(blocks, doc):
     drop = None  # (letter, page) of a drop cap waiting for the paragraph it starts
     ocr = _ocr_layer(doc)
     bms = {} if ocr else _bookmarks(doc)
+    printed = bool(bms) and bool(getattr(doc, "_printed_toc", None))  # outline read off the printed contents
     # ponytail (Jon 11-26, Dark Continents): Duke set the chapter titles at 11.5pt on a 10.5pt body
     # (x1.095, under h2_cut) and the PDF has no outline: the EPUB had no chapter at all. When almost
     # nothing reaches the cut, a size a step over the body that only short lines use, on 3+ pages,
@@ -6700,8 +6780,9 @@ def _structure(blocks, doc):
             continue
         if ocr:  # ponytail: a scan's ornament before a title OCRs to "/ ", "» ", "¥ " (reddit 11-19)
             t = re.sub(r"^[/»¥]\s+(?=\S)", "", t)
-        if y < 60 and t in top_heads and not re.match(r"(chapter|part|book)\b", t, re.I):
-            continue
+        if y < 60 and t in top_heads and not re.match(r"(chapter|part|book)\b", t, re.I) \
+                and not (bms and _bm_match(bms, pno, t)):
+            continue  # (a title alone at the top of its first page is the chapter, though its head repeats it)
         if ocr and y < 60 and len(t) < 80 and len(top_key(t).split()) >= 2 and top_keys[top_key(t)] >= 3 \
                 and not re.match(r"(chapter|part|book)\b", top_key(t)):
             continue
@@ -6712,7 +6793,7 @@ def _structure(blocks, doc):
             continue  # ponytail: page numbers ("12", "[12]", "- 12 -")/running heads dropped, no config
         if (y < 60 or y > foot_y) and len(t) < 80 and (_furn_key(t) in furniture or not _furn_key(t)) \
                 and not re.match(r"(chapter|part|book)\b", t, re.I) \
-                and not (bms and sz >= h2_cut and _bm_match(bms, pno, t)):
+                and not (bms and (sz >= h2_cut or (y < 60 and printed)) and _bm_match(bms, pno, t)):
             # (an essay's title in heading type is in the outline; its running foot repeats it)
             continue  # a footer/head with a symbol-font page number, or that glyph alone (11-22)
         if run_rows and sz < h2_cut and len(t) < 90 and {round(y / 2) - 1, round(y / 2), round(y / 2) + 1} & run_rows \
