@@ -60,6 +60,19 @@ def main():
     pdf2epub.layer_scan_pages(book(2), "en", "", paid=True)  # a one-book purchase, no key
     assert calls.count("ai") == 4, calls
     pdf2epub.AI_KEY_PAGES = 3
+    # (12-12) a one-book purchase: $1 layer scan 300 AI pages, $5 book 600, counted for good, re-runs included
+    cid1, cid5 = "11111111-1111-1111-1111-111111111111", "55555555-5555-5555-5555-555555555555"
+    pdf2epub.PAID.write_text(f"{cid1} {pdf2epub.LAYER_PRODUCT}\n{cid5} {pdf2epub.ONEBOOK_PRODUCT}\n")
+    assert pdf2epub.ai_key_left("co:" + cid1) == 300 and pdf2epub.ai_key_left("co:" + cid5) == 600
+    pdf2epub.AI_LAYER_BUY_PAGES = 3
+    calls.clear()
+    pdf2epub.layer_scan_pages(book(5), "en", "co:" + cid1, paid=True)
+    assert calls.count("ai") == 3, calls
+    calls.clear()
+    pdf2epub.layer_scan_pages(book(5), "en", "co:" + cid1, paid=True)  # the same purchase run again
+    assert calls.count("ai") == 0 and calls.count("drive") == 5, calls
+    pdf2epub.AI_KEY_USED.write_text(f"2000-01-01 co:{cid1} 999\n")  # a purchase never gets its pages back
+    assert pdf2epub.ai_key_left("co:" + cid1) == 0
     # usage older than the window no longer counts
     pdf2epub.AI_KEY_USED.write_text("2000-01-01 K3 999\n")
     assert pdf2epub.ai_key_left("K3") == 3

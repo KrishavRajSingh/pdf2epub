@@ -828,9 +828,21 @@ AI_KEY_DAYS = 30
 AI_KEY_USED = Path(os.environ.get("LOG_DIR", ".")) / "ai-key-pages.txt"  # "DATE KEY PAGES" per book
 
 
+# ponytail (12-12, user "u decide"): a one-book purchase counts its AI pages under "co:<checkout>" for good:
+# the $1 layer scan gets 300 (at ~$0.0015 a page it nets $0.81), the $5 book 600, and a re-run of the same
+# purchase reads past them with Drive. K L's 758-page $1 scan ran twice on 12-12, up to 1,200 AI pages.
+AI_LAYER_BUY_PAGES = 300
+
+
+def _ai_limit(key: str) -> int:
+    if key.startswith("co:"):
+        return AI_LAYER_BUY_PAGES if paid_checkout(key[3:], LAYER_PRODUCT) else AI_LAYER_PAGES
+    return AI_KEY_PAGES
+
+
 def ai_key_left(key: str) -> int:
-    """AI pages this key may still use in the rolling AI_KEY_DAYS window."""
-    since = (datetime.now(timezone.utc) - timedelta(days=AI_KEY_DAYS)).date().isoformat()
+    """AI pages this key may still use in the rolling AI_KEY_DAYS window (a purchase: ever)."""
+    since = "" if key.startswith("co:") else (datetime.now(timezone.utc) - timedelta(days=AI_KEY_DAYS)).date().isoformat()
     used = 0
     try:
         for ln in AI_KEY_USED.read_text().splitlines():
@@ -839,7 +851,7 @@ def ai_key_left(key: str) -> int:
                 used += int(n)
     except OSError:
         pass
-    return max(0, AI_KEY_PAGES - used)
+    return max(0, _ai_limit(key) - used)
 
 
 def ai_key_use(key: str, n: int):
@@ -7218,7 +7230,7 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                     log(False, total, kb_in, 0, "ocr-wall", ref, email.strip()[:120], request=request)
                 doc.select(range(FREE_OCR_PAGES))
             elang = doc_lang(doc)
-            pages = layer_scan_pages(doc, elang, key, paid=paid)
+            pages = layer_scan_pages(doc, elang, key or (f"co:{cid}" if book else ""), paid=paid)
             event("layer_scan", request, pages=len(doc), total=total, paid=paid, ok=bool(pages))
             texts = [t for t, _ in pages or []]
             if pages and ocr_ok(texts):
@@ -7288,7 +7300,7 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
             event("suspect", request, why=why, pages=len(doc), ch=len(chapters), ocr_layer=_ocr_layer(doc))
             if (key or book) and not cut_pages:  # paid books only: the AI read costs per page
                 try:
-                    alt = suspect_rebuild(doc, key=key)
+                    alt = suspect_rebuild(doc, key=key or (f"co:{cid}" if book else ""))
                 except Exception as e:
                     print(f"suspect_rebuild: {type(e).__name__}: {str(e)[:120]}", flush=True)
                     alt = None
