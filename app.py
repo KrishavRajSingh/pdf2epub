@@ -6165,6 +6165,11 @@ def _blocks(doc):
     # page before the article repeats its own title; they came out as two junk chapters.
     skip = max((k for k in range(min(3, len(doc))) if OFFPRINT.search(doc[k].get_text("text"))), default=-1)
     in_refs, ref = False, None  # inside a reference list: [page, y, size, lines] of the open entry
+    one_line = set()  # (page, y) of paragraphs that are a single printed line (Jon 12-11: line-per-block PDFs)
+    try:
+        doc._one_line = one_line
+    except AttributeError:
+        pass
     # ponytail (12-12, Thinking, Fast and Slow + Pro Git): a line at the top of the next page (inside the 60 pt
     # head band) came out before the entry still open from the page above, so "Pull Request #3 and Issue
     # #3..." landed after the next page's first line and "and endless patience." moved into Notes. Such
@@ -6294,6 +6299,8 @@ def _blocks(doc):
                 yield from after_ref
                 ref, after_ref = None, []
             for y0, size, lines in _paragraphs(rows, b["bbox"], ocr):
+                if len(lines) == 1:
+                    one_line.add((i, round(y0, 1)))
                 if ref and edge:
                     after_ref.append((i, y0, round(size, 1), _join(lines)))
                 else:
@@ -6462,6 +6469,9 @@ def _bookmarks(doc) -> dict:
         toc = [(lvl, _clean(t).strip(), p - 1) for lvl, t, p, *_ in doc.get_toc() if t.strip() and p >= 1]
     except Exception:
         toc = []
+    # ponytail (Jon 12-11, In the Break): the index's letters "A" ... "W" are 23 of 43 bookmarks, and the rule
+    # below threw the whole outline away (7 sections lost, the rest guessed). A letter alone is index navigation
+    toc = [x for x in toc if not re.fullmatch(r"[A-Z](?:\s*[-\u2013]\s*[A-Z])?", x[1])] or toc
     pages = Counter(p for _, _, p in toc)
     # a bookmark per page ("1", "2", scan page lists) is navigation, not a heading outline
     if not toc or len(pages) > max(30, len(doc) * 0.8) or sum(len(_bm_norm(t)) <= 3 for _, t, _ in toc) > len(toc) / 2:
@@ -6474,6 +6484,8 @@ def _bookmarks(doc) -> dict:
     return out
 
 
+BLANK_PAGE = re.compile(r"(?:this\s+page\s+(?:is\s+|has\s+been\s+)?(?:intentionally|deliberately)\s+(?:left\s+)?blank"
+                        r"|\[?\s*intentionally\s+(?:left\s+)?blank\s*\]?)\.?", re.I)
 BM_FRONT = re.compile(r"(?:book)?cover|(?:half)?title(?:page)?|(?:tableof)?contents|copyright")
 BM_LABEL = re.compile(r"^(?:(?:part|chapter|book)\s+[\w]+[.:]?\s+|\d{1,3}[.)]\s+)", re.I)
 
@@ -6525,6 +6537,19 @@ def _bm_join(blocks, bms: dict):
     EXISTENCE", "DREAMS, ... BELOW THE" + "THRESHOLD OF CONSCIOUSNESS") when together they are one bookmark."""
     out = []
     for b in blocks:
+        # ponytail (Jon 12-11, In the Break): "Sound in Florescence (Cecil Taylor Floating Garden)" sits mid-page
+        # in body type, in one block with the paragraph under it; the bookmark never matched. A block that
+        # opens with an unused bookmark title of its page is split into the title and the rest
+        if b[2] > 0 and isinstance(b[3], str):
+            n = _bm_norm(b[3])
+            for e in bms.get(b[0], []):
+                if not e[3] and len(e[2]) >= 8 and n.startswith(e[2]) and len(n) > len(e[2]) + 20:
+                    cut = next((k for k in range(len(e[2]), len(b[3]) + 1)
+                                if _bm_norm(b[3][:k]) == e[2] and (k == len(b[3]) or b[3][k] in " \t")), None)
+                    if cut and not b[3][:cut].rstrip().endswith("."):  # "Who Must File. If you..." is a run-in head
+                        out.append((b[0], b[1], b[2], b[3][:cut].strip()))
+                        b = (b[0], b[1] + 0.1, b[2], b[3][cut:].strip())
+                    break
         if out and b[2] > 0 and out[-1][2] > 0 and b[0] == out[-1][0] and isinstance(b[3], str) \
                 and isinstance(out[-1][3], str) and len(out[-1][3]) < 120 and len(b[3]) < 120:
             a = out[-1][3]
@@ -6856,6 +6881,16 @@ def _structure(blocks, doc):
             return True
         if t[:1] in "—…" and t[1:2].islower():
             return True  # "on that team" / "—no,” he paused": dialogue picked up after a dash
+        # ponytail (Jon 12-11, In the Break): some PDFs store each printed line as a block of its own, so a
+        # line opening on a name ("Beauford to the Nogent clinic") started a new paragraph, and in the notes
+        # every line was one. The block before was one full printed line, same type, no sentence end: same
+        # paragraph. A short line (verse, a list) keeps its break
+        if not ocr and k == len(cur) - 1 and last_blk[0] is not None and 55 <= len(last_blk[0]) <= 95 \
+                and abs(last_blk[1] - sz) < 0.3 and prev.endswith(last_blk[0]) \
+                and (last_blk[2], round(last_blk[3], 1)) in getattr(doc, "_one_line", ()) \
+                and not REFS_HEAD.fullmatch(next((h for kk, h in reversed(cur) if kk in ("h1", "h2", "s2", "s3")
+                                                  and isinstance(h, str)), "").strip().lower()):
+            return True  # (not in a reference list: there each line-block is an entry of its own)
         # a born-digital block without a full stop is a list or a cell; past a picture, only a
         # lowercase start or a broken word says the sentence goes on
         return ocr and len(prev) >= 50 and k == len(cur) - 1
@@ -6866,11 +6901,15 @@ def _structure(blocks, doc):
             chapters.append(cur.copy())
             cur.clear()
         cur_notes.clear()
+    last_blk, this_blk = (None, 0.0, -1, 0.0), (None, 0.0, -1, 0.0)  # text, size, page, y of the block before
     for pno, y, sz, t in blocks:
+        last_blk, this_blk = this_blk, (t if isinstance(t, str) else None, sz, pno, y)
         in_notes[0] = bool(cur) and cur[0][0] == "h1" and _bm_norm(cur[0][1]) in ("notes", "endnotes")
         if sz < 0:
             cur.append(("img", t))
             continue
+        if BLANK_PAGE.fullmatch(t.strip()):
+            continue  # "This page intentionally left blank" came out as 5 chapters (Jon 12-11, In the Break)
         if ocr:  # ponytail: a scan's ornament before a title OCRs to "/ ", "» ", "¥ " (reddit 11-19)
             t = re.sub(r"^[/»¥]\s+(?=\S)", "", t)
         if y < 60 and t in top_heads and not re.match(r"(chapter|part|book)\b", t, re.I) \
@@ -6935,6 +6974,8 @@ def _structure(blocks, doc):
             # headings that also get a contents entry)
             bm[3] = True
             n = _bm_norm(t)
+            if n == bm[2] and re.match(r"[^\w\"'\u2018\u201c(]", t):
+                t = bm[1]  # ". . . Praying with Eric": a verse's closing dots ran into the title (Jon 12-11)
             if n != bm[2] and (BM_LABEL.match(bm[1]) or ":" in bm[1]):
                 t = bm[1]  # "Traveling Analysis Wulf Sachs, ..." read without its "3." and colon: the outline's
             if n == bm[4] != bm[2]:
