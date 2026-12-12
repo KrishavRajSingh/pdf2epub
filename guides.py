@@ -283,7 +283,7 @@ Seven do OCR, paragraphs and chapters in one pass, and their free limits differ 
 <tr><td>EpubCC</td><td>Their server</td><td>Yes: one scanned PDF a day free</td><td>Yes, from the outline or headings</td><td>Text PDFs free, up to 5,000 pages, 10 files an hour, up to 200 MB, no account</td><td>24-hour pass $1.99, or Pro $3 a month ($24 a year)</td><td>EPUB deleted 1 hour after first download (24 hours at most)</td></tr>
 <tr><td>RifflePages</td><td>Their server</td><td>Yes</td><td>Yes</td><td>8-page preview</td><td>One-time price per book</td><td>Deleted after 24 hours</td></tr>
 <tr><td>QuickCatPDF</td><td>Your browser</td><td>Yes, OCR in the browser (31 languages)</td><td>Yes, from the headings (you pick main or sub-headings)</td><td>Free, no account, no daily limit (ad-supported)</td><td>None</td><td>Never uploaded</td></tr>
-<tr><td>BoostPDF</td><td>Their server</td><td>Yes, OCR on scanned pages</td><td>Yes, from the headings</td><td>Free, no registration, up to 500 pages and 50 MB</td><td>Pro raises the file size to 100 MB</td><td>Not checked</td></tr>
+<tr><td>BoostPDF</td><td>Their server</td><td>Yes, OCR on scanned pages</td><td>Yes, from the headings</td><td>Free, no registration, up to 500 pages and 50 MB; a free-conversion limit (ours stopped after 9 files in one afternoon)</td><td>Pro raises the file size to 100 MB and lifts the limit</td><td>Not checked</td></tr>
 <tr><td>ReadQuiet</td><td>Their server</td><td>Yes</td><td>Yes</td><td>3-page preview</td><td>1.5&cent; a page, charged once per book ($4.50 for 300 pages), $0.99 minimum; credit packs from $8</td><td>Not checked</td></tr>
 <tr><td>pdf2ereader</td><td>Your browser</td><td>No</td><td>Yes, from bookmarks or headings</td><td>Free, no limit</td><td>None (sponsored)</td><td>Never uploaded</td></tr>
 <tr><td>PDF24</td><td>Their server</td><td>Two steps: its OCR tool, then the converter</td><td>Not stated</td><td>Free, ad-supported</td><td>None</td><td>Not checked</td></tr>
@@ -371,33 +371,34 @@ EPUB</a> and <a href="/guides/pdf-to-epub-vs-calibre">this converter vs Calibre<
     # used in their own test (tests/bench31/: sources.md, score.py, results-2026-12-05.txt). Losses named.
     "pdf-to-epub-converters-tested": (
         "PDF to EPUB converters tested on 10 public PDFs (December 2026)",
-        "We ran our converter, EpubCC, Convert2EPUB, QuickCatPDF and Calibre 8.5 on 10 public PDFs and counted split paragraphs, "
+        "We ran our converter, EpubCC, Convert2EPUB, QuickCatPDF, BoostPDF and Calibre 8.5 on 10 public PDFs and counted split paragraphs, "
         "page numbers, running heads, hyphens and lost text. Full table, the two books where we lose.",
         """
-<style>.tw{overflow-x:auto;margin:18px 0}.tw table{border-collapse:collapse;font-size:14px;min-width:860px}
+<style>.tw{overflow-x:auto;margin:18px 0}.tw table{border-collapse:collapse;font-size:14px;min-width:980px}
 .tw th,.tw td{border:1px solid #e4ded2;padding:7px 9px;text-align:left;vertical-align:top;color:#3b3731}
 .tw th{background:#f4f0e7}.ok{color:#2f6b3a;font-weight:700}</style>
 <p>Every converter says its EPUBs are clean. So we took 10 public PDFs from the 31-book list that
 WandPDF used in <a href="https://wandpdf.com/pdf-to-epub-converters-tested" rel="nofollow">their own
 test</a> (novels, research papers, a Supreme Court opinion, a tax guide, a standard, a magazine, a
 central-bank report), converted each one, and counted the defects that make an ebook annoying to read.</p>
-<p><b>Result: 8 of 10 books came out clean with this converter. EpubCC: 1 of 10. Convert2EPUB: 2 of 9. QuickCatPDF: 0 of 10. Calibre 8.5: 0 of 10.</b></p>
+<p><b>Result: 8 of 10 books came out clean with this converter. EpubCC: 1 of 10. Convert2EPUB: 2 of 9. QuickCatPDF: 0 of 10. BoostPDF: 3 of 9. Calibre 8.5: 0 of 10.</b></p>
 <p><a class="cta" href="/?s=seo-bench">Try it on your own PDF</a></p>
 <div class="tw"><table>
-<tr><th>Book</th><th>Pages</th><th>This site</th><th>EpubCC</th><th>Convert2EPUB</th><th>QuickCatPDF</th><th>Calibre 8.5</th></tr>
-<tr><td>A Christmas Carol (Dickens)</td><td>106</td><td class="ok">clean</td><td class="ok">clean</td><td class="ok">clean</td><td>split paragraphs</td><td>lines not joined, hyphens</td></tr>
-<tr><td>The Great Gatsby</td><td>193</td><td class="ok">clean</td><td>split paragraphs</td><td class="ok">clean</td><td>split paragraphs</td><td>split paragraphs</td></tr>
-<tr><td>Heart of Darkness</td><td>131</td><td class="ok">clean</td><td>split paragraphs</td><td>split paragraphs</td><td>lines not joined</td><td>split paragraphs, hyphens</td></tr>
-<tr><td>IRS Publication 501</td><td>31</td><td class="ok">clean</td><td>split paragraphs, page numbers, hyphens</td><td>lines not joined, page numbers, hyphens</td><td>lines not joined, page numbers, hyphens, text turned into headings</td><td>lines not joined, running heads, hyphens</td></tr>
-<tr><td>LLaMA (research paper)</td><td>27</td><td class="ok">clean</td><td>split paragraphs, page numbers</td><td>split paragraphs, page numbers</td><td>split paragraphs, page numbers, hyphens</td><td>lines not joined, hyphens</td></tr>
-<tr><td>Sentence-BERT (research paper)</td><td>11</td><td class="ok">clean</td><td>split paragraphs, page numbers, running heads</td><td>split paragraphs, page numbers, running heads, hyphens</td><td>split paragraphs, running heads, hyphens</td><td>lines not joined, running heads, hyphens</td></tr>
-<tr><td>NIST SP 800-63B (standard)</td><td>80</td><td class="ok">clean</td><td>split paragraphs, page numbers, running heads, broken symbols</td><td>split paragraphs, page numbers, broken symbols</td><td>split paragraphs, page numbers, broken symbols</td><td>lines not joined, page numbers, running heads, hyphens, broken symbols</td></tr>
-<tr><td>303 Creative v. Elenis (Supreme Court)</td><td>70</td><td class="ok">clean</td><td>split paragraphs, lost text, broken symbols</td><td>split paragraphs, page numbers, running heads, lost text, broken symbols</td><td>split paragraphs, running heads, lost text</td><td>lines not joined, page numbers, running heads, hyphens, broken symbols</td></tr>
-<tr><td>Full Circle Magazine #200</td><td>67</td><td>lost text (4%)</td><td>lines not joined</td><td>did not finish (stalled twice)</td><td>lines not joined, running heads, hyphens, text turned into headings</td><td>lines not joined, running heads, hyphens</td></tr>
-<tr><td>Fed Financial Stability Report, Apr 2024</td><td>69</td><td>lost text (3.4%)</td><td>split paragraphs, page numbers, text turned into headings</td><td>split paragraphs, page numbers, hyphens</td><td>split paragraphs, page numbers, running heads, hyphens, text turned into headings</td><td>lines not joined, page numbers, running heads, hyphens</td></tr>
+<tr><th>Book</th><th>Pages</th><th>This site</th><th>EpubCC</th><th>Convert2EPUB</th><th>QuickCatPDF</th><th>BoostPDF</th><th>Calibre 8.5</th></tr>
+<tr><td>A Christmas Carol (Dickens)</td><td>106</td><td class="ok">clean</td><td class="ok">clean</td><td class="ok">clean</td><td>split paragraphs</td><td class="ok">clean</td><td>lines not joined, hyphens</td></tr>
+<tr><td>The Great Gatsby</td><td>193</td><td class="ok">clean</td><td>split paragraphs</td><td class="ok">clean</td><td>split paragraphs</td><td class="ok">clean</td><td>split paragraphs</td></tr>
+<tr><td>Heart of Darkness</td><td>131</td><td class="ok">clean</td><td>split paragraphs</td><td>split paragraphs</td><td>lines not joined</td><td class="ok">clean</td><td>split paragraphs, hyphens</td></tr>
+<tr><td>IRS Publication 501</td><td>31</td><td class="ok">clean</td><td>split paragraphs, page numbers, hyphens</td><td>lines not joined, page numbers, hyphens</td><td>lines not joined, page numbers, hyphens, text turned into headings</td><td>split paragraphs, page numbers, text turned into headings</td><td>lines not joined, running heads, hyphens</td></tr>
+<tr><td>LLaMA (research paper)</td><td>27</td><td class="ok">clean</td><td>split paragraphs, page numbers</td><td>split paragraphs, page numbers</td><td>split paragraphs, page numbers, hyphens</td><td>split paragraphs, page numbers</td><td>lines not joined, hyphens</td></tr>
+<tr><td>Sentence-BERT (research paper)</td><td>11</td><td class="ok">clean</td><td>split paragraphs, page numbers, running heads</td><td>split paragraphs, page numbers, running heads, hyphens</td><td>split paragraphs, running heads, hyphens</td><td>page numbers, running heads</td><td>lines not joined, running heads, hyphens</td></tr>
+<tr><td>NIST SP 800-63B (standard)</td><td>80</td><td class="ok">clean</td><td>split paragraphs, page numbers, running heads, broken symbols</td><td>split paragraphs, page numbers, broken symbols</td><td>split paragraphs, page numbers, broken symbols</td><td>not run (free limit reached)</td><td>lines not joined, page numbers, running heads, hyphens, broken symbols</td></tr>
+<tr><td>303 Creative v. Elenis (Supreme Court)</td><td>70</td><td class="ok">clean</td><td>split paragraphs, lost text, broken symbols</td><td>split paragraphs, page numbers, running heads, lost text, broken symbols</td><td>split paragraphs, running heads, lost text</td><td>split paragraphs, running heads, lost text</td><td>lines not joined, page numbers, running heads, hyphens, broken symbols</td></tr>
+<tr><td>Full Circle Magazine #200</td><td>67</td><td>lost text (4%)</td><td>lines not joined</td><td>did not finish (stalled twice)</td><td>lines not joined, running heads, hyphens, text turned into headings</td><td>split paragraphs, page numbers, text turned into headings</td><td>lines not joined, running heads, hyphens</td></tr>
+<tr><td>Fed Financial Stability Report, Apr 2024</td><td>69</td><td>lost text (3.4%)</td><td>split paragraphs, page numbers, text turned into headings</td><td>split paragraphs, page numbers, hyphens</td><td>split paragraphs, page numbers, running heads, hyphens, text turned into headings</td><td>split paragraphs, page numbers, text turned into headings</td><td>lines not joined, page numbers, running heads, hyphens</td></tr>
 </table></div>
 <p style="font-size:13px">Run on 5 December 2026 (Convert2EPUB's Standard mode on 27 November 2026; EpubCC's free
-converter and QuickCatPDF, which converts inside your browser, on 12 December 2026). Calibre with
+converter, BoostPDF and QuickCatPDF, which converts inside your browser, on 12 December 2026;
+BoostPDF's free plan stopped after 9 files, so it has no NIST result). Calibre with
 default settings (<code>ebook-convert book.pdf book.epub</code>), the engine many online converters run.
 This site with the same code that runs on the converter. OCR off: all 10 PDFs already have text.</p>
 <h2>What the defects look like on a Kindle</h2>
@@ -412,9 +413,9 @@ middle of a sentence, once per printed page.</li>
 <li><b>Lost text.</b> Words in the PDF that never reach the EPUB.</li>
 </ul>
 <h2>Where we lose</h2>
-<p>Two books, and we'd rather say so. In the magazine and the Fed report we drop about 4% of the words:
-labels inside charts, "Source:" notes under them, and some sidebar headlines in the magazine. Calibre, EpubCC
-and QuickCatPDF keep those words, as loose lines between paragraphs. If your PDF is a magazine or a report full of
+<p>On the three novels BoostPDF matches us: clean on all three. Beyond that, two books, and we'd rather say so. In the magazine and the Fed report we drop about 4% of the words:
+labels inside charts, "Source:" notes under them, and some sidebar headlines in the magazine. Calibre, EpubCC,
+QuickCatPDF and BoostPDF keep those words, as loose lines between paragraphs. If your PDF is a magazine or a report full of
 charts, check the sidebars. We're working on it, and this table changes when it's fixed.</p>
 <p>Two books we lost on the first run, on 28 November, are fixed: the Supreme Court opinion's running
 heads (they sit lower on the page than most books') and the boxes in place of bullets.</p>
@@ -423,7 +424,7 @@ heads (they sit lower on the page than most books') and the boxes in place of bu
 in the next one, printed lines never joined, page numbers left in the text, running heads and footers,
 line-break hyphens, words in the PDF that never reach the EPUB (more than 2%), symbol-font garbage, and
 body text turned into headings. Columns read across and Arabic or Chinese text aren't scored yet; none
-of these 10 books tests them well. Email us and we'll send the script and all five sets of EPUBs.</p>
+of these 10 books tests them well. Email us and we'll send the script and all six sets of EPUBs.</p>
 <p>It's our script and our converter, so treat it like any vendor's test, WandPDF's included: run your
 own PDF and look. The other 21 books on the list (Arabic, Japanese, Chinese, Russian, poetry, manuals)
 and a set of scanned books come next, and this page gets updated with them.</p>
@@ -436,7 +437,7 @@ free limits</a>, <a href="/guides/pdf-to-epub-vs-calibre">this converter vs Cali
              "tune its settings by hand. In this test none of its 10 books came out clean on default settings."),
             ("Which PDF to EPUB converter is best for novels?",
              "On the three novels here (Dickens, Fitzgerald, Conrad) this converter gave whole paragraphs with no leftover "
-             "line breaks or page numbers. Convert2EPUB was clean on two of the three, EpubCC on one; QuickCatPDF and Calibre "
+             "line breaks or page numbers. BoostPDF was clean on all three too, Convert2EPUB on two, EpubCC on one; QuickCatPDF and Calibre "
              "split paragraphs or left printed lines in all three."),
             ("Which converter is best for research papers?",
              "Both papers (LLaMA, Sentence-BERT) came out clean here. Equations and tables were not scored, so if your "
