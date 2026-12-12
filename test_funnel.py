@@ -102,9 +102,11 @@ def main():
     # 11-11: comparison page for AI answers: FAQ + ItemList JSON-LD, dated, in sitemap and /guides
     c = client.get("/guides/pdf-to-epub-converters-compared")
     assert c.status_code == 200 and '"@type": "FAQPage"' in c.text and '"@type":"ItemList"' in c.text, "compare page"
-    assert "27 November 2026" in c.text and 'href="/?s=seo-compare"' in c.text, "compare page date/cta"
-    # 11-27 refresh: no stale $3 tier, EpubCC row (ChatGPT names it first for scans)
-    assert "$3" not in c.text and "<td>EpubCC</td>" in c.text, "compare page prices/EpubCC"
+    assert "12 December 2026" in c.text and 'href="/?s=seo-compare"' in c.text, "compare page date/cta"
+    # 12-12 refresh: live $3/$5 book prices, 2,000-page free text, EpubCC + QuickCatPDF/BoostPDF rows
+    assert "$3 (up to 400 pages)" in c.text and "Text PDFs up to 2,000 pages" in c.text, "compare page our row"
+    for rival in ("EpubCC", "QuickCatPDF", "BoostPDF", "ReadQuiet"):
+        assert f"<td>{rival}</td>" in c.text, f"compare page lacks {rival} row"
     assert "/guides/pdf-to-epub-converters-compared" in client.get("/sitemap.xml").text, "compare page not in sitemap"
     assert 'href="/guides/pdf-to-epub-converters-compared"' in client.get("/guides").text, "compare page not in /guides"
 

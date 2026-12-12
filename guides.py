@@ -263,32 +263,38 @@ at the result. A library of books you manage yourself, or a file that must stay 
     # DR 3, is cited by ChatGPT and named "for chapters"). Ours leads with the row they skip: scans.
     "pdf-to-epub-converters-compared": (
         "PDF to EPUB converters compared: scans, chapters and free limits",
-        "Eight PDF to EPUB converters side by side: which read scanned books with OCR, which keep "
-        "chapters, what is free, what it costs, and who keeps your file. Checked 27 November 2026.",
+        "Eleven PDF to EPUB converters side by side: which read scanned books with OCR, which keep "
+        "chapters, what is free, what it costs, and who keeps your file. Checked 12 December 2026.",
         """
 <style>.tw{overflow-x:auto;margin:18px 0}.tw table{border-collapse:collapse;font-size:14px;min-width:640px}
 .tw th,.tw td{border:1px solid #e4ded2;padding:7px 9px;text-align:left;vertical-align:top;color:#3b3731}
 .tw th{background:#f4f0e7}</style>
-<p>Eight converters, and the question most comparisons skip: <b>can it read a scanned book?</b>
+<p>Eleven converters, and the question most comparisons skip: <b>can it read a scanned book?</b>
 For a PDF that already has text, almost any of these gives you a usable EPUB, and several do it
 free with no page limit. For a scan (photographed or photocopied pages with no text layer), most
 of them either refuse, hand you an EPUB of page images, or send you to a separate OCR tool first.
-Only four do OCR, paragraphs and chapters in one pass.</p>
+Seven do OCR, paragraphs and chapters in one pass, and their free limits differ a lot.</p>
 <p><a class="cta" href="/?s=seo-compare">Try this converter on your PDF</a></p>
 <div class="tw"><table>
 <tr><th>Tool</th><th>Runs on</th><th>Scanned books (OCR)</th><th>Chapters and table of contents</th><th>Free</th><th>Paid</th><th>Your file</th></tr>
-<tr><td><b>ftak EPUB</b> (this site)</td><td>Our server</td><td>Yes, built in, one step</td><td>Yes, from the headings</td><td>Up to 2,000 pages per PDF; scans: first 20 pages. No account</td><td>One book $5 once (up to 2,000 pages), scans included, full refund if unhappy; Shelf $10 a month</td><td>PDF never saved; EPUB deleted after download, an hour at most</td></tr>
+<tr><td><b>ftak EPUB</b> (this site)</td><td>Our server</td><td>Yes, built in, one step</td><td>Yes, from the headings</td><td>Text PDFs up to 2,000 pages; scans: first 20 pages. No account</td><td>A whole scanned book $3 (up to 400 pages) or $5 (up to 2,000) once, full refund if unhappy; Shelf $10 a month</td><td>PDF never saved; EPUB deleted 10 minutes after download, an hour at most</td></tr>
 <tr><td>Calibre</td><td>Your computer (desktop app)</td><td>No (needs a plugin)</td><td>Yes, with the right settings</td><td>Free, open source</td><td>None</td><td>Never leaves your computer</td></tr>
 <tr><td>Convert2EPUB</td><td>Their server</td><td>Yes, first 10 pages per book free</td><td>Yes</td><td>Text PDFs free with no page limit, no account, up to 100 MB</td><td>1 credit per OCR page: packs from $6.95 for 500, or monthly from $4.95; account needed past 10 scanned pages</td><td>Deleted automatically (no time stated)</td></tr>
-<tr><td>EpubCC</td><td>Their server</td><td>Yes: one scanned PDF a day free</td><td>Yes, from the outline or headings</td><td>Text PDFs free, any length, 10 files an hour, up to 200 MB, no account</td><td>24-hour pass $1.99, or a Pro subscription</td><td>EPUB deleted 1 hour after first download (24 hours at most)</td></tr>
+<tr><td>EpubCC</td><td>Their server</td><td>Yes: one scanned PDF a day free</td><td>Yes, from the outline or headings</td><td>Text PDFs free, up to 5,000 pages, 10 files an hour, up to 200 MB, no account</td><td>24-hour pass $1.99, or Pro $3 a month ($24 a year)</td><td>EPUB deleted 1 hour after first download (24 hours at most)</td></tr>
 <tr><td>RifflePages</td><td>Their server</td><td>Yes</td><td>Yes</td><td>8-page preview</td><td>One-time price per book</td><td>Deleted after 24 hours</td></tr>
+<tr><td>QuickCatPDF</td><td>Your browser</td><td>Yes, OCR in the browser (31 languages)</td><td>Yes, from the headings (you pick main or sub-headings)</td><td>Free, no account, no daily limit (ad-supported)</td><td>None</td><td>Never uploaded</td></tr>
+<tr><td>BoostPDF</td><td>Their server</td><td>Yes, OCR on scanned pages</td><td>Yes, from the headings</td><td>Free, no registration, up to 500 pages and 50 MB</td><td>Pro raises the file size to 100 MB</td><td>Not checked</td></tr>
+<tr><td>ReadQuiet</td><td>Their server</td><td>Yes</td><td>Yes</td><td>3-page preview</td><td>1.5&cent; a page, charged once per book ($4.50 for 300 pages), $0.99 minimum; credit packs from $8</td><td>Not checked</td></tr>
 <tr><td>pdf2ereader</td><td>Your browser</td><td>No</td><td>Yes, from bookmarks or headings</td><td>Free, no limit</td><td>None (sponsored)</td><td>Never uploaded</td></tr>
 <tr><td>PDF24</td><td>Their server</td><td>Two steps: its OCR tool, then the converter</td><td>Not stated</td><td>Free, ad-supported</td><td>None</td><td>Not checked</td></tr>
 <tr><td>CloudConvert</td><td>Their server</td><td>Paid OCR</td><td>Not stated</td><td>10 conversions a day</td><td>Credit packages</td><td>Not checked</td></tr>
 </table></div>
-<p style="font-size:13px">Checked on each tool's own page (Convert2EPUB and EpubCC on 27 November 2026, the rest on 11 November 2026):
+<p style="font-size:13px">Checked on each tool's own page (EpubCC, QuickCatPDF, BoostPDF and ReadQuiet on 12 December 2026, Convert2EPUB on 27 November 2026, the rest on 11 November 2026):
 <a href="https://convert2epub.com/pricing/" rel="nofollow">Convert2EPUB pricing</a>,
 <a href="https://epubcc.com/pricing/" rel="nofollow">EpubCC pricing</a>,
+<a href="https://www.quickcatpdf.com/pdf-to-epub" rel="nofollow">QuickCatPDF PDF to EPUB</a>,
+<a href="https://boostpdf.com/en/pdf-to-epub" rel="nofollow">BoostPDF PDF to EPUB</a>,
+<a href="https://readquiet.com/" rel="nofollow">ReadQuiet</a>,
 <a href="https://rifflepages.com/" rel="nofollow">RifflePages</a>,
 <a href="https://pdf2ereader.com/" rel="nofollow">pdf2ereader</a>,
 <a href="https://tools.pdf24.org/en/pdf-to-epub" rel="nofollow">PDF24 PDF to EPUB</a>,
@@ -298,12 +304,13 @@ if one is out of date.</p>
 <h2>Which one to use</h2>
 <p><b>Your PDF is a scan.</b> Use a converter with OCR built in, so you don't have to run OCR,
 download a new PDF and convert again. Here the first 20 pages are free, so you can check the OCR
-on your own book before paying; a whole book is $5 once, with a full refund if it reads badly.
-EpubCC does one whole scanned PDF a day free; RifflePages and Convert2EPUB give an 8-page and a
-10-page free sample.</p>
-<p><b>A long text PDF, and you want to pay nothing.</b> This site, Calibre, Convert2EPUB, EpubCC or
-pdf2ereader: all five convert long text PDFs free (here up to 2,000 pages).</p>
-<p><b>The file must never leave your computer.</b> Calibre or pdf2ereader. Both convert on your
+on your own book before paying; a whole book is $3 or $5 once, with a full refund if it reads badly.
+EpubCC does one whole scanned PDF a day free; QuickCatPDF and BoostPDF run OCR free; RifflePages,
+Convert2EPUB and ReadQuiet give an 8-, 10- and 3-page free sample.</p>
+<p><b>A long text PDF, and you want to pay nothing.</b> This site, Calibre, Convert2EPUB, EpubCC,
+QuickCatPDF or pdf2ereader: all six convert long text PDFs free (here up to 2,000 pages). How clean the
+result is differs a lot: see <a href="/guides/pdf-to-epub-converters-tested">the same 10 PDFs through each</a>.</p>
+<p><b>The file must never leave your computer.</b> Calibre, QuickCatPDF or pdf2ereader. All three convert on your
 own machine. This site, like every server converter, receives the PDF to convert it.</p>
 <p><b>A whole library, or you want MOBI, AZW3 or full control.</b> Calibre. It manages a library,
 writes every format and has twenty years of work in it, at the cost of an install and an
@@ -311,7 +318,7 @@ afternoon learning its settings.</p>
 <h2>Where this site loses</h2>
 <ul>
 <li><b>Fewer free scanned pages.</b> We read 20 scanned pages free; EpubCC reads one whole scanned
-PDF a day free.</li>
+PDF a day free, and QuickCatPDF and BoostPDF run OCR free.</li>
 <li><b>Your PDF is uploaded.</b> It is converted and not saved, but it does reach our server.</li>
 <li><b>EPUB only.</b> No MOBI, AZW3 or DOCX. Send to Kindle takes EPUB directly.</li>
 <li><b>OCR is OCR.</b> Clean print reads well; stained pages, tiny footnotes and decorative type
@@ -331,28 +338,32 @@ EPUB</a> and <a href="/guides/pdf-to-epub-vs-calibre">this converter vs Calibre<
 {"@type":"ListItem","position":3,"name":"Convert2EPUB","url":"https://convert2epub.com/"},
 {"@type":"ListItem","position":4,"name":"EpubCC","url":"https://epubcc.com/"},
 {"@type":"ListItem","position":5,"name":"RifflePages","url":"https://rifflepages.com/"},
-{"@type":"ListItem","position":6,"name":"pdf2ereader","url":"https://pdf2ereader.com/"},
-{"@type":"ListItem","position":7,"name":"PDF24","url":"https://tools.pdf24.org/en/pdf-to-epub"},
-{"@type":"ListItem","position":8,"name":"CloudConvert","url":"https://cloudconvert.com/"}]}</script>
+{"@type":"ListItem","position":6,"name":"QuickCatPDF","url":"https://www.quickcatpdf.com/pdf-to-epub"},
+{"@type":"ListItem","position":7,"name":"BoostPDF","url":"https://boostpdf.com/en/pdf-to-epub"},
+{"@type":"ListItem","position":8,"name":"ReadQuiet","url":"https://readquiet.com/"},
+{"@type":"ListItem","position":9,"name":"pdf2ereader","url":"https://pdf2ereader.com/"},
+{"@type":"ListItem","position":10,"name":"PDF24","url":"https://tools.pdf24.org/en/pdf-to-epub"},
+{"@type":"ListItem","position":11,"name":"CloudConvert","url":"https://cloudconvert.com/"}]}</script>
 """,
         [
             ("What is the best free PDF to EPUB converter?",
              "For a PDF that already has text, Calibre gives the most control and is free, but it is a desktop install. "
-             "Convert2EPUB, EpubCC and pdf2ereader convert text PDFs free in the browser with no page limit. For a scanned "
-             "book, pick one with OCR built in: ftak EPUB converts the first 20 scanned pages free and a whole book for "
-             "$5 once, with chapters and a table of contents; EpubCC does one scanned PDF a day free."),
+             "ftak EPUB converts text PDFs free up to 2,000 pages, and Convert2EPUB, EpubCC, QuickCatPDF and pdf2ereader convert "
+             "text PDFs free too. On the same 10 public PDFs, ftak EPUB came out clean on 8. For a scanned book, pick one with "
+             "OCR built in: ftak EPUB converts the first 20 scanned pages free and a whole book for $3 or $5 once; EpubCC "
+             "does one scanned PDF a day free."),
             ("Which PDF to EPUB converter works on scanned books?",
-             "One that runs OCR as part of the conversion: ftak EPUB, EpubCC, RifflePages and Convert2EPUB do OCR, paragraphs "
-             "and chapters in one pass. Calibre and pdf2ereader have no OCR. PDF24 needs its separate OCR tool first."),
+             "One that runs OCR as part of the conversion: ftak EPUB, EpubCC, QuickCatPDF, BoostPDF, ReadQuiet, RifflePages and "
+             "Convert2EPUB do OCR, paragraphs and chapters in one pass. Calibre and pdf2ereader have no OCR. PDF24 needs its separate OCR tool first."),
             ("Can I convert a scanned PDF to EPUB in one step?",
              "Yes. On ftak EPUB you drop the scan in, OCR runs on every page, and you get an EPUB with real paragraphs "
              "and a chapter list. The first 20 pages are free with no account."),
             ("Which converters keep chapters and a table of contents?",
-             "ftak EPUB, Calibre, Convert2EPUB, EpubCC, RifflePages and pdf2ereader all build a table of contents, from the "
+             "ftak EPUB, Calibre, Convert2EPUB, EpubCC, QuickCatPDF, BoostPDF, ReadQuiet, RifflePages and pdf2ereader all build a table of contents, from the "
              "PDF's bookmarks or its headings. Generic file converters often don't say."),
             ("Do online PDF to EPUB converters keep my file?",
-             "Server converters receive the PDF. ftak EPUB never saves it and deletes the EPUB after download, an hour "
-             "at most. EpubCC deletes the EPUB an hour after first download; RifflePages deletes files after 24 hours. Calibre and pdf2ereader never receive your file at all."),
+             "Server converters receive the PDF. ftak EPUB never saves it and deletes the EPUB 10 minutes after download, an hour "
+             "at most. EpubCC deletes the EPUB an hour after first download; RifflePages deletes files after 24 hours. Calibre, QuickCatPDF and pdf2ereader never receive your file at all."),
         ],
         "PDF to EPUB converters compared",
     ),
