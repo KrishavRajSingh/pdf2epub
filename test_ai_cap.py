@@ -43,7 +43,8 @@ def main():
     calls.clear()
     pdf2epub.layer_scan_pages(book(2), "en", "K2")
     pdf2epub.layer_scan_pages(book(4), "en", "")
-    assert calls.count("ai") == 6, calls
+    # (12-12, user) a free reader gets Drive only, never an AI read
+    assert calls.count("ai") == 2 and calls.count("drive") == 4, calls
     # the rebuild of a broken-looking paid text book counts against the same key
     calls.clear()
     pdf2epub.suspect_rebuild(book(4), key="K4")

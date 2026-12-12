@@ -495,7 +495,7 @@ def ai_first():
         pdf2epub._sharp_page, pdf2epub._drive_page = ai, lambda img, lang: LINE + " drive."
         pdf2epub.OPENROUTER_KEY, pdf2epub.DRIVE_REFRESH, pdf2epub.AI_LAYER_PAGES = "k", "r", 3
         pdf2epub.DRIVE_THREADS = 1
-        got = [t for t, _ in pdf2epub.layer_scan_pages(d, "en", "")]
+        got = [t for t, _ in pdf2epub.layer_scan_pages(d, "en", "", paid=True)]
     finally:
         (pdf2epub._sharp_page, pdf2epub._drive_page, pdf2epub.OPENROUTER_KEY, pdf2epub.DRIVE_REFRESH,
          pdf2epub.AI_LAYER_PAGES, pdf2epub.DRIVE_THREADS) = keep
@@ -572,7 +572,7 @@ def blank_page_unread():
         pdf2epub._sharp_page = ai
         pdf2epub.OPENROUTER_KEY, pdf2epub.DRIVE_REFRESH, pdf2epub.DRIVE_THREADS = "k", "", 1
         pdf2epub._AI_DAY.update(d="", n=0)
-        got = [t for t, _ in pdf2epub.layer_scan_pages(d, "en", "")]
+        got = [t for t, _ in pdf2epub.layer_scan_pages(d, "en", "", paid=True)]
     finally:
         pdf2epub._sharp_page, pdf2epub.OPENROUTER_KEY, pdf2epub.DRIVE_REFRESH, pdf2epub.DRIVE_THREADS = keep
     assert got[2] == "" and len(calls) == 2, (got, calls)
@@ -589,7 +589,7 @@ def blank_page_unread():
         pdf2epub._sharp_page, pdf2epub._drive_page = ai2, lambda img, lang: drove.append(1) or "drive junk"
         pdf2epub.OPENROUTER_KEY, pdf2epub.DRIVE_REFRESH, pdf2epub.DRIVE_THREADS = "k", "r", 1
         pdf2epub._AI_DAY.update(d="", n=0)
-        got = [t for t, _ in pdf2epub.layer_scan_pages(_layer_doc(n=2, ink=()), "en", "")]
+        got = [t for t, _ in pdf2epub.layer_scan_pages(_layer_doc(n=2, ink=()), "en", "", paid=True)]
     finally:
         (pdf2epub._sharp_page, pdf2epub._drive_page, pdf2epub.OPENROUTER_KEY, pdf2epub.DRIVE_REFRESH,
          pdf2epub.DRIVE_THREADS) = keep

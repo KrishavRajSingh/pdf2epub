@@ -810,7 +810,9 @@ AI_LAYER_PAGES = 600  # ponytail (11-28): ~$0.0012 a page; a $1 layer book past 
 # ponytail (12-12, user): free previews only (~$2.40 a day), so a bot uploading scans can't run up the bill.
 # Paid books skip it: a busy free day must not send a buyer's book to Drive; AI_KEY_PAGES and
 # AI_LAYER_PAGES bound what one buyer can cost
-AI_DAY_PAGES = 2000
+# ponytail (12-12, user: "isnt drive ocr and tesseract enough, we will be in loss"): free readers get
+# Tesseract and Drive only, no AI page reads; the budget stays for tests and a later change of mind
+AI_DAY_PAGES = 0
 _AI_DAY = {"d": "", "n": 0}
 # ponytail (12-10): every layer scan got its first 600 pages read by the AI, whoever sent it; two $10 Batch
 # passes then had ~16K AI pages read in a week (Lowe 9,779 = his whole $10) and the $15 key cap ran out.
