@@ -2030,22 +2030,28 @@ def _contents_pages(pages: list[str]) -> set:
             break
         paras = _page_paras(txt)
         nums = [int(m.group(1)) for p in paras if (m := re.match(r"^(\d{1,3})[.):]\s+\S", p.strip()))]
-        if any(_contents_head(p) for p in paras[:8]) or _numbered_run(paras):
+        # (Jon 12-11, Trap Door) an essay's endnotes run 1, 2, 3 ... too: their lines are citations, a
+        # contents page's are titles. Numbered lines mostly over 70 letters are notes
+        numd = [q for q in paras if re.match(r"^\d{1,3}[.)]\s", q.strip())]
+        notes = len(numd) >= 3 and sorted(len(q) for q in numd)[len(numd) // 2] > 70
+        if any(_contents_head(p) for p in paras[:8]) or _numbered_run(paras) and not notes:
             got.add(i)
         elif i - 1 in got and paras:
             dotted = sum(bool(LEADER.search(p)) and len(p) <= 120 for p in paras)
             # ponytail (anotherlevl 12-12, Thinking, Fast and Slow): an ebook-made contents has no page
             # numbers or leaders; its next pages ("15. Linda: Less is More" ... "38.") went in as text
             # and only 14 of 50 entries were read. A page whose numbering goes on from the last is one
+            # (Jon 12-11, Trap Door) the next page lists its page numbers apart, as a column of bare numbers
+            folios = sum(bool(re.fullmatch(r"\d{1,3}", q.strip())) for q in paras)
             if dotted >= 4 and dotted * 3 >= len(paras) or last and len(nums) >= 3 and nums[0] == last + 1 \
-                    and nums == sorted(nums):
+                    and nums == sorted(nums) or folios >= 5 and folios * 4 >= len(paras):
                 got.add(i)
         if i in got and nums:
             last = nums[-1]
     return got
 
 
-def _contents_entries(pages: list[str]) -> list:
+def _contents_entries(pages: list[str], bylines: list | None = None) -> list:
     """Entries of the printed contents page in printed order, as (squashed key, title) pairs:
     ("Future Perfect", 'CHAPTER 1 "Not even..."', "INDEX"). Empty when the book has none or it
     lists under 3 entries."""
@@ -2069,6 +2075,10 @@ def _contents_entries(pages: list[str]) -> list:
                 j += 1
             lines[k:j] = [" ".join(lines[k:j])]
         k += 1
+    titled = _byline_titles(lines)
+    if bylines is not None and titled is not lines:
+        bylines.append(True)  # an edited volume: titles with their authors under them
+    lines = titled
     num = [bool(ENTRY_NUM.match(t)) for t in lines]
     named = [t for t in lines if any(c.isalpha() for c in ENTRY_NUM.sub("", t))]
     numbered = sum(num) >= 5 and sum(num) * 2 >= len(named)
@@ -2094,6 +2104,73 @@ def _contents_entries(pages: list[str]) -> list:
         if len(_squash(body)) >= 3 and all(_squash(body) != k for k, _ in got):
             got.append((_squash(body), body))
     return got if len(got) >= 3 else []
+
+
+TITLE_WORDS = {"THE", "OF", "TO", "A", "AN", "FOR", "ON", "AT", "FROM", "BY", "IS", "NOT", "OR", "IN", "INTO", "AS"}
+FRONT_BACK = re.compile(r"(?:SERIES\s+)?(?:PREFACE|FOREWORD|INTRODUCTION|ACKNOWLEDG\w*|CONTRIBUTORS|INDEX|NOTES|"
+                        r"BIBLIOGRAPHY|REFERENCES|AFTERWORD|EPILOGUE|PROLOGUE|APPENDIX|GLOSSARY|"
+                        r"PUBLICATION\s+HISTORY|DIRECTOR'?S\s+FOREWORD|EDITOR'?S\s+NOTE)\b")
+
+
+def _byline(t: str) -> bool:
+    """A contents line that names the authors: "TREVA ELLISON", "REINA GOSSETT, ERIC A. STANLEY,",
+    "CHE GOSSETT AND JULIANA HUXTABLE IN CONVERSATION", "ROUNDTABLE PARTICIPANTS: LEXI ADSIT,"."""
+    letters = [c for c in t if c.isalpha()]
+    if not letters or any(c.islower() for c in letters) or FRONT_BACK.match(t.strip()):
+        return False
+    if re.search(r"\bIN CONVERSATION\b|PARTICIPANTS:|MODERATOR:", t):
+        return True
+    words = re.findall(r"[A-Z][A-Z'.\u2019-]*", t)
+    return 1 <= len(words) <= 8 and not any(w in TITLE_WORDS for w in words)
+
+
+def _byline_titles(lines: list[str]) -> list[str]:
+    """An edited volume's contents: each title (often "Title:" + subtitle line, or over two lines) with
+    its authors in capitals under it. Returns the titles only, subtitles joined; other contents as is.
+
+    ponytail (Jon 12-11, Trap Door): every author line was an entry too, so the author under each essay's
+    title opened a chapter of its own, and "KNOWN UNKNOWNS:" lost its subtitle. Used only when 5+
+    titles in a row-pattern carry a byline, so plain contents pages (title per line) are untouched."""
+    kinds, out = [], []
+    for t in lines:
+        if not any(c.isalpha() for c in t) or re.fullmatch(r"[ivxlcdmIVXLCDM]{1,7}|/?\s*[ivxlc]{1,7}", t.strip()) \
+                or re.fullmatch(r"[a-z]{1,6}", t.strip()):
+            continue  # page numbers; a scrap of the facing page ("ving")
+        prev = kinds[-1] if kinds else ""
+        if prev == "T" and out[-1].rstrip().endswith(":"):
+            out[-1] = out[-1].rstrip() + " " + t.strip()  # "KNOWN UNKNOWNS:" / "AN INTRODUCTION TO TRAP DOOR"
+            continue
+        if prev == "A" and t.upper() == t and (out[-1].rstrip().endswith((",", ";"))
+                                                or re.match(r"(?:AND|WITH|IN CONVERSATION|MODERATOR)\b", t.strip())
+                                                or len(t.split()) == 1 and not FRONT_BACK.match(t.strip())):
+            out[-1] = out[-1].rstrip() + " " + t.strip()  # the byline goes on ("GRACE" / "DUNHAM")
+            continue
+        kinds.append("A" if prev == "T" and _byline(t) else "T")
+        out.append(t.strip())
+    if kinds.count("A") < 5 or kinds.count("A") * 3 < kinds.count("T"):
+        return lines
+    titles, k = [], 0
+    while k < len(out):
+        if kinds[k] == "A":
+            k += 1
+            continue
+        t = out[k]
+        # a title over two lines: two title lines in a row where only the second has its byline
+        while k + 2 < len(out) and kinds[k + 1] == "T" and kinds[k + 2] == "A" and t.upper() != t \
+                and out[k + 1].upper() != out[k + 1] and not t.endswith((".", "?", "!")):
+            t, k = t + " " + out[k + 1], k + 1
+        titles.append(t)
+        k += 1
+    return titles
+
+
+def _entry_title(text: str, entries: list) -> str:
+    """The contents entry this page title is, in the contents' own words; "" when none or unsure."""
+    k = _squash(text)
+    for key, title in entries or []:
+        if key == k or len(k) >= 5 and key.startswith(k) and (text.rstrip().endswith(":") or len(k) >= 12):
+            return title
+    return ""
 
 
 def _join_title_lines(paras: list[str], entries: list) -> list[str]:
@@ -2225,6 +2302,10 @@ def _in_contents(para: str, keys: set) -> bool:
     # ponytail: a two-line entry read as one ("THE STORY OF ANNETTE THE WOMAN WITH THE") or a page
     # title longer than its entry ("THE WOMAN WITH THE 'OILY EYES'" for "THE WOMAN WITH THE"), 11-24
     if len(k) >= 12 and any(len(c) >= 12 and (c.startswith(k) or k.startswith(c)) for c in keys):
+        return True
+    # (Jon 12-11, Trap Door) "PROXIMITY:" over "ON THE WORK OF MARK AGUHAR": a title line ending in a colon
+    # is the first half of its entry, however short
+    if para.rstrip().endswith(":") and len(k) >= 5 and any(c.startswith(k) for c in keys):
         return True
     # ponytail: Ageless Spine's contents page spells "Acknowlegements" and "Forward" while the
     # pages say ACKNOWLEDGMENTS and FOREWORD (11-22); a near spelling of a whole entry counts
@@ -2418,7 +2499,11 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
     # next entry opens it wherever it sits, and a short line naming the open entry is its page foot.
     # Latin books keep the rules above (regression suite); their spreads are split before OCR.
     entries = _contents_entries(pages) if not latin else []
-    joins = _contents_entries(pages) if latin and contents else []
+    byl = []
+    joins = _contents_entries(pages, byl) if latin and contents else []
+    # (Jon 12-11) an edited volume's contents name each essay in full: those words title the chapter, and an
+    # entry far out of the contents' order is not it. Other books keep the page's own words (Dream Boats)
+    byline_book = bool(byl)
     nxt = 0
 
     def flush():
@@ -2427,6 +2512,7 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
             cur.clear()
 
     head_page, title_done, open_title, titles = -1, False, "", []
+    last_pos = [-1]  # the last contents entry (by its place in the contents) that opened a chapter
     for i, txt in enumerate(pages):
         if toc and i in toc:
             flush()
@@ -2496,6 +2582,9 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                 continue  # ponytail: "|" and "( |" from column rules and picture borders (11-10)
             if latin and len(para) <= 3 and not any(c.isascii() and c.isalpha() for c in para):
                 continue  # ponytail: a cover's ornament read as "盛" in an English book (11-24)
+            if byline_book and i == head_page and j <= 4 and len(para) <= 90 and para.upper() == para and len(_squash(para)) >= 6 \
+                    and _squash(para) in _squash(open_title) and _squash(para) != _squash(open_title):
+                continue  # "BLACK TRANS WOMEN AND THE POLITICS" / "OF DOCUMENTATION": the subtitle, already in it
             if len(para) <= 50 and i != head_page and all(len(q) <= 50 for q in paras[:j]) \
                     and _same_title(para, open_title):
                 continue  # under the page number and a figure's labels ("Economic", "(moral)")
@@ -2563,7 +2652,10 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                 titles = [t for t in titles if _squash(t) in groups] + [text]
                 placed += 1
                 continue
-            if head and (imprint or text[:1] in "\"\u201c\u2018'" and not contents):
+            if head and byline_book and titles and _squash(titles[-1]) == "index":
+                head = False  # (Jon 12-11) "Guild of the Brave Poor Things, UK, 250": an index line
+            if head and (imprint or text[:1] in "\"\u201c\u2018'" and (not contents or byline_book)):
+                # (Jon 12-11, Trap Door: '"The Labor of Werqing It: ...," 23-38' in Publication History)
                 # ponytail: Signal to Noise (11-23): the cover's and copyright page's "ISBN 0-380-...",
                 # "AVON BOOKS, INC.", "WCD 10 9 8 7 6 5 4 3 2 1" and the back-cover review quote
                 # '"A BRAVE NEW VISION..."' were chapters. A page with an ISBN or the printer's line
@@ -2580,6 +2672,18 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                     else:
                         cur.append(("p", text))  # the rest of a title page: author, publisher
                     continue
+                # (Jon 12-11, Trap Door) the contents' spelling, subtitle included: "CAUTIOUS LIVING:" on the
+                # page is "Cautious Living: Black Trans Women and the Politics of Documentation"
+                text = (_entry_title(text, joins) if byline_book else "") or text
+                if byline_book and any(_same_title(text, t) for t in titles):
+                    continue  # the title again as a later page's running head
+                pos = None if not byline_book else next((n for n, (_, t) in enumerate(joins or []) if t == text and n > last_pos[0]),
+                           next((n for n, (_, t) in enumerate(joins or []) if t == text), None))
+                if pos is not None and pos > last_pos[0] + 4:
+                    cur.append(("p", text))  # "BOARD OF TRUSTEES" mid-book, 20 entries early: not that entry
+                    continue
+                if pos is not None:
+                    last_pos[0] = pos
                 flush()
                 cur.append(("h1", text))
                 head_page, open_title = i, text
@@ -6496,7 +6600,12 @@ def _bm_head(title: str) -> str:
     -> "democracyschildren". ponytail (Jon 11-26, The Political Clinic): the page sets the title, the
     subtitle and "CHAPTER ONE" as separate blocks, none of them the whole bookmark, so 10 of 16
     bookmarks never matched and the contents read "On Good Authority", "Politics of Authority"."""
-    return _bm_norm(BM_LABEL.sub("", title).split(":")[0])
+    # ponytail (Jon 12-11, This Is Not An Atlas): "Mapping Safe Passages. Real-Time Interventions at ...",
+    # "A View from Above – Balloon Mapping ...": the page prints the title, the subtitle under it; 36 of 58
+    # bookmarks never matched. Cut at ". " or a spaced dash too, when the part before is a real title
+    t = BM_LABEL.sub("", title)
+    head = re.split(r":|\.\s|\s[\u2013\u2014-]\s", t, maxsplit=1)[0]
+    return _bm_norm(head if len(_bm_norm(head)) >= 8 else t.split(":")[0])
 
 
 def _bm_match(bms: dict, page: int, t: str):
