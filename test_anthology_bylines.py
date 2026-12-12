@@ -69,6 +69,12 @@ def ai_layout():
                          "Cautious Living: Black Trans Women and Documentation", "Proximity: On the Work of Mark Aguhar",
                          "Spiderwomen", "Dynamic Static"], heads
     print("ok anthology bylines, AI layout")
+    # the same page read again: every row its own paragraph (12-13 live run)
+    ps2 = list(ps)
+    ps2[2] = ps2[2].replace("\n", "\n\n")
+    heads2 = [t for c in pdf2epub.ocr_chapters(ps2) for k, t in c if k == "h1" and t != "THE BOOK"]
+    assert heads2[:6] == heads[:6], heads2
+    print("ok anthology bylines, rows apart")
 
 
 if __name__ == "__main__":

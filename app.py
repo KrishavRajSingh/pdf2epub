@@ -2045,7 +2045,7 @@ def _contents_pages(pages: list[str]) -> set:
             folios = sum(bool(re.fullmatch(r"\d{1,3}", q.strip())) for q in paras)
             # or the AI's "135 One from the Vaults:" ... "339 All Terror, All Beauty": page numbers going up
             pnums = [int(m.group(1)) for q in paras if (m := re.match(r"(\d{1,3})\s+[A-Z]", q.strip()))]
-            if len(pnums) >= 5 and pnums == sorted(pnums) and len(pnums) * 2 >= len(paras):
+            if len(pnums) >= 5 and pnums == sorted(pnums) and len(pnums) * 4 >= len(paras):  # rows apart too
                 folios = max(folios, len(paras))
             if dotted >= 4 and dotted * 3 >= len(paras) or last and len(nums) >= 3 and nums[0] == last + 1 \
                     and nums == sorted(nums) or folios >= 5 and folios * 4 >= len(paras):
