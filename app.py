@@ -7092,7 +7092,9 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
     raw = await f.read()
     kb_in = len(raw) // 1024
     # ponytail: a worker killed for memory leaves no log line, so note the size before the heavy work
-    event("start", request, kb=kb_in, paid=bool(key))
+    # ponytail (12-12, K L, $5 one-book, 758-page scan): a ?paid= purchase logged paid=false, so the deploy
+    # guard (scripts/paid_busy.py) saw no paid job and two redeploys killed the book 28 and 50 min in
+    event("start", request, kb=kb_in, paid=bool(key or request.query_params.get("paid") or free))
     def work():
         nonlocal author  # ponytail: reassigned from the PDF metadata below
         # ponytail: ?paid=CHECKOUT_ID is the $5 one-book, converted on the spot by the converter

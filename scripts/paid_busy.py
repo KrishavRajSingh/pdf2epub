@@ -9,7 +9,9 @@ Usage: tail -n 4000 conversions.log | python3 scripts/paid_busy.py [now-iso]
 import json, sys
 from datetime import datetime, timedelta, timezone
 
-MAX_MIN = 45  # ponytail: = the proxy timeout; a 345-page scan beside another book ran 15+ min (11-25). Older = dead job
+# ponytail: a 345-page scan beside another book ran 15+ min (11-25); a 758-page paid scan read for 51 min
+# before its EPUB was built (12-12, killed by a deploy the 45-min window let through). Older = dead job
+MAX_MIN = 120
 
 
 def busy(lines, now):

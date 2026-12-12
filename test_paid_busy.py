@@ -20,7 +20,8 @@ def main():
         L("10", ev="start", v="done1", paid=True), L("12", ok=True, v="done1", err=""),  # finished
         L("44", ev="start", v="buyer", paid=True),                                        # running: the 11-24 case
         L("45", ev="start", v="free1", paid=False),                                       # free jobs never block
-        L("01", ev="start", v="old", paid=True),                                          # 49 min old, dead job
+        json.dumps({"t": "2026-11-24T00:40:00+00:00", "ev": "start", "v": "old", "paid": True}),  # 130 min old, dead
+        L("00", ev="start", v="long", paid=True),       # 50 min: a 758-page paid scan still reading (12-12)
         L("40", ev="start", v="two", paid=True), L("41", ok=False, v="two", err="crash x"),
         L("42", ev="start", v="two", paid=True),                                          # second book of a batch, running
         L("46", ev="checkout_click", v="buyer"),                                          # ev lines are not results
@@ -28,7 +29,7 @@ def main():
         L("48", ev="start", v="", paid=True), L("48", ok=True, v="", err=""),                                          # ev lines are not results
     ]
     got = pb.busy(lines, now)
-    assert got == ["-", "buyer", "two"], got
+    assert got == ["-", "buyer", "long", "two"], got
     # the batch page retries a book once when a restart cut it (502 / job lost / network), instead of skipping it
     import os, tempfile
     os.environ.setdefault("LOG_DIR", tempfile.mkdtemp())
@@ -36,6 +37,13 @@ def main():
     import app as a
     land = TestClient(a.app).get("/?k=x").text
     assert "why:'batch-retry'" in land and "[502,503].includes(st)" in land, "batch retry missing"
+    # a $5 one-book purchase (?paid=CHECKOUT) logs its start as paid, or the guard cannot see it (12-12)
+    import pymupdf
+    d = pymupdf.open(); d.new_page().insert_text((72, 72), "hello"); pdf = d.tobytes()
+    TestClient(a.app).post("/convert?paid=chk-test", files={"f": ("b.pdf", pdf, "application/pdf")})
+    starts = [json.loads(x) for x in (Path(os.environ["LOG_DIR"]) / "conversions.log").read_text().splitlines()
+              if '"ev": "start"' in x]
+    assert starts and starts[-1]["paid"] is True, starts[-1:]
     print("ok paid_busy")
 
 
