@@ -6147,6 +6147,11 @@ def _blocks(doc):
     # page before the article repeats its own title; they came out as two junk chapters.
     skip = max((k for k in range(min(3, len(doc))) if OFFPRINT.search(doc[k].get_text("text"))), default=-1)
     in_refs, ref = False, None  # inside a reference list: [page, y, size, lines] of the open entry
+    # ponytail (12-12, Thinking, Fast and Slow + Pro Git): a line at the top of the next page (inside the 60 pt
+    # head band) came out before the entry still open from the page above, so "Pull Request #3 and Issue
+    # #3..." landed after the next page's first line and "and endless patience." moved into Notes. Such
+    # lines wait here until the open entry is out
+    after_ref = []
     # ponytail: a printed contents page ("THE BODY<tab>19") points at page numbers an e-book does not
     # have; with a bookmark outline the EPUB's own contents replaces it (Paramattha 11-21, 4 pages)
     # ponytail: Bloomsbury sets "Filters\u2002 108" with an en space, not a tab: 3 tabs a page, the
@@ -6259,6 +6264,8 @@ def _blocks(doc):
                         if ref is None or lb[0] - left < 4:
                             if ref:
                                 yield ref[0], ref[1], round(ref[2], 1), _join(ref[3])
+                                yield from after_ref
+                                after_ref = []
                             ref = [i, lb[1], size, [txt]]
                         else:
                             ref[2] = max(ref[2], size)
@@ -6266,9 +6273,13 @@ def _blocks(doc):
                     continue
             if ref and not edge:
                 yield ref[0], ref[1], round(ref[2], 1), _join(ref[3])
-                ref = None
+                yield from after_ref
+                ref, after_ref = None, []
             for y0, size, lines in _paragraphs(rows, b["bbox"], ocr):
-                yield i, y0, round(size, 1), _join(lines)
+                if ref and edge:
+                    after_ref.append((i, y0, round(size, 1), _join(lines)))
+                else:
+                    yield i, y0, round(size, 1), _join(lines)
             if REFS_HEAD.fullmatch(" ".join(r[0] for r in rows)):
                 in_refs = True
             # ponytail (Jon 11-26): a back-of-book index hangs like a reference list (a wrapped entry
@@ -6283,6 +6294,7 @@ def _blocks(doc):
             yield i, ph.y0, -1.0, (_fig_bytes(page.get_pixmap(dpi=SCAN_FIG_DPI, clip=ph)), "")
     if ref:
         yield ref[0], ref[1], round(ref[2], 1), _join(ref[3])
+    yield from after_ref
 
 def _suspect(chapters, pages: int) -> str:
     """Why this book's structure looks broken, or "" when it looks fine.
