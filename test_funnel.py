@@ -774,3 +774,10 @@ def test_headline_split():
 
 if __name__ == "__main__":
     test_headline_split()
+
+
+def test_fazier_badge_on_home():
+    # 12-13: Fazier's free launch needs its badge on our homepage
+    from fastapi.testclient import TestClient
+    import app as A
+    assert "fazier.com/api/v1//public/badges/launch_badges.svg" in TestClient(A.app).get("/").text

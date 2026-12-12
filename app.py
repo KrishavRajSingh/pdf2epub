@@ -3405,6 +3405,8 @@ __ALT__
     <input id="kin" name="k" pattern="[0-9A-Za-z_-]{6,64}" required autocomplete="off" style="font:inherit;padding:4px 6px;width:15em">
     <button type="submit" style="font:inherit">Use key</button>
   </form>
+  <!-- ponytail: Fazier free launch requires this badge on the homepage (12-13); removing it can delist us -->
+  <p style="margin-top:10px"><a href="https://fazier.com" target="_blank" rel="noopener"><img src="https://fazier.com/api/v1//public/badges/launch_badges.svg?badge_type=launched&theme=light" width="120" alt="Fazier badge" loading="lazy"></a></p>
 </footer>
 </div><script>
 __TRACK__const drop=document.getElementById('drop'),fi=document.getElementById('file'),
