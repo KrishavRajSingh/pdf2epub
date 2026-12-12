@@ -3419,6 +3419,8 @@ let PN='__FREEOCR__';
   msg.className='ok';msg.textContent='Done. '+p.name.replace(/\.pdf$/i,'')+'.epub downloaded.'}
  catch(e){msg.className='err';if(e.status===502)msg.textContent='That conversion is gone (over an hour old). Upload it again.';else msg.innerHTML=failHtml(e)}
  go.disabled=false})();
+function freePart(kind,n,f){window.capKind=kind;window.capPages=n;window.capName=(f&&f.name)||'book';
+ PN='__FREEOCR__';ev('preview_auto',{why:kind});go.disabled=false;return convert(true)}
 async function convert(preview){
  const f=fi.files[0];
  if(!f){msg.className='err';msg.textContent='Choose a PDF first.';return}
@@ -3450,9 +3452,15 @@ async function convert(preview){
   if(!preview&&(lc[0]==='pages'||lc[0]==='ocr'||lc[0]==='layer')){window.capKind=lc[0];window.capPages=+lc[1]||0;window.capName=(f&&f.name)||'book';
    PN=lc[0]==='pages'?'2,000':'__FREEOCR__';ev('preview_auto',{why:lc[0]});preview=true}
   if(preview&&window.capKind){window.previewDone=true;msg.className='';
-   msg.innerHTML=window.capKind==='layer'?pitchLayer(window.capPages):window.capKind==='ocr'?pitchOcr(window.capPages):pitchPages(window.capPages);ev('pitch',{why:window.capKind+'-seen'})}}
+   msg.innerHTML=window.capKind==='layer'?pitchLayer(window.capPages):window.capKind==='ocr'?pitchOcr(window.capPages):pitchPages(window.capPages);ev('pitch',{why:window.capKind+'-seen'})}
+  if(window.previewDone)try{msg.scrollIntoView({block:'center',behavior:'smooth'})}catch(x){}}
  catch(e){mailAsk(false);msg.className='err';msg.innerHTML=failHtml(e);ev('fail',{status:String(e.status||'net')});
   const n=+(e.message.match(/\((\d+) here\)/)||[])[1]||0;
+  // 12-12 (P-scan-free20, r/ebooks u/Ahura_Maxda: "How can I see these 20 free page?"): the scan wall says the
+  // first __FREEOCR__ pages are free, but a full run only got the 402 and the buy buttons. Now a walled scan
+  // converts its free part straight away and the pitch comes under the downloaded preview. Text over 2,000 stays hard.
+  const sk=e.status===402&&/text layer \(/.test(e.message)?'layer':(e.status===402&&/scanned PDF \(/.test(e.message)?'ocr':'');
+  if(sk&&!preview&&!window.FREE&&!K)return freePart(sk,n,f);
   const cap=e.status===413&&!K?'pages':(e.status===402&&/scanned/.test(e.message)?'ocr':'');
   // over the limit on a full run: convert the free part straight away instead of asking first
   if(!preview){window.capPages=n;window.capName=(f&&f.name)||'book'}

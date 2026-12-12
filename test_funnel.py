@@ -476,7 +476,8 @@ def main():
                        ("/it/", "Rimborso se il risultato non va bene."),
                        ("/nl/", "Geld terug als het niet goed is.")):
         page = client.get(path).text
-        assert "return convert(true)" not in page and 'id="preview"' not in page, path
+        # 12-12: scans get their free __FREEOCR__ pages on the wall (freePart), the text wall stays hard
+        assert 'id="preview"' not in page and "freePart(sk,n,f)" in page and "e.status===413&&!K){msg.className='';msg.innerHTML=pitchPages(n)" in page, path
         assert "if(preview)fd.append('preview','1')" in page and "pitchPages(n)" in page, path
         assert word in page, (path, word)
 
