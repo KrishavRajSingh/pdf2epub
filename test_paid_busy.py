@@ -28,6 +28,8 @@ def main():
         L("47", ev="start", v="", paid=True),                                             # API job, no visitor id
         L("48", ev="start", v="", paid=True), L("48", ok=True, v="", err=""),                                          # ev lines are not results
     ]
+    lines += [L("30", ev="start", v="crash", paid=True),                               # died, no result
+              L("46", ev="start", v="crash", paid=True), L("47", ok=True, v="crash", err="")]  # re-run, done
     got = pb.busy(lines, now)
     assert got == ["-", "buyer", "long", "two"], got
     # the batch page retries a book once when a restart cut it (502 / job lost / network), instead of skipping it

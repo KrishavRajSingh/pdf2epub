@@ -28,7 +28,9 @@ def busy(lines, now):
         if r.get("ev") == "start" and r.get("paid"):
             open_jobs.setdefault(v, []).append(t)
         elif "ok" in r and not r.get("ev") and open_jobs.get(v):
-            open_jobs[v].pop(0)  # oldest open job of this visitor got its result
+            # a result: a visitor's older starts with none died (worker crash; batches are in jobs_busy.py).
+            # Jobs with no visitor id are many callers at once: only the latest start is paired
+            open_jobs[v].pop() if v == "-" else open_jobs[v].clear()
     cut = now - timedelta(minutes=MAX_MIN)
     return sorted(v for v, ts in open_jobs.items() if any(t >= cut for t in ts))
 
