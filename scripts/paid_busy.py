@@ -11,7 +11,9 @@ from datetime import datetime, timedelta, timezone
 
 # ponytail: a 345-page scan beside another book ran 15+ min (11-25); a 758-page paid scan read for 51 min
 # before its EPUB was built (12-12, killed by a deploy the 45-min window let through). Older = dead job
-MAX_MIN = 120
+# (12-12 later) jobs are now read from the app itself (scripts/jobs_busy.py, up to 3 h); this log check only
+# covers direct conversions, which the proxy cuts at 45 min. 120 here held a deploy 20 min for crashed jobs
+MAX_MIN = 50
 
 
 def busy(lines, now):

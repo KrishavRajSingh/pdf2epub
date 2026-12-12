@@ -20,8 +20,8 @@ def main():
         L("10", ev="start", v="done1", paid=True), L("12", ok=True, v="done1", err=""),  # finished
         L("44", ev="start", v="buyer", paid=True),                                        # running: the 11-24 case
         L("45", ev="start", v="free1", paid=False),                                       # free jobs never block
-        json.dumps({"t": "2026-11-24T00:40:00+00:00", "ev": "start", "v": "old", "paid": True}),  # 130 min old, dead
-        L("00", ev="start", v="long", paid=True),       # 50 min: a 758-page paid scan still reading (12-12)
+        json.dumps({"t": "2026-11-24T01:50:00+00:00", "ev": "start", "v": "old", "paid": True}),  # 60 min old, dead
+        L("05", ev="start", v="long", paid=True),       # 45 min in, still running
         L("40", ev="start", v="two", paid=True), L("41", ok=False, v="two", err="crash x"),
         L("42", ev="start", v="two", paid=True),                                          # second book of a batch, running
         L("46", ev="checkout_click", v="buyer"),                                          # ev lines are not results
