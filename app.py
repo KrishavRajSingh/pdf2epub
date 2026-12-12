@@ -1906,6 +1906,22 @@ def _page_paras(txt: str) -> list[str]:
 
 
 FOLIO = re.compile(r"[\dIVXLCivxlc]{1,4}")
+# ponytail (K L 12-12, Essentials of Treasury Management): a formula or table row Drive read as figures only
+# ("$8,000 $3,400", "= 2.35", "$ 9,200", "(1,500)", "75%"); a bare page number ("286") is none of these
+NUM_DATA = re.compile(r"[$€£¥]\s?\d|=\s*[$€£¥(]?\d|\d\s?%|\d{1,3}(?:,\d{3})+|\d\.\d")
+# ponytail (K L 12-12): "©2016 ASSOCIATION FOR FINANCIAL PROFESSIONALS. ALL RIGHTS RESERVED." is 68 characters
+# and stayed on 699 pages while running heads were looked for up to 50
+HEAD_MAX = 80
+
+
+def _head_len_ok(q: str) -> bool:
+    """Short enough to be a running head or page foot. Past 50 characters only a CAPS or © line
+    (a Telugu body line of 72 repeated on every page of a test book is text)."""
+    if len(q) <= 50:
+        return True
+    letters = [c for c in q if c.isalpha()]
+    return len(q) <= HEAD_MAX and ("©" in q or bool(letters) and all(c.isascii() for c in letters)
+                                   and sum(c.isupper() for c in letters) >= 0.8 * len(letters))
 
 
 def _edges(paras: list[str]) -> list[int]:
@@ -2336,7 +2352,7 @@ def _running_heads(pages: list[str]) -> set:
     for txt in pages:
         paras = _page_paras(txt)
         for para in {paras[j] for j in _edges(paras)}:
-            if len(para) <= 50 and not HEAD_WORD.match(para):
+            if _head_len_ok(para) and not HEAD_WORD.match(para):
                 for k in {_head_key(para), _head_first(para)}:
                     if len(k) >= 3:
                         seen[k] += 1
@@ -2361,7 +2377,7 @@ def _head_words(pages: list[str]) -> set:
     for txt in pages:
         paras = _page_paras(txt)
         for para in {paras[j] for j in _edges(paras)}:
-            if len(para) <= 50 and not HEAD_WORD.match(para):
+            if _head_len_ok(para) and not HEAD_WORD.match(para):
                 seen.update(set(_words(para)))
     return {w for w, c in seen.items() if c >= max(3, len(pages) // 10)}
 
@@ -2546,7 +2562,7 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
         # "THE FEASTING" was dropped as a head and "DEAD" stood alone (11-21). Heads sit over text.
         edges = _edges(paras) if any(len(p.split()) >= 8 for p in paras) else []
         placed = 0  # text paragraphs already taken from this page
-        is_head = lambda q: len(q) <= 50 and (_head_key(q) in heads or _head_first(q) in heads
+        is_head = lambda q: _head_len_ok(q) and (_head_key(q) in heads or _head_first(q) in heads
                                               or _mostly_head_words(q, head_words))
         top = _under_folio(paras, chapter_heads)
         imprint = i < _front(pages) and (any(IMPRINT.search(q) for q in paras)
@@ -2585,15 +2601,16 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
             if 0 < j and j in edges and len(para) <= 50 and all(FOLIO.fullmatch(q) for q in paras[:j]) \
                     and any(k in ("p", "h1") and _same_title(para, t) for k, t in cur):
                 continue  # "A FOREWORD" under "viii": the section's head on its next page, not a new chapter
-            if (j in edges and len(para) <= 50 and not entry
+            if (j in edges and _head_len_ok(para) and not entry
                     and (_head_key(para) in heads or _head_first(para) in heads
                          or _mostly_head_words(para, head_words))) or _ornament(para):
                 continue
             if len(para) <= 30 and _head_key(para) in heads and not entry:
                 continue  # ponytail: Drive OCR puts the footer between the columns ("చందమామ", "జూలై 2004", 11-11)
-            if not any(c.isalpha() for c in para):
+            if not any(c.isalpha() for c in para) and not NUM_DATA.search(para):
                 continue  # ponytail: "|" and "( |" from column rules and picture borders (11-10)
-            if latin and len(para) <= 3 and not any(c.isascii() and c.isalpha() for c in para):
+            if latin and len(para) <= 3 and not any(c.isascii() and c.isalpha() for c in para) \
+                    and not NUM_DATA.search(para):
                 continue  # ponytail: a cover's ornament read as "盛" in an English book (11-24)
             if byline_book and i == head_page and j <= 4 and len(para) <= 90 and para.upper() == para and len(_squash(para)) >= 6 \
                     and _squash(para) in _squash(open_title) and _squash(para) != _squash(open_title):
@@ -2701,7 +2718,8 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                 cur.append(("h1", text))
                 head_page, open_title = i, text
                 titles.append(text)
-            elif cur and cur[-1][0] == "p" and ((text[:1].islower() or not latin and _caseless(text[:1]))
+            elif cur and cur[-1][0] == "p" and any(c.isalpha() for c in cur[-1][1]) \
+                    and ((text[:1].islower() or not latin and _caseless(text[:1]))
                                                  and not SENT_END.search(cur[-1][1])
                                                  or re.search(r"[a-z]-$", cur[-1][1]) and text[:1].islower()
                                                  or re.search(r"[A-Za-z]-[a-z]+-$", cur[-1][1]) and text[:1].isupper() and not head
