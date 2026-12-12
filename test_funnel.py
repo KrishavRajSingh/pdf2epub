@@ -6,6 +6,7 @@ import json, os, re, tempfile, time, zipfile
 from pathlib import Path
 
 os.environ["LOG_DIR"] = tempfile.mkdtemp()  # keep the real conversions.log clean
+os.environ["JOB_DIR"] = tempfile.mkdtemp()  # (12-12) /tmp/pdf2epub-jobs is shared by every run on this Mac
 import pymupdf
 from fastapi.testclient import TestClient
 import app as pdf2epub
