@@ -59,5 +59,57 @@ def main():
     print("ok printed contents -> chapters:", heads)
 
 
+def make_ebook_pdf() -> bytes:
+    """anotherlevl 12-12 (Thinking, Fast and Slow): an ebook-made PDF, contents with no page numbers over
+    two pages, numbered chapters under unnumbered "Part I. ..." lines, "Part 1" alone on a page and the
+    part's title alone on the next, chapter 6 named like Part II, sections in heading type."""
+    doc = pymupdf.open()
+    doc.new_page().insert_text((200, 300), "THE RIVER BOOK", fontsize=24)
+    rows = ["Contents", "Introduction", "Part I. Two Shores"] + [f"{i}. {t}" for i, t in enumerate(CH[:4], 1)]
+    more = [f"{i}. {t}" for i, t in enumerate(CH[4:6], 5)] + ["Part II. Long Water", f"6. {CH[6]}", "Notes", "Index"]
+    for page_rows in (rows, more):
+        pg = doc.new_page()
+        for k, r in enumerate(page_rows):
+            pg.insert_text((72, 90 + 24 * k), r, fontsize=16 if r == "Contents" else 11)
+
+    def text_page(title=None, sect=None, extra=""):
+        pg = doc.new_page()
+        y = 90
+        if title:
+            pg.insert_text((72, 60), title, fontsize=18)
+        if sect:
+            pg.insert_text((72, 90), sect, fontsize=14)
+            y = 110
+        pg.insert_textbox(pymupdf.Rect(72, y, 520, 760), extra + BODY, fontsize=11)
+
+    text_page("Introduction")
+    for part, name, chs in (("Part 1", "Two Shores", CH[:6]), ("Part 2", "Long Water", CH[6:])):
+        doc.new_page().insert_text((250, 300), part, fontsize=22)
+        doc.new_page().insert_text((230, 300), name, fontsize=22)
+        for t in chs:
+            text_page(t)
+            text_page(None, "Speaking of " + t)
+    text_page("Notes", None, "1. A note on the shore. ")
+    text_page("Index", None, "bridge 12, river 40. ")
+    assert not doc.get_toc()
+    return doc.tobytes()
+
+
+CH = ["The Long Road North", "A House by the Water", "Winter Comes Early", "What the River Kept",
+      "The Ferryman", "Salt and Iron", "Long Water"]
+
+
+def ebook():
+    doc = pymupdf.open(stream=make_ebook_pdf(), filetype="pdf")
+    chapters = pdf2epub._structure(pdf2epub._text_blocks(doc), doc)
+    heads = [c[0][1] for c in chapters if c and c[0][0] == "h1"]
+    want = ["Introduction", "Part I. Two Shores", *CH[:6], "Part II. Long Water", CH[6], "Notes", "Index"]
+    assert heads[-len(want):] == want, heads
+    secs = [x[1] for c in chapters for x in c if x[0] == "s2"]
+    assert "Speaking of The Ferryman" in secs, secs  # a heading the contents does not list is a section
+    print("ok ebook contents, no page numbers, parts:", len(heads), "chapters")
+
+
 if __name__ == "__main__":
     main()
+    ebook()

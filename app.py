@@ -2002,19 +2002,26 @@ def _contents_pages(pages: list[str]) -> set:
     "CONTENTS" fifth on Ageless Spine's page, under four dotted entries, and its second page has no
     heading at all, so every dotted entry became a chapter (11-22). A page with the heading anywhere
     near the top counts; the page after one counts when its lines are mostly dot-leader entries."""
-    got = set()
+    got, last = set(), 0
     for i, txt in enumerate(pages[: _front(pages) + 3]):
         # ponytail (12-06, Dream Boats): its 2nd contents page was page 16 of a 20-page preview, past
         # the front; a page past it counts only as the next page of a contents page already found
         if i >= _front(pages) and i - 1 not in got:
             break
         paras = _page_paras(txt)
+        nums = [int(m.group(1)) for p in paras if (m := re.match(r"^(\d{1,3})[.):]\s+\S", p.strip()))]
         if any(_contents_head(p) for p in paras[:8]) or _numbered_run(paras):
             got.add(i)
         elif i - 1 in got and paras:
             dotted = sum(bool(LEADER.search(p)) and len(p) <= 120 for p in paras)
-            if dotted >= 4 and dotted * 3 >= len(paras):
+            # ponytail (anotherlevl 12-12, Thinking, Fast and Slow): an ebook-made contents has no page
+            # numbers or leaders; its next pages ("15. Linda: Less is More" ... "38.") went in as text
+            # and only 14 of 50 entries were read. A page whose numbering goes on from the last is one
+            if dotted >= 4 and dotted * 3 >= len(paras) or last and len(nums) >= 3 and nums[0] == last + 1 \
+                    and nums == sorted(nums):
                 got.add(i)
+        if i in got and nums:
+            last = nums[-1]
     return got
 
 
@@ -2031,6 +2038,17 @@ def _contents_entries(pages: list[str]) -> list:
     # two lines, so the number is dropped from the key. When most entries are numbered, only numbered
     # lines (or the line after a bare "V.") are entries: Drive split "THE WOMAN WITH THE / 'OILY EYES'"
     # and "BEING THE SEQUEL TO" off into lines of their own, and "OILY EYES" became a chapter (11-24)
+    # ponytail (anotherlevl 12-12, Thinking, Fast and Slow): "Appendix / A: / Judgment / Under / Uncertainty",
+    # one word a line; joined, it is the title the appendix's own page prints
+    k = 0
+    while k < len(lines):
+        if re.match(r"appendix\b", lines[k], re.I):  # (or "Appendix A: Judgment Under" / "Uncertainty")
+            j = k + 1
+            while j < len(lines) and j - k <= 5 and len(lines[j]) <= 15 and not ENTRY_NUM.match(lines[j]) \
+                    and not BOOK_PART.match(lines[j]):
+                j += 1
+            lines[k:j] = [" ".join(lines[k:j])]
+        k += 1
     num = [bool(ENTRY_NUM.match(t)) for t in lines]
     named = [t for t in lines if any(c.isalpha() for c in ENTRY_NUM.sub("", t))]
     numbered = sum(num) >= 5 and sum(num) * 2 >= len(named)
@@ -2041,8 +2059,11 @@ def _contents_entries(pages: list[str]) -> list:
             continue
         # the title under a bare "V." / "7." is an entry; under a bare page number "232" it is the facing
         # page's text (Humourology-3's contents sit on a spread beside the first story, 11-25)
+        # ("Part I. Two Systems", "Introduction", "Conclusions", "Notes", "Index" carry no number and are
+        # entries all the same: they were all dropped from the numbered Thinking, Fast and Slow, 12-12)
         if numbered and not (num[j] or j and num[j - 1] and re.search(r"[.)]\s*$", lines[j - 1])
-                             and not any(c.isalpha() for c in ENTRY_NUM.sub("", lines[j - 1]))):
+                             and not any(c.isalpha() for c in ENTRY_NUM.sub("", lines[j - 1]))) \
+                and not (len(t) <= 60 and BOOK_PART.match(t)):
             continue
         # ponytail (davehasl19 12-10, The Haunted Omnibus): an anthology's entry is "AUGUST HEAT, W. F. Harvey";
         # the story's page says only "AUGUST HEAT", under the 12-letter prefix rule of _in_contents, so the
@@ -2164,6 +2185,9 @@ def _contents_groups(pages: list[str]) -> set:
     return got if len(got) >= 3 else set()
 
 
+# the parts of a book its contents lists without a number
+BOOK_PART = re.compile(r"(?:part|book|introduction|prologue|preface|foreword|epilogue|afterword|conclusions?|appendix"
+                       r"|appendices|acknowledge?ments|notes|index|bibliography|references|glossary)\b", re.I)
 ENTRY_NUM = re.compile(r"^(?:[IVXL]{1,6}|[0-9]{1,3}|[1Il])[.)]?(?:\s+|$)")
 
 
@@ -6304,6 +6328,13 @@ def _rows(page) -> list[str]:
     return [" ".join(t for _, t in sorted(v)) for _, v in sorted(rows.items())]
 
 
+def _roman(r: str) -> int:
+    """"IV" -> 4."""
+    v = {"i": 1, "v": 5, "x": 10, "l": 50}
+    r = r.lower()
+    return sum(-v[a] if i + 1 < len(r) and v[a] < v[r[i + 1]] else v[a] for i, a in enumerate(r))
+
+
 def _printed_outline(doc) -> list:
     """[(1, title, page index)] read off the book's printed contents page, for a PDF with no outline.
 
@@ -6325,13 +6356,18 @@ def _printed_outline(doc) -> list:
     except Exception:
         entries = []
     if entries and cpages:
-        tops = {}
+        tops, firsts = {}, {}
 
         def top(q):
             if q not in tops:
                 r = [_squash(x) for x in _rows(doc[q])[:8]]
                 tops[q] = set(r) | {a + b for a, b in zip(r, r[1:])}  # a title over two lines
             return tops[q]
+
+        def first(q):
+            if q not in firsts:
+                firsts[q] = {_squash(x) for x in _rows(doc[q])[:3]}
+            return firsts[q]
 
         start = max(cpages) + 1
         skip, skip_ok = set(), set()
@@ -6342,15 +6378,27 @@ def _printed_outline(doc) -> list:
             if len(key) < 4:
                 continue
             lvl = 2 if re.match(r"\d{1,3}\.\d{1,3}\b", title) else 1  # "1.1 What is a program?" sits under chapter 1
+            # ponytail (anotherlevl 12-12): contents "Part I. Two Systems", its page "Part 1" (title on the next page)
+            m = re.match(r"part\s+([ivxl]{1,6}|\d{1,2})\b", title, re.I)
+            alt = m and "part" + str(_roman(m.group(1)) if not m.group(1).isdigit() else int(m.group(1)))
             for q in range(start, n):
                 if q in skip or q not in skip_ok and _toc_like(doc[q].get_text("text")):
                     skip.add(q)  # a contents page past the ones found ("Index" there opened a chapter, Think Stats)
                     continue
                 skip_ok.add(q)
-                if key in top(q) or any(len(key) >= 10 and t.startswith(key) and len(t) <= len(key) + 12
+                # a short title ("Index", "Notes") counts only as one of the first rows: "...Well-Being Index)."
+                # ended a note line 8 rows down and opened the index 27 pages early (anotherlevl 12-12)
+                if len(key) <= 8 and key not in first(q):
+                    pass
+                elif key in top(q) or alt and alt in top(q) or any(len(key) >= 10 and t.startswith(key) and len(t) <= len(key) + 12
                                         for t in top(q)):
-                    out.append((lvl, re.sub(r"^\d{1,3}\.\d{1,3}\.?\s*", "", title) if lvl == 2 else title, q))
                     start = q
+                    # "Part 5" alone, its title "Two Selves" alone on the next page, and chapter 35 "Two Selves"
+                    # on the page after: the part sits on the title's page, the chapters start after it
+                    rest = alt and _squash(re.sub(r"^part\s+\w+[.:]?\s*", "", title, flags=re.I))
+                    if rest and q + 1 < n and _rows(doc[q + 1])[:1] and _squash(_rows(doc[q + 1])[0]) == rest:
+                        q, start = q + 1, q + 2
+                    out.append((lvl, re.sub(r"^\d{1,3}\.\d{1,3}\.?\s*", "", title) if lvl == 2 else title, q))
                     break
         # half the entries found, in order, or it is not this book's contents (an index, a list of plates)
         if len(out) < 3 or len(out) * 2 < len(entries):
@@ -6404,6 +6452,11 @@ def _bm_match(bms: dict, page: int, t: str):
     n = _bm_norm(t)
     if len(n) < 3:
         return None
+    # the printed title of an entry on this very page beats the same words on the next one (anotherlevl
+    # 12-12: Part V's "Two Selves" took chapter 35 "Two Selves", one page on)
+    for e in bms.get(page, []):
+        if not e[3] and len(n) >= 6 and n == e[4] and n != e[2]:
+            return e
     for p in (page, page + 1, page - 1):
         for e in bms.get(p, []):
             if e[3]:
@@ -6908,10 +6961,18 @@ def _structure(blocks, doc):
         elif sz < fn_cut and head_word.match(t) and not re.match(r"(chapter|part|book)\b", t, re.I):
             # ponytail: "Preface" in note type over its notes in the back (Jon 11-26) is no chapter
             cur.append(("p", t))
+        elif printed and cur and head_word.match(t) and len(t) < 120 and not re.match(r"(chapter|part|book)\b", t, re.I):
+            cur.append(("s2", t))  # "Introduction" over the notes in the back, "References": the printed contents lists no such chapter
         elif (head_word.match(t) or ch_title.match(t)) and len(t) < 120:
             in_index[0] = t.strip().lower() == "index" and pno >= len(doc) * 0.6
             flush()
             cur.append(("h1", re.sub(r"^(chapter|part)\s+\|", r"\1 1", t, flags=re.I)))
+        elif printed and cur and len(t) < 120 and not OPEN_END.search(t) and re.search(r"[A-Za-z]{3}", t) \
+                and (title_sz and abs(sz - title_sz) < 0.06 or sz >= h2_cut):
+            # ponytail (anotherlevl 12-12, Thinking, Fast and Slow): the printed contents names the chapters;
+            # a heading it does not list ("Origins", "Speaking of Anchors") is a section of the chapter, not
+            # a chapter: 278 flat contents entries beside the book's 50
+            cur.append(("s2", t))
         elif title_sz and abs(sz - title_sz) < 0.06 and len(t) < 120 and re.search(r"[A-Za-z]{3}", t):
             flush()
             cur.append(("h1", t))
