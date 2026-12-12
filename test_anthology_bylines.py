@@ -75,6 +75,12 @@ def ai_layout():
     heads2 = [t for c in pdf2epub.ocr_chapters(ps2) for k, t in c if k == "h1" and t != "THE BOOK"]
     assert heads2[:6] == heads[:6], heads2
     print("ok anthology bylines, rows apart")
+    # a misread on the title page ("WERGING" for Werqing) still finds its entry, in the contents' spelling
+    ps3 = [p.replace("THE LABOR OF WERQING IT:", "THE LABOR OF WERGING IT:") for p in ps]
+    ps3[1] = ps[1]
+    heads3 = [t for c in pdf2epub.ocr_chapters(ps3) for k, t in c if k == "h1" and t != "THE BOOK"]
+    assert heads3[1] == "The Labor of Werqing It: The Performance of Sir Lady Java", heads3
+    print("ok anthology bylines, misread title")
 
 
 if __name__ == "__main__":

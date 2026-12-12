@@ -2199,6 +2199,12 @@ def _entry_title(text: str, entries: list) -> str:
     for key, title in entries or []:
         if key == k or len(k) >= 5 and key.startswith(k) and (text.rstrip().endswith(":") or len(k) >= 12):
             return title
+    # a misread on the title page: "TRANSCENDER", "1949-2016", "POOR SENOS", "WERGING IT:" (Trap Door 12-13)
+    if len(k) >= 10:
+        best = max(((SequenceMatcher(None, key[:len(k)] if text.rstrip().endswith(":") else key, k).ratio(), title)
+                    for key, title in entries or []), default=(0, ""))
+        if best[0] >= 0.85:
+            return best[1]
     return ""
 
 
@@ -2335,6 +2341,10 @@ def _in_contents(para: str, keys: set) -> bool:
     # (Jon 12-11, Trap Door) "PROXIMITY:" over "ON THE WORK OF MARK AGUHAR": a title line ending in a colon
     # is the first half of its entry, however short
     if para.rstrip().endswith(":") and len(k) >= 5 and any(c.startswith(k) for c in keys):
+        return True
+    # (Trap Door 12-13) "THE LABOR OF WERGING IT:" for "The Labor of Werqing It: ...": a misread letter
+    if para.rstrip().endswith(":") and len(k) >= 10 and any(
+            SequenceMatcher(None, c[:len(k)], k).ratio() >= 0.88 for c in keys):
         return True
     # ponytail: Ageless Spine's contents page spells "Acknowlegements" and "Forward" while the
     # pages say ACKNOWLEDGMENTS and FOREWORD (11-22); a near spelling of a whole entry counts
