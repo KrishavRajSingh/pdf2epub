@@ -151,6 +151,7 @@ LIBRARY_DAYS = 90
 LIBRARY_SHARP = 8000  # pages; ~$12 of model spend at most on a $25 pass
 SHARP_CONF = 90  # ponytail: same cut as scripts/manual_convert.py --gdrive: novels average 86-93, magazines 53-75
 SHARP_MODEL = os.environ.get("SHARP_MODEL", "google/gemini-3.1-flash-lite")
+SHARP_MAX_TOKENS = 2000  # output tokens per page read; a dense printed page is ~1,500
 SHARP_THREADS = 6
 OPENROUTER_KEY = os.environ.get("OPENROUTER_API_KEY", "")
 # Google Drive OCR, free: an OCR-only Google account's refresh token (drive.file scope) on a desktop OAuth client
@@ -588,7 +589,10 @@ def _sharp_page(img: bytes, lang: str) -> str | None:
               "summarize or add anything. Write [?] for a word you cannot read. Ignore handwriting, pen marks, "
               "underlining and margin notes. Write each paragraph as one line, with a blank line between "
               "paragraphs. If the page has no printed text, output nothing. Output only the text.")
-    body = {"model": SHARP_MODEL, "temperature": 0, "reasoning": {"enabled": False},
+    # ponytail (12-12, user "8 usd used, how?"): no output cap; that day 1,980 page reads wrote 4.41M tokens
+    # (2,227 a page, a printed page is 600-1,500) and cost $7.20, 3x the $0.0012 a page AI_LAYER_PAGES assumes.
+    # A page that runs into the cap is a loop ("[?] [?]...", a dot leader): drop it, Drive's text stays
+    body = {"model": SHARP_MODEL, "temperature": 0, "reasoning": {"enabled": False}, "max_tokens": SHARP_MAX_TOKENS,
             "messages": [{"role": "user", "content": [
                 {"type": "text", "text": prompt},
                 {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(img).decode()}}]}]}
@@ -600,6 +604,8 @@ def _sharp_page(img: bytes, lang: str) -> str | None:
                                        {"Authorization": "Bearer " + OPENROUTER_KEY, "Content-Type": "application/json"})
             with urllib.request.urlopen(r, timeout=180) as resp:
                 j = json.load(resp)
+            if j["choices"][0].get("finish_reason") == "length":
+                return None  # ran into the cap: a loop, not a page; one call, no retry
             text = (j["choices"][0]["message"]["content"] or "").strip()
             unread = len(AI_UNREAD.findall(text))
             if text and (AI_NO_TEXT.search(text[:300]) or unread >= 20 and unread * 3 > len(text.split())):
@@ -6010,7 +6016,7 @@ def _read_word_pic(img: bytes) -> str | None:
     prompt = ("This small image is one word or a short phrase printed inside a line of a book, often Greek, "
               "Hebrew or another script. Transcribe it exactly as printed, in its own script with every accent "
               "and breathing mark. Do not translate, transliterate or correct. Output only the text.")
-    body = {"model": SHARP_MODEL, "temperature": 0, "reasoning": {"enabled": False},
+    body = {"model": SHARP_MODEL, "temperature": 0, "reasoning": {"enabled": False}, "max_tokens": 60,
             "messages": [{"role": "user", "content": [
                 {"type": "text", "text": prompt},
                 {"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(img).decode()}}]}]}
