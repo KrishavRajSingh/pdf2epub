@@ -7413,7 +7413,11 @@ def _job_mail_to(jid: str, email: str = "", cid: str = "") -> str:
 
 
 def _job_run(jid: str, work, email: str = "", name: str = "book", cid: str = ""):
-    _job_write(jid, state="running", paid=bool(cid))
+    try:
+        was = bool(json.loads((JOB_DIR / f"{jid}.json").read_text()).get("paid"))
+    except (OSError, ValueError):
+        was = False
+    _job_write(jid, state="running", paid=bool(cid) or was)
     try:
         resp = work()
         (JOB_DIR / f"{jid}.epub").write_bytes(resp.body)
@@ -7435,7 +7439,7 @@ def _job_start(work, email: str = "", name: str = "book", cid: str = "", owner: 
     JOB_DIR.mkdir(parents=True, exist_ok=True)
     _job_sweep()
     jid = secrets.token_urlsafe(18)
-    _job_write(jid, state="queued", paid=bool(cid))
+    _job_write(jid, state="queued", paid=bool(cid or owner))  # a pass key with no checkout is paid too (deploy guard)
     try:
         (JOB_DIR / f"{jid}.name").write_text(name)
         if cid:
