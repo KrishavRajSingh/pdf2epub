@@ -71,7 +71,9 @@ def main():
             if len(order) == 4:
                 break
             time.sleep(0.05)
-        assert sorted(order[:2]) == ["batch-1", "other-buyer"] and sorted(order[2:]) == ["batch-2", "free"], order
+        # finish order is not checked: runner 1 can finish batch-1 and start batch-2 before runner 2 records
+        # other-buyer (12-12: 1 in 6 local runs). The queue order above is the priority check.
+        assert sorted(order) == ["batch-1", "batch-2", "free", "other-buyer"], order
 
         # --- a paid book is mailed to the buyer's Polar email, a free one without email is not
         mailed.clear()

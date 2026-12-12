@@ -53,9 +53,9 @@ is the honest fallback.</p>
 <h2>How often converters get these wrong</h2>
 <p>We ran 10 public PDFs (three novels, two research papers, a Supreme Court opinion, an IRS guide, a NIST
 standard, a magazine and a Fed report) through this converter and through Calibre on its default settings,
-and counted the four defects above. This converter: 8 of 10 books clean. Calibre: 0 of 10. In Calibre's
+and counted the four defects above. This converter: 9 of 10 books clean. Calibre: 0 of 10. In Calibre's
 A Christmas Carol, 1,023 of 1,866 paragraphs stop mid-sentence; its IRS guide kept 342 line-break hyphens.
-<a href="/guides/pdf-to-epub-converters-tested">Full results, and the two books we lose on</a>.</p>
+<a href="/guides/pdf-to-epub-converters-tested">Full results, and the one book we lose on</a>.</p>
 <h2>Scanned PDFs</h2>
 <p>A scan is photos of pages, so the words have to be read with OCR before any of the above can happen.
 Here OCR runs as part of the conversion and the paragraphs and chapters are rebuilt after it. Clean print
@@ -372,7 +372,7 @@ EPUB</a> and <a href="/guides/pdf-to-epub-vs-calibre">this converter vs Calibre<
     "pdf-to-epub-converters-tested": (
         "PDF to EPUB converters tested on 10 public PDFs (December 2026)",
         "We ran our converter, EpubCC, Convert2EPUB, QuickCatPDF, BoostPDF and Calibre 8.5 on 10 public PDFs and counted split paragraphs, "
-        "page numbers, running heads, hyphens and lost text. Full table, the two books where we lose.",
+        "page numbers, running heads, hyphens and lost text. Full table, and the one book where we lose.",
         """
 <style>.tw{overflow-x:auto;margin:18px 0}.tw table{border-collapse:collapse;font-size:14px;min-width:980px}
 .tw th,.tw td{border:1px solid #e4ded2;padding:7px 9px;text-align:left;vertical-align:top;color:#3b3731}
@@ -381,7 +381,7 @@ EPUB</a> and <a href="/guides/pdf-to-epub-vs-calibre">this converter vs Calibre<
 WandPDF used in <a href="https://wandpdf.com/pdf-to-epub-converters-tested" rel="nofollow">their own
 test</a> (novels, research papers, a Supreme Court opinion, a tax guide, a standard, a magazine, a
 central-bank report), converted each one, and counted the defects that make an ebook annoying to read.</p>
-<p><b>Result: 8 of 10 books came out clean with this converter. EpubCC: 1 of 10. Convert2EPUB: 2 of 7. QuickCatPDF: 0 of 10. BoostPDF: 3 of 9. Calibre 8.5: 0 of 10.</b></p>
+<p><b>Result: 9 of 10 books came out clean with this converter. EpubCC: 1 of 10. Convert2EPUB: 2 of 7. QuickCatPDF: 0 of 10. BoostPDF: 3 of 9. Calibre 8.5: 0 of 10.</b></p>
 <p><a class="cta" href="/?s=seo-bench">Try it on your own PDF</a></p>
 <div class="tw"><table>
 <tr><th>Book</th><th>Pages</th><th>This site</th><th>EpubCC</th><th>Convert2EPUB</th><th>QuickCatPDF</th><th>BoostPDF</th><th>Calibre 8.5</th></tr>
@@ -393,15 +393,15 @@ central-bank report), converted each one, and counted the defects that make an e
 <tr><td>Sentence-BERT (research paper)</td><td>11</td><td class="ok">clean</td><td>split paragraphs, page numbers, running heads</td><td>split paragraphs, page numbers, running heads, hyphens</td><td>split paragraphs, running heads, hyphens</td><td>page numbers, running heads</td><td>lines not joined, running heads, hyphens</td></tr>
 <tr><td>NIST SP 800-63B (standard)</td><td>80</td><td class="ok">clean</td><td>split paragraphs, page numbers, running heads, broken symbols</td><td>split paragraphs, page numbers, broken symbols</td><td>split paragraphs, page numbers, broken symbols</td><td>not run (free limit reached)</td><td>lines not joined, page numbers, running heads, hyphens, broken symbols</td></tr>
 <tr><td>303 Creative v. Elenis (Supreme Court)</td><td>70</td><td class="ok">clean</td><td>split paragraphs, lost text, broken symbols</td><td>split paragraphs, page numbers, running heads, lost text, broken symbols</td><td>split paragraphs, running heads, lost text</td><td>split paragraphs, running heads, lost text</td><td>lines not joined, page numbers, running heads, hyphens, broken symbols</td></tr>
-<tr><td>Full Circle Magazine #200</td><td>67</td><td>lost text (4%)</td><td>lines not joined</td><td>not run: free mode asks for 77 credits</td><td>lines not joined, running heads, hyphens, text turned into headings</td><td>split paragraphs, page numbers, text turned into headings</td><td>lines not joined, running heads, hyphens</td></tr>
-<tr><td>Fed Financial Stability Report, Apr 2024</td><td>69</td><td>lost text (3.4%)</td><td>split paragraphs, page numbers, text turned into headings</td><td>not run: free mode asks for 36 credits</td><td>split paragraphs, page numbers, running heads, hyphens, text turned into headings</td><td>split paragraphs, page numbers, text turned into headings</td><td>lines not joined, page numbers, running heads, hyphens</td></tr>
+<tr><td>Full Circle Magazine #200</td><td>67</td><td class="ok">clean</td><td>lines not joined</td><td>not run: free mode asks for 77 credits</td><td>lines not joined, running heads, hyphens, text turned into headings</td><td>split paragraphs, page numbers, text turned into headings</td><td>lines not joined, running heads, hyphens</td></tr>
+<tr><td>Fed Financial Stability Report, Apr 2024</td><td>69</td><td>lost text (3%)</td><td>split paragraphs, page numbers, text turned into headings</td><td>not run: free mode asks for 36 credits</td><td>split paragraphs, page numbers, running heads, hyphens, text turned into headings</td><td>split paragraphs, page numbers, text turned into headings</td><td>lines not joined, page numbers, running heads, hyphens</td></tr>
 </table></div>
 <p style="font-size:13px">Run on 5 December 2026 (Convert2EPUB's Standard mode re-run on 12 December 2026, signed in with its 30 free
 credits: same results as on 27 November; for the magazine, LLaMA and the Fed report its free mode now asks for
 more credits than that, so they weren't run. EpubCC's free converter, BoostPDF and QuickCatPDF, which converts inside your browser, on 12 December 2026;
 BoostPDF's free plan stopped after 9 files, so it has no NIST result). Calibre with
 default settings (<code>ebook-convert book.pdf book.epub</code>), the engine many online converters run.
-This site with the same code that runs on the converter. OCR off: all 10 PDFs already have text.</p>
+This site re-run on 12 December 2026 with the same code that runs on the converter. OCR off: all 10 PDFs already have text.</p>
 <h2>What the defects look like on a Kindle</h2>
 <ul>
 <li><b>Lines not joined / split paragraphs.</b> Each printed line, or each page, becomes its own paragraph,
@@ -414,10 +414,13 @@ middle of a sentence, once per printed page.</li>
 <li><b>Lost text.</b> Words in the PDF that never reach the EPUB.</li>
 </ul>
 <h2>Where we lose</h2>
-<p>On the three novels BoostPDF matches us: clean on all three. Beyond that, two books, and we'd rather say so. In the magazine and the Fed report we drop about 4% of the words:
-labels inside charts, "Source:" notes under them, and some sidebar headlines in the magazine. Calibre, EpubCC,
-QuickCatPDF and BoostPDF keep those words, as loose lines between paragraphs. If your PDF is a magazine or a report full of
-charts, check the sidebars. We're working on it, and this table changes when it's fixed.</p>
+<p>On the three novels BoostPDF matches us: clean on all three. Beyond that, one book, and we'd rather say so. In the
+Fed report we drop 3% of the words: the "Source:" line under each chart, labels inside charts and tables, and two
+footnotes. The report's own text is all there. Calibre, EpubCC, QuickCatPDF and BoostPDF keep those words, as loose
+lines between paragraphs. If your PDF is a report full of charts and you need the chart credits, check them. We're
+working on it, and this table changes when it's fixed.</p>
+<p>The magazine is fixed since the 5 December run, which dropped whole news items from its multi-column pages
+(about 4% of the words). The same code now keeps them.</p>
 <p>Two books we lost on the first run, on 28 November, are fixed: the Supreme Court opinion's running
 heads (they sit lower on the page than most books') and the boxes in place of bullets.</p>
 <h2>How we counted</h2>
