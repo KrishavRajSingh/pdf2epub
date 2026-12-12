@@ -2003,7 +2003,7 @@ CONTENTS_FOLIO = re.compile(r"^\s*(?:[ivxlc]{1,6}|\d{1,3})\s+|\s+(?:[ivxlc]{1,6}
 
 
 def _contents_head(para: str) -> bool:
-    p = para.strip()
+    p = re.sub(r"\s*/\s*", " ", para.strip())  # "CONTENTS / vii", "vi / CONTENTS" (Jon 12-11, Trap Door)
     if re.fullmatch(r"(?:\w ){3,}\w", p):
         p = p.replace(" ", "")  # ponytail (12-06, Dream Boats): a head set letter-spaced, "C O N T E N T S"
     for _ in range(3):
@@ -2043,6 +2043,10 @@ def _contents_pages(pages: list[str]) -> set:
             # and only 14 of 50 entries were read. A page whose numbering goes on from the last is one
             # (Jon 12-11, Trap Door) the next page lists its page numbers apart, as a column of bare numbers
             folios = sum(bool(re.fullmatch(r"\d{1,3}", q.strip())) for q in paras)
+            # or the AI's "135 One from the Vaults:" ... "339 All Terror, All Beauty": page numbers going up
+            pnums = [int(m.group(1)) for q in paras if (m := re.match(r"(\d{1,3})\s+[A-Z]", q.strip()))]
+            if len(pnums) >= 5 and pnums == sorted(pnums) and len(pnums) * 2 >= len(paras):
+                folios = max(folios, len(paras))
             if dotted >= 4 and dotted * 3 >= len(paras) or last and len(nums) >= 3 and nums[0] == last + 1 \
                     and nums == sorted(nums) or folios >= 5 and folios * 4 >= len(paras):
                 got.add(i)
@@ -2075,10 +2079,15 @@ def _contents_entries(pages: list[str], bylines: list | None = None) -> list:
                 j += 1
             lines[k:j] = [" ".join(lines[k:j])]
         k += 1
-    titled = _byline_titles(lines)
-    if bylines is not None and titled is not lines:
-        bylines.append(True)  # an edited volume: titles with their authors under them
-    lines = titled
+    # (Jon 12-11) the AI sets a contents entry as one paragraph of rows ("ix SERIES PREFACE\nJOHANNA BURTON"),
+    # which _page_paras joins into one line: the rows are read raw to find the bylines
+    rows = [r.strip() for i in sorted(_contents_pages(pages)) for r in pages[i].split("\n")
+            if r.strip() and len(r) <= 120 and not _contents_head(r)]
+    titled = _byline_titles(rows)
+    if titled is not rows:
+        lines = titled
+        if bylines is not None:
+            bylines.append(True)  # an edited volume: titles with their authors under them
     num = [bool(ENTRY_NUM.match(t)) for t in lines]
     named = [t for t in lines if any(c.isalpha() for c in ENTRY_NUM.sub("", t))]
     numbered = sum(num) >= 5 and sum(num) * 2 >= len(named)
@@ -2132,7 +2141,11 @@ def _byline_titles(lines: list[str]) -> list[str]:
     title opened a chapter of its own, and "KNOWN UNKNOWNS:" lost its subtitle. Used only when 5+
     titles in a row-pattern carry a byline, so plain contents pages (title per line) are untouched."""
     kinds, out = [], []
-    for t in lines:
+    # the AI writes an entry as one paragraph: "ix SERIES PREFACE\nJOHANNA BURTON", "135 One from the Vaults:\n..."
+    split = [re.sub(r"^(?:[ivxlcIVXLC]{1,7}|\d{1,3})\s+(?=\S)", "", x.strip()) for t in lines for x in t.split("\n")]
+    for t in split:
+        if _contents_head(t):
+            continue
         if not any(c.isalpha() for c in t) or re.fullmatch(r"[ivxlcdmIVXLCDM]{1,7}|/?\s*[ivxlc]{1,7}", t.strip()) \
                 or re.fullmatch(r"[a-z]{1,6}", t.strip()):
             continue  # page numbers; a scrap of the facing page ("ving")

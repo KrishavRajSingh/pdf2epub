@@ -52,5 +52,25 @@ def main():
     print("ok anthology bylines:", len(got), "chapters")
 
 
+def ai_layout():
+    """The AI sets each contents entry as one paragraph of rows with its page number in front, the last
+    page ends in "CONTENTS / vii", and the title page sets title and subtitle in one paragraph."""
+    ps = pages()
+    rows = lambda es, n0: "\n\n".join(f"{n0 + 8 * k} " + "\n".join(x for x in e if x) for k, e in enumerate(es))
+    ps[1] = "CONTENTS\n\n" + rows(ESSAYS[:3], 1) + "\n\nv / CONTENTS"
+    ps[2] = rows(ESSAYS[3:], 25) + "\n\n61 PUBLICATION HISTORY\n63 INDEX\n\nCONTENTS / vii"
+    for n, p in enumerate(ps):
+        for t, sub, *_ in ESSAYS:
+            if sub and p.startswith(t.upper() + "\n\n" + sub.upper()):
+                ps[n] = p.replace(t.upper() + "\n\n" + sub.upper(), t.upper() + "\n" + sub.upper(), 1)
+    heads = [t for c in pdf2epub.ocr_chapters(ps) for k, t in c if k == "h1" and t != "THE BOOK"]
+    assert heads[:6] == ["Known Unknowns: An Introduction to the Book",
+                         "The Labor of Werqing It: The Performance of Sir Lady Java",
+                         "Cautious Living: Black Trans Women and Documentation", "Proximity: On the Work of Mark Aguhar",
+                         "Spiderwomen", "Dynamic Static"], heads
+    print("ok anthology bylines, AI layout")
+
+
 if __name__ == "__main__":
     main()
+    ai_layout()
