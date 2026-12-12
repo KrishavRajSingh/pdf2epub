@@ -2742,7 +2742,9 @@ def _lint_later(pdf: bytes, epub_bytes: bytes, ref: str, pages: int):
     def run():
         try:
             from scripts.epub_lint import lint
-            with tempfile.TemporaryDirectory() as d:
+            # ignore_cleanup_errors: a test exits while this daemon thread still writes; its cleanup traceback
+            # failed test_job_priority and blocked deploys (12-12, 12-13)
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
                 pp, ep = Path(d) / "in.pdf", Path(d) / "out.epub"
                 pp.write_bytes(pdf)
                 ep.write_bytes(epub_bytes)
