@@ -162,6 +162,8 @@ def textbook_contents():
     assert ("part", "CHAPTER 1 Role of Treasury") in hs and ("part", "CHAPTER 2 Payments") in hs, f"FAIL chapters: {hs}"
     assert ("part", "Index") in hs and not any("285" in t or "See" in t for t in names), f"FAIL index: {hs}"
     assert not any(t.startswith(("II. THE ROLE", "A. Scope", "CHAPTER 2: PAYMENTS")) for t in names), f"FAIL junk: {hs}"
+    body = [t for ch in pdf2epub.ocr_chapters(pages) for k, t in ch if k == "p"]
+    assert not any(t.startswith("CHAPTER 2: PAYMENTS") for t in body), "FAIL chapter running head kept in the text"
     print("ok textbook chapters open on their opener page, parts and the index are one entry each")
 
 

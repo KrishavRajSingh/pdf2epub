@@ -2894,6 +2894,7 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
     head_page, title_done, open_title, titles = -1, False, "", []
     index_pages, index_open = _index_pages(pages) if latin else set(), False
     openers, mini_contents = _chapter_openers(pages) if latin else ({}, set())
+    chapter_head = None  # the open chapter's running head, "CHAPTER 4: PAYMENT SYSTEMS"
     last_pos = [-1]  # the last contents entry (by its place in the contents) that opened a chapter
     for i, txt in enumerate(pages):
         if toc and i in toc:
@@ -2918,6 +2919,8 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
             flush()
             cur.append(("part", openers[i]))
             head_page, open_title = i, openers[i]
+            cw = re.findall(r"[^\W_]+", openers[i])
+            chapter_head = re.compile(r"\W*".join(map(re.escape, cw)) + r"\b\W*", re.I) if len(cw) >= 3 else None
             titles.append(openers[i])
             continue
         if i in mini_contents:
@@ -2947,6 +2950,14 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
         imprint = i < _front(pages) and (any(IMPRINT.search(q) for q in paras)
                                          or bool(paras) and bool(ALSO_BY.match(paras[0])))
         for j, para in enumerate(paras):
+            if chapter_head and HEAD_WORD.match(para):
+                # (K L 12-13) "CHAPTER 4: PAYMENT SYSTEMS" over every page of chapter 4 (84 such lines in the book),
+                # sometimes glued to the line under it ("CHAPTER 2: LEGAL ... ENVIRONMENT b. Depository ...")
+                hm = chapter_head.match(para)
+                if hm:
+                    para = para[hm.end():].strip()
+                    if not para:
+                        continue
             fm = FIG_MARK.fullmatch(para)
             if fm:
                 if int(fm.group(1)) < len(page_figs):
