@@ -361,8 +361,45 @@ def paid_checkout(cid: str, product_id: str) -> bool:
             fh.write(f"{cid} {product_id}\n")
     except OSError:
         pass
-    event("paid", None, checkout_id=cid, product=product_id)  # ponytail: once per checkout, the file dedupes
+    event("paid", None, checkout_id=cid, product=product_id, **_paid_source())  # ponytail: once per checkout, the file dedupes
     return True
+
+
+def _paid_source(hours: float = 3) -> dict:
+    """Which channel a sale came from: the last checkout click in the hours before it, plus that
+    visitor's first tagged visit. Polar returns no visitor id, so the click is the join (12-13:
+    18 sales had no source)."""
+    try:
+        lines = LOG.read_text().splitlines()[-20000:]
+    except OSError:
+        return {}
+    now = datetime.now(timezone.utc)
+    click = None
+    for line in reversed(lines):
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        if (now - datetime.fromisoformat(r.get("t", ""))).total_seconds() > hours * 3600:
+            break
+        if r.get("ev") == "checkout_click":
+            click = r
+            break
+    if not click:
+        return {}
+    v, first = click.get("v") or "", ""
+    if v:
+        for line in lines:
+            if v in line:
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                if r.get("v") == v and r.get("ref"):
+                    first = r["ref"].split("|")[0]
+                    break
+    return {"src": (click.get("ref") or "").split("|")[0][:60], "src_first": first[:60],
+            "src_v": v, "src_cc": click.get("cc", ""), "src_offer": click.get("offer", "")}
 
 
 def _holiday_paid(product: str) -> int:

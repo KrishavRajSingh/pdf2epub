@@ -781,3 +781,31 @@ def test_fazier_badge_on_home():
     from fastapi.testclient import TestClient
     import app as A
     assert "fazier.com/api/v1//public/badges/launch_badges.svg" in TestClient(A.app).get("/").text
+
+
+def test_paid_source_from_last_click(tmp_path=None):
+    # 12-13: a sale must say which channel it came from (last checkout click + first tagged visit)
+    import json, tempfile
+    from datetime import datetime, timezone, timedelta
+    from pathlib import Path
+    import app as A
+    old = A.LOG
+    A.LOG = Path(tempfile.mkdtemp()) / "conversions.log"
+    now = datetime.now(timezone.utc)
+    rows = [{"t": (now - timedelta(hours=5)).isoformat(), "v": "abcdefgh12", "ref": "post-ebooks-free|x"},
+            {"t": (now - timedelta(minutes=9)).isoformat(), "ev": "checkout_click", "v": "abcdefgh12",
+             "ref": "|https://epub.ftak.net/shelf", "cc": "GB", "offer": "holiday"}]
+    A.LOG.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    try:
+        s = A._paid_source()
+        assert s["src_first"] == "post-ebooks-free" and s["src_v"] == "abcdefgh12" and s["src_cc"] == "GB", s
+        A.LOG.write_text(json.dumps({**rows[1], "t": (now - timedelta(hours=4)).isoformat()}) + "\n")
+        assert A._paid_source() == {}, "a click 4 h old is not this sale"
+    finally:
+        A.LOG = old
+
+
+if __name__ == "__main__":
+    test_fazier_badge_on_home()
+    test_paid_source_from_last_click()
+    print("ok fazier badge + paid source")
