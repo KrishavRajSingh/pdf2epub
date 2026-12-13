@@ -81,6 +81,14 @@ def ai_layout():
     heads3 = [t for c in pdf2epub.ocr_chapters(ps3) for k, t in c if k == "h1" and t != "THE BOOK"]
     assert heads3[1] == "The Labor of Werqing It: The Performance of Sir Lady Java", heads3
     print("ok anthology bylines, misread title")
+    # Drive OCR: the byline on the subtitle's row ("... of Sir Lady Java TREVA ELLISON"); without the split
+    # the Werqing and Cautious Living entries ran together and both essays had no chapter (12-13)
+    ps4 = list(ps)
+    ps4[1] = ps4[1].replace("The Performance of Sir Lady Java\nTREVA ELLISON", "The Performance of Sir Lady Java TREVA ELLISON")
+    assert ps4[1] != ps[1]
+    heads4 = [t for c in pdf2epub.ocr_chapters(ps4) for k, t in c if k == "h1" and t != "THE BOOK"]
+    assert heads4[:3] == heads[:3], heads4
+    print("ok anthology bylines, byline on the subtitle row")
 
 
 if __name__ == "__main__":

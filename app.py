@@ -2375,6 +2375,19 @@ def _byline_titles(lines: list[str]) -> list[str]:
     kinds, out = [], []
     # the AI writes an entry as one paragraph: "ix SERIES PREFACE\nJOHANNA BURTON", "135 One from the Vaults:\n..."
     split = [re.sub(r"^(?:[ivxlcIVXLC]{1,7}|\d{1,3})\s+(?=\S)", "", x.strip()) for t in lines for x in t.split("\n")]
+    # Drive OCR sets the byline on the subtitle's row: "... of Sir Lady Java TREVA ELLISON" (Trap Door 12-13)
+    rows = []
+    for t in split:
+        w = t.split()
+        n = 0
+        while n < len(w) and w[-1 - n].upper() == w[-1 - n] and any(c.isalpha() for c in w[-1 - n]):
+            n += 1
+        head = " ".join(w[:len(w) - n])
+        if n >= 2 and any(c.islower() for c in head) and _byline(" ".join(w[len(w) - n:])):
+            rows += [head, " ".join(w[len(w) - n:])]
+        else:
+            rows.append(t)
+    split = rows
     for t in split:
         if _contents_head(t):
             continue
@@ -2415,9 +2428,9 @@ def _entry_title(text: str, entries: list) -> str:
     for key, title in entries or []:
         if key == k or len(k) >= 5 and key.startswith(k) and (text.rstrip().endswith(":") or len(k) >= 12):
             return title
-    # a misread on the title page: "TRANSCENDER", "1949-2016", "POOR SENOS", "WERGING IT:" (Trap Door 12-13)
+    # a misread on the title page: "TRANSCENDER", "1949-2016", "POOR SENOS", "WERGING ITE" (Trap Door 12-13)
     if len(k) >= 10:
-        best = max(((SequenceMatcher(None, key[:len(k)] if text.rstrip().endswith(":") else key, k).ratio(), title)
+        best = max(((max(SequenceMatcher(None, key[:len(k)], k).ratio(), SequenceMatcher(None, key, k).ratio()), title)
                     for key, title in entries or []), default=(0, ""))
         if best[0] >= 0.85:
             return best[1]
@@ -2877,6 +2890,9 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
             head = HEAD_WORD.match(text) or (latin and _caps_head(text) and (not placed or cur and cur[-1][0] == "h1"
                                                      or len(text.split()) >= 2)) \
                 or (stories and NUMBERED.match(text))
+            if contents and byline_book and not _in_contents(text, contents) and len(text) <= 120 \
+                    and text.upper() == text and all(len(q) <= 50 for q in paras[:j]) and _entry_title(text, joins):
+                contents = contents | {_squash(text)}  # "THE LABOR OF WERGING ITE": a misread title, its entry is near
             if contents:
                 # ponytail: the book's own contents page says what the chapters are. Without it an
                 # intro "Future Perfect" (not CAPS) was no chapter, while a frontispiece caption and
