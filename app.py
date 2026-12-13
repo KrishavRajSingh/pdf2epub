@@ -77,6 +77,10 @@ OCR_THREADS = 4  # ponytail: tesseract is a subprocess, so threads run it in par
 FIG_MAX_PX = 2000  # ponytail: long side cap; 3x renders of a full page are ~1850x2400
 JOB_DIR = Path(os.environ.get("JOB_DIR", "/tmp/pdf2epub-jobs"))  # ponytail: /tmp is shared by both uvicorn workers
 JOB_TTL = 3600  # an unfetched epub is deleted after an hour
+# ponytail (12-13, user "ok"): a paid book is kept 7 days on the data volume, so the mailed link still works the next
+# morning and after a deploy (JOB_DIR is the container's /tmp); a 758-page scan takes an hour to make again
+KEEP_DIR = Path(os.environ.get("LOG_DIR", ".")) / "books"
+KEEP_DAYS = 7
 JOB_MAX_RUN = 6 * 3600  # ponytail: the longest a job may run (2,000-page OCR); the page polls this long
 GOT_GRACE = 600  # ponytail: a re-click or a phone download manager re-fetch within 10 min still gets the file (11-08: 200 then 404 x2)
 RESEND_KEY = os.environ.get("RESEND_API_KEY", "")
@@ -7813,6 +7817,12 @@ def _job_write(jid: str, **state):
 def _job_sweep():
     now = time.time()
     try:
+        for f in KEEP_DIR.iterdir():
+            if now - f.stat().st_mtime > KEEP_DAYS * 86400:
+                f.unlink(missing_ok=True)
+    except OSError:
+        pass
+    try:
         for f in JOB_DIR.iterdir():
             age = now - f.stat().st_mtime
             if f.suffix == ".got" and age > GOT_GRACE:
@@ -7826,15 +7836,30 @@ def _job_sweep():
         pass
 
 
+def _keep_book(jid: str, data: bytes):
+    """A paid book's copy for KEEP_DAYS, served by /job/{jid}/epub once the job's own file is gone."""
+    try:
+        KEEP_DIR.mkdir(parents=True, exist_ok=True)
+        (KEEP_DIR / f"{jid}.epub").write_bytes(data)
+        try:
+            (KEEP_DIR / f"{jid}.name").write_text((JOB_DIR / f"{jid}.name").read_text())
+        except OSError:
+            pass
+    except OSError as e:
+        print(f"keep: {e}", flush=True)
+
+
 def _mail_link(jid: str, to: str, name: str):
     """Mail the download link if the tab was closed: the epub is still here MAIL_AFTER seconds later."""
     time.sleep(MAIL_AFTER)
     if not (JOB_DIR / f"{jid}.epub").exists() or (JOB_DIR / f"{jid}.got").exists():
         return  # ponytail: downloaded in the tab already, no mail
+    kept = (KEEP_DIR / f"{jid}.epub").exists()
     body = (f"Your EPUB of {name} is ready:\n\nhttps://epub.ftak.net/job/{jid}/epub\n\n"
-            "The link works once and for about an hour after the conversion finished, then the file is deleted. "
-            "If it has expired, upload the PDF again.\n\nReply to this email if anything looks wrong.\n\n"
-            "Krishav, ftak EPUB")
+            + (f"The link works for {KEEP_DAYS} days, as often as you like. " if kept else
+               "The link works once and for about an hour after the conversion finished, then the file is deleted. "
+               "If it has expired, upload the PDF again.")
+            + "\n\nReply to this email if anything looks wrong.\n\nKrishav, ftak EPUB")
     ok, err = _send_mail(to, f"Your EPUB is ready: {name}", body)
     if ok:
         event("link_mailed", None, job=jid[:6], sender=ok)
@@ -7865,6 +7890,8 @@ def _job_run(jid: str, work, email: str = "", name: str = "book", cid: str = "")
         resp = work()
         (JOB_DIR / f"{jid}.epub").write_bytes(resp.body)
         _job_write(jid, state="done", cap=resp.headers.get("x-cap", ""))
+        if bool(cid) or was:
+            _keep_book(jid, resp.body)
         # ponytail (12-12): paid books always go by mail too (the buyer's Polar email), so "you can close this
         # tab" is true; _mail_link still skips the mail when the tab already downloaded it
         to = _job_mail_to(jid, email, cid)
@@ -8013,6 +8040,13 @@ async def job_email(jid: str, request: Request):
 def job_file(jid: str):
     p = _job_path(jid, "epub")
     if not p.exists():
+        kept = KEEP_DIR / f"{jid}.epub"
+        if re.fullmatch(r"[\w-]{6,40}", jid) and kept.exists():
+            try:
+                name = (KEEP_DIR / f"{jid}.name").read_text()
+            except OSError:
+                name = "book.pdf"
+            return FileResponse(kept, media_type="application/epub+zip", headers={"Content-Disposition": _epub_disp(name)})
         raise HTTPException(404, "no such job")
 
     got = _job_path(jid, "got")
