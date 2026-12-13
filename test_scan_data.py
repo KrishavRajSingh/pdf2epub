@@ -142,7 +142,31 @@ def exhibits_as_pictures():
     print("ok formulas and ruled tables on a layer scan come out as pictures in place, prose pages none")
 
 
+def textbook_contents():
+    """K L (12-13): chapters open on "CHAPTER 14" / title over their section list; parts list their chapters;
+    the index's "term, 285-286" rows are no chapters."""
+    prose = " ".join(PROSE) + "."
+    pages = ["CONTENTS\n\nCHAPTER 1: ROLE OF TREASURY.. 3\n\nI. Introduction.. 3\n\nCHAPTER 2: PAYMENTS.. 9"]
+    pages += ["PART I\n\nIntroduction\n\nCHAPTER 1\n\nRole of Treasury"]
+    for n, name in ((1, "Role of Treasury"), (2, "Payments")):
+        pages.append(f"CHAPTER {n}\n\n{name}\n\nI. INTRODUCTION\n\nII. THE ROLE\n\nA. Scope\n\nB. Duties\n\nIII. SUMMARY")
+        pages += [f"CHAPTER {n}: {name.upper()}\n\n{prose}\n\n{prose}\n\n{10 + k}" for k in range(8)]
+    rows = ["current ratio, 285-286", "cash, 12, 40", "high-yield bonds, 133, 554n9", "FX. See foreign exchange",
+            "float", "days' inventory, 287-288", "debt, 130", "equity, 548-554", "leases, 543", "loans, 61",
+            "money market, 110-112", "NWC, 286"]
+    pages += ["\n\n".join(rows)] * 4
+    pages = [prose] * 12 + pages  # the index sits in the book's second half
+    hs = [(k, t) for ch in pdf2epub.ocr_chapters(pages) for k, t in ch if k in ("h1", "part")]
+    names = [t for _, t in hs]
+    assert ("part", "PART I Introduction") in hs, f"FAIL part: {hs}"
+    assert ("part", "CHAPTER 1 Role of Treasury") in hs and ("part", "CHAPTER 2 Payments") in hs, f"FAIL chapters: {hs}"
+    assert ("part", "Index") in hs and not any("285" in t or "See" in t for t in names), f"FAIL index: {hs}"
+    assert not any(t.startswith(("II. THE ROLE", "A. Scope", "CHAPTER 2: PAYMENTS")) for t in names), f"FAIL junk: {hs}"
+    print("ok textbook chapters open on their opener page, parts and the index are one entry each")
+
+
 if __name__ == "__main__":
     numbers_kept()
     long_foot_dropped()
     exhibits_as_pictures()
+    textbook_contents()

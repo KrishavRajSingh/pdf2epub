@@ -2286,6 +2286,77 @@ def _leader_strip(p: str) -> str:
     return LEADER.sub("", SPACED_LEADER.sub("", p))
 
 
+# "current ratio, 285-286", "high-yield (junk) bonds, 133, 554, 554n9"; a table's "$ 1,600" is no page reference
+INDEX_ROW = re.compile(r"[A-Za-z)\]],\s*\d{1,4}[A-Za-z]?(\s*[-–]\s*\d{1,4})?(n\d+)?"
+                       r"(,\s*\d{1,4}[A-Za-z]?(\s*[-–]\s*\d{1,4})?(n\d+)?)*\.?$|\. See (also )?[A-Za-z]")
+
+
+def _index_pages(pages: list[str]) -> set:
+    """Pages of a back-of-book index: most lines are "term, 285-286" or "term. See other term"."""
+    def hit(txt):
+        paras = _page_paras(txt)
+        return len(paras) >= 10 and sum(bool(INDEX_ROW.search(q)) and len(q) <= 160 for q in paras) >= 0.4 * len(paras)
+    # the index is one run of pages at the book's end; blank or short pages (an ad, a back cover) may close it
+    end = len(pages)
+    while end > 0 and len(_page_paras(pages[end - 1])) < 10 and end > len(pages) - 8:
+        end -= 1
+    start, miss = end, 0
+    while start > len(pages) // 2:
+        if hit(pages[start - 1]):
+            start, miss = start - 1, 0
+        elif miss < 1 and start - 2 >= 0 and hit(pages[start - 2]):
+            start, miss = start - 2, 1  # one weak page ("small-value transfer systems" sub-entries) inside it
+        else:
+            break
+    return set(range(start, end)) if end - start >= 3 else set()
+
+
+SECTION_ROW = re.compile(r"([IVXL]{1,5}|[A-Z]|\d{1,2})\.\s+\S")  # "II. PURPOSE OF ...", "A. Simplicity", "1. ..."
+
+
+def _chapter_openers(pages: list[str]) -> tuple[dict, set]:
+    """({page: "CHAPTER 14 Cash Flow Forecasting"}, pages that only carry on the opener's list of sections).
+    An opener: "CHAPTER 14" + title (one paragraph or two) on top of a list of the chapter's sections, little prose.
+    A printed contents line ("CHAPTER 19: LONG-TERM INVESTMENTS..") ends in dots and does not match."""
+    openers, more = {}, set()
+    for i, txt in enumerate(pages):
+        paras = _page_paras(txt)
+        if len(paras) < 4:
+            continue
+        m = re.fullmatch(r"(chapter\s+(?:\d{1,3}|[IVXLC]{1,6}))(?:[:.]?\s+(.{3,80}))?", paras[0].strip(), re.I)
+        if not m:
+            continue
+        title, rest = m.group(2), paras[1:]
+        if not title:
+            title, rest = paras[1].strip(), paras[2:]
+        if not 3 <= len(title) <= 80 or re.search(r"(\.{2,}|\d)\s*$", title) or SECTION_ROW.match(title):
+            continue
+        rows = [q for q in rest if not _head_key(q).startswith("chapter")]
+        listed = sum(bool(SECTION_ROW.match(q)) and len(q.split()) <= 20 for q in rows)
+        if rows and listed >= 3 and listed >= 0.6 * len(rows):
+            openers[i] = f"{m.group(1).upper().replace('  ', ' ')} {title}"
+            k = i + 1  # the list runs over: a page of section rows (under its running head) is still the list
+            while k < len(pages):
+                ps = [q for q in _page_paras(pages[k]) if len(q.split()) > 0]
+                body = [q for q in ps[1:] if not (FOLIO.fullmatch(q) or "©" in q)] if ps else []
+                row = lambda q: (bool(SECTION_ROW.match(q)) or q[:9].upper() == "APPENDIX ") and len(q.split()) <= 20
+                if len(body) >= 3 and sum(map(row, body)) >= 0.7 * len(body):
+                    more.add(k)
+                    k += 1
+                else:
+                    break
+    for i, txt in enumerate(pages):  # a part's divider page: "PART IV" + title over "CHAPTER 10" / title rows
+        paras = _page_paras(txt)
+        m = paras and re.fullmatch(r"(part\s+(?:\d{1,2}|[IVX]{1,5}))(?:[:.]?\s+(.{3,80}))?", paras[0].strip(), re.I)
+        if not m or i in openers:
+            continue
+        title, rest = (m.group(2), paras[1:]) if m.group(2) else ((paras[1].strip(), paras[2:]) if len(paras) > 1 else ("", []))
+        chap = sum(bool(re.match(r"chapter\s+(\d{1,3}|[IVXLC]{1,6})\b", q, re.I)) for q in rest)
+        if title and chap >= 1 and all(len(q.split()) <= 14 or FOLIO.fullmatch(q) for q in rest):
+            openers[i] = f"{m.group(1).upper()} {title}"
+    return openers, more
+
+
 def _contents_pages(pages: list[str]) -> set:
     """Indexes of the printed contents pages in the front of the book. ponytail: Drive OCR put
     "CONTENTS" fifth on Ageless Spine's page, under four dotted entries, and its second page has no
@@ -2792,6 +2863,10 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
     chapter_heads = _chapter_heads(pages)
     contents = _contents_keys(pages)
     contents_pages = _contents_pages(pages)
+    # (K L 12-13) a contents page with no dotted rows ("VI. Summary.", "Appendix 18.1: ...") between two that have
+    # them is the contents too; its rows were the book's first chapters
+    contents_pages |= {k for a in contents_pages for b in contents_pages if 1 < b - a <= 5
+                       and all(k not in contents_pages for k in range(a + 1, b)) for k in range(a + 1, b)}
     groups = _contents_groups(pages)
     head_words = _head_words(pages)
     stories = _story_numbers(pages)
@@ -2817,6 +2892,8 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
             cur.clear()
 
     head_page, title_done, open_title, titles = -1, False, "", []
+    index_pages, index_open = _index_pages(pages) if latin else set(), False
+    openers, mini_contents = _chapter_openers(pages) if latin else ({}, set())
     last_pos = [-1]  # the last contents entry (by its place in the contents) that opened a chapter
     for i, txt in enumerate(pages):
         if toc and i in toc:
@@ -2834,8 +2911,29 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
         # a "CHAPTER 1" running head under the page number is no chapter title either (Jon, 11-23)
         paras = _drop_caps(_page_paras(txt), lambda q: _head_key(q) in heads or _head_first(q) in heads
                            or bool(chapter_heads) and bool(HEAD_WORD.match(q)))
+        if i in openers:
+            # (K L 12-13, Essentials of Treasury Management) each chapter opens on "CHAPTER 14" / "Cash Flow
+            # Forecasting" over its own list of sections, which made a chapter of every section line while the
+            # 21 chapters never opened. The chapter is a contents entry, its sections nest under it
+            flush()
+            cur.append(("part", openers[i]))
+            head_page, open_title = i, openers[i]
+            titles.append(openers[i])
+            continue
+        if i in mini_contents:
+            continue  # the opener's list of sections, run over onto the next page
         if i in contents_pages:
             continue  # ponytail: the printed contents page; its "CHAPTER 1 ..." lines became chapters (11-21)
+        if i in index_pages:
+            # (K L 12-13) "current ratio, 285-286" lines matched contents words and made 17 chapters of the index
+            if not index_open:
+                flush()
+                cur.append(("part", "Index"))
+                index_open = True
+            for para in paras:
+                if not (FOLIO.fullmatch(para) or _head_key(para) in heads or _head_key(para) == "index"):
+                    cur.append(("p", para))  # "treasury management. See also ..." is an entry, not the running head
+            continue
         paras = _join_title_lines(paras, joins)
         if placed_figs:  # a picture's mark stands alone, whatever was joined to it
             paras = [q for para in paras for q in (x.strip() for x in re.split(r"(⟦fig \d+⟧)", para)) if q]
