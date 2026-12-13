@@ -59,6 +59,86 @@ def long_foot_dropped():
     print("ok a 68-character page foot repeated on every page is dropped")
 
 
+
+PROSE = ("The quick ratio is a more stringent measure of liquidity than the current ratio as it excludes "
+         "inventory due to that current asset lower liquidity and prepaid expenses which have little to no "
+         "likelihood of converting to cash in the near term for most firms").split()
+
+
+def _scan_page(doc, formula=True, table=True):
+    """A scanned page (a picture) with an OCR layer: prose, a fraction with its bar, a ruled table."""
+    import pymupdf
+    art = pymupdf.open()
+    ap = art.new_page(width=420, height=600)
+    lay = []  # (x, y, text) for the invisible layer
+
+    def put(x, y, t, size=9):
+        ap.insert_text((x, y), t, fontsize=size)
+        lay.append((x, y, t, size))
+
+    y = 70
+    def prose_lines(n):
+        nonlocal y
+        for k in range(n):
+            put(40, y, " ".join(PROSE[(k * 11) % 40:(k * 11) % 40 + 12]))
+            y += 13
+    prose_lines(6)
+    if formula:
+        y += 10
+        put(60, y + 4, "Current Ratio =")
+        put(170, y - 4, "Total Current Assets")
+        ap.draw_line((165, y), (290, y), width=1)
+        put(170, y + 10, "Total Current Liabilities")
+        put(300, y - 4, "$8,000")
+        ap.draw_line((298, y), (335, y), width=1)
+        put(300, y + 10, "$3,400")
+        put(340, y + 4, "= 2.35")
+        y += 35
+        prose_lines(4)
+    if table:
+        y += 10
+        for k, (a, b) in enumerate([("Annual Revenues", "$15,000"), ("Annual Cost of Goods Sold", "$ 9,200"),
+                                     ("Ending Inventory", "$ 2,600")]):
+            ap.draw_rect((120, y + k * 16, 340, y + k * 16 + 16), width=0.8)
+            ap.draw_line((260, y + k * 16), (260, y + k * 16 + 16), width=0.8)
+            put(125, y + k * 16 + 11, a)
+            put(270, y + k * 16 + 11, b)
+        y += 60
+        prose_lines(4)
+    png = ap.get_pixmap(dpi=150).tobytes("png")
+    pg = doc.new_page(width=420, height=600)
+    pg.insert_image(pg.rect, stream=png)
+    for x, yy, t, size in lay:
+        pg.insert_text((x, yy), t, fontsize=size, render_mode=3)
+    return pg
+
+
+def exhibits_as_pictures():
+    """K L (12-13): formulas, tables and diagrams on a layer scan become pictures in place."""
+    import pymupdf
+    doc = pymupdf.open()
+    _scan_page(doc)
+    _scan_page(doc, formula=False, table=False)
+    boxes = pdf2epub._exhibit_boxes(doc[0])
+    assert len(boxes) == 2, f"FAIL want a box for the formula and one for the table: {boxes}"
+    f, t = sorted(boxes, key=lambda b: b.y0)
+    assert f.y0 < 170 < f.y1 and t.y0 < 270 < t.y1, f"FAIL boxes off: {boxes}"
+    assert not pdf2epub._exhibit_boxes(doc[1]), "FAIL a prose page got a picture"
+    body = " ".join(PROSE[:12])
+    drive = "\n\n".join([body, "Current Ratio =", "Total Current Assets", "Total Current Liabilities",
+                         "$8,000 $3,400", "= 2.35", body, "Annual Revenues", "Annual Cost of Goods Sold",
+                         "$15,000", "$ 9,200", "Ending Inventory", "$ 2,600", body])
+    figs = {}
+    out = pdf2epub._exhibits(doc, [drive, body], figs, {})
+    paras = out[0].split("\n\n")
+    assert paras == [body, "⟦fig 0⟧", body, "⟦fig 1⟧", body], f"FAIL page text: {paras}"
+    assert len(figs[0]) == 2 and out[1] == body, "FAIL pictures"
+    rows = [k for ch in pdf2epub.ocr_chapters(out, figs) for k, _ in ch]
+    assert rows.count("img") == 2 and rows.index("img") > 0, f"FAIL pictures not in place: {rows}"
+    print("ok formulas and ruled tables on a layer scan come out as pictures in place, prose pages none")
+
+
 if __name__ == "__main__":
     numbers_kept()
     long_foot_dropped()
+    exhibits_as_pictures()

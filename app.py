@@ -1797,6 +1797,190 @@ def _flat_region(page, rect, sd: float | None = None) -> bool:
     return sd < 16 or edge and sd < 18
 
 
+FIG_MARK = re.compile(r"⟦fig (\d+)⟧")  # a picture's place in a page's text, for ocr_chapters
+
+
+def _layer_lines(page) -> list[dict]:
+    out = {}
+    for w in page.get_text("words"):
+        out.setdefault((w[5], w[6]), []).append(w)
+    return sorted(({"x0": min(w[0] for w in ws), "y0": min(w[1] for w in ws), "x1": max(w[2] for w in ws),
+                    "y1": max(w[3] for w in ws), "words": ws} for ws in out.values()), key=lambda l: (l["y0"], l["x0"]))
+
+
+def _exhibit_boxes(page) -> list:
+    """Formulas, tables, charts and diagrams on a scan page with an OCR layer, as page rects.
+
+    ponytail (K L 12-12, Essentials of Treasury Management, 758-page layer scan): OCR turns a fraction
+    "Total Current Assets / Total Current Liabilities = $8,000 / $3,400 = 2.35" into loose lines and a
+    bank diagram into "BAM / BAM / APPLICATION"; the reader asked to have them "moved from the pdf".
+    What they share is ink that letters never make: an unbroken dark run (a fraction bar, a table rule,
+    a box's frame or side). The box takes in the short lines next to those runs and stops at prose.
+    On that book: 154 boxes on 130 pages, every one a formula, table, chart or diagram; 0 on prose."""
+    r = page.rect
+    ls = _layer_lines(page)
+    wide = [l for l in ls if len(l["words"]) >= 8]
+    if len(wide) < 3 or page.rotation:
+        return []
+    med = lambda v: sorted(v)[len(v) // 2]
+    cx0, cx1 = med([l["x0"] for l in wide]), med([l["x1"] for l in wide])
+    cw, lh = cx1 - cx0, med([l["y1"] - l["y0"] for l in wide])
+
+    def prose(l):
+        ws = l["words"]
+        return l["x1"] - l["x0"] >= 0.6 * cw and len(ws) >= 7 and \
+            sum(len(w[4]) >= 3 and w[4].strip(".,;:()'\"").isalpha() for w in ws) >= 0.6 * len(ws)
+
+    def tail(l):  # a paragraph's short last line: prose right above, starts at the column's left
+        return abs(l["x0"] - cx0) < 0.04 * cw and any(prose(q) and 0 <= l["y0"] - q["y1"] <= lh * 0.8 for q in ls)
+
+    from PIL import Image
+    s = 100 / 72
+    pm = page.get_pixmap(dpi=100, colorspace=pymupdf.csGRAY, alpha=False)
+    W, H = pm.width, pm.height
+    im = Image.frombytes("L", (W, H), pm.samples)
+    px = im.tobytes()
+    dark = rb"[\x00-\x8c]{%d,}"
+    segs = []  # (y0, y1, x0, x1) in points
+    hrun = re.compile(dark % max(40, int(0.12 * cw * s)))
+    for y in range(H):
+        for m in hrun.finditer(px, y * W, (y + 1) * W):
+            segs.append((y / s, (y + 1) / s, (m.start() - y * W) / s, (m.end() - y * W) / s))
+    t = im.transpose(Image.Transpose.ROTATE_90)  # row k = column W-1-k, read top to bottom
+    tw, tp = t.width, t.tobytes()
+    vrun = re.compile(dark % max(20, int(lh * 3 * s)))
+    for k in range(t.height):
+        x = (W - 1 - k) / s
+        if r.width * 0.04 < x < r.width * 0.96:  # not the scan's own page edge
+            for m in vrun.finditer(tp, k * tw, (k + 1) * tw):
+                segs.append(((m.start() - k * tw) / s, (m.end() - k * tw) / s, x, x + 1 / s))
+    segs = sorted(g for g in segs if r.height * 0.09 < g[0] and g[1] < r.height * 0.91)  # not the head/foot rules
+    bands = []
+    for g in segs:
+        if bands and g[0] <= bands[-1][1] + 3:
+            b = bands[-1]
+            b[1], b[2], b[3] = max(b[1], g[1]), min(b[2], g[2]), max(b[3], g[3])
+        else:
+            bands.append(list(g))
+    merged = []  # a table's rules, a box's frame, a formula's bars: no prose line between them
+    for b in bands:
+        if merged and not any(prose(l) and l["y0"] >= merged[-1][1] - 1 and l["y1"] <= b[0] + 1 for l in ls):
+            m = merged[-1]
+            m[1], m[2], m[3] = max(m[1], b[1]), min(m[2], b[2]), max(m[3], b[3])
+        else:
+            merged.append(b)
+    out = []
+    for y0, y1, x0, x1 in merged:
+        grew = True
+        while grew:  # the formula's or table's own lines above and below the runs
+            grew = False
+            for l in ls:
+                if prose(l) or tail(l) or l["y0"] >= y0 - 0.5 and l["y1"] <= y1 + 0.5:
+                    continue
+                if l["y1"] >= y0 - lh * 1.4 and l["y0"] <= y1 + lh * 1.4 \
+                        and r.height * 0.07 < l["y0"] and l["y1"] < r.height * 0.945:
+                    y0, y1, grew = min(y0, l["y0"]), max(y1, l["y1"]), True
+        inside = [l for l in ls if l["y0"] >= y0 - 1 and l["y1"] <= y1 + 1]
+        if sum(map(prose, inside)) * 3 > len(inside) or y1 - y0 < lh * 1.5:
+            continue  # a rule between paragraphs, or a box around prose (reads fine as text)
+        if sum(not re.match(r"exhibit\b", " ".join(w[4] for w in l["words"]), re.I) for l in inside) < 2:
+            continue  # an exhibit's title bar alone: its table is text, or it goes on over the page
+        x0 = min([x0, cx0] + [l["x0"] for l in inside])
+        x1 = max([x1, cx1] + [l["x1"] for l in inside])
+        if out and y0 <= out[-1][1] + 2:
+            o = out[-1]
+            o[1], o[2], o[3] = max(o[1], y1), min(o[2], x0), max(o[3], x1)
+        else:
+            out.append([y0, y1, x0, x1])
+    return [pymupdf.Rect(max(0, x0 - 6), max(0, y0 - 4), min(r.width, x1 + 6), min(r.height, y1 + 4))
+            for y0, y1, x0, x1 in out]
+
+
+def _tok(text: str) -> list[str]:
+    return [k for t in text.split() if (k := re.sub(r"[\W_]+", "", t).lower())]
+
+
+def _exhibits(doc, texts: list[str], figs: dict, pics: dict | None = None) -> list[str]:
+    """Page texts with each formula, table or diagram (_exhibit_boxes) as a picture in place: the
+    paragraphs read from inside its box go, a ⟦fig N⟧ mark stands where the first of them was and
+    figs[page] gets the crop as entry N. A box _scan_figures already cut as a photo keeps that
+    picture; only the words read off it go. Pages kept whole as a picture are left alone."""
+    out = list(texts)
+    for i, txt in enumerate(texts):
+        if i >= len(doc) or i in figs and not _wordy(txt):
+            continue
+        try:
+            boxes = _exhibit_boxes(doc[i])
+        except Exception:
+            continue  # ponytail: a page that can't be looked at keeps its text as read
+        if not boxes:
+            continue
+        page, r = doc[i], doc[i].rect
+        photos = [pymupdf.Rect(r.x0 + a * r.width, r.y0 + b * r.height, r.x0 + c * r.width, r.y0 + d * r.height)
+                  for a, b, c, d in (pics or {}).get(i, [])]
+        words = page.get_text("words")
+        paras = _page_paras(txt)
+        owner = [None] * len(paras)
+        keys = []
+        for k, box in enumerate(boxes):
+            keys.append(Counter(t for w in words if pymupdf.Rect(w[:4]).intersects(box)
+                                and (w[1] + w[3]) / 2 >= box.y0 and (w[1] + w[3]) / 2 <= box.y1 for t in _tok(w[4])))
+        for j, para in enumerate(paras):
+            toks = _tok(para)
+            if not toks or len(toks) > 60 or re.match(r"exhibit\b", para, re.I):
+                continue  # the exhibit's title stays as its caption
+            best = max(range(len(boxes)), key=lambda k: sum(t in keys[k] for t in toks))
+            if sum(t in keys[best] for t in toks) >= 0.8 * len(toks):
+                owner[j] = best
+        for k in range(len(boxes)):  # cells the old layer misread or missed ("COST OF GOODS SOLD", "95%")
+            got = [j for j, o in enumerate(owner) if o == k]  # sit between the box's first and last rows
+            for j in range(got[0] + 1, got[-1]) if got else ():
+                if owner[j] is None and len(_tok(paras[j])) <= 12 and not re.match(r"exhibit\b", paras[j], re.I):
+                    owner[j] = k
+        for j in range(1, len(paras)):  # the table's last figures ("50%", "$ 180") after its last named row
+            if owner[j] is None and owner[j - 1] is not None and NUM_DATA.search(paras[j]) \
+                    and not any(c.isalpha() for c in paras[j]):
+                owner[j] = owner[j - 1]
+        if not any(o is not None for o in owner):
+            continue  # Drive read nothing off them: a picture with no text to swap
+        lst = figs.get(i, [])
+        lst = list(lst) if isinstance(lst, list) else [lst]
+        same = len(lst) == len(photos)  # _scan_figures kept every photo box, in order
+        mark = {}
+        for k, box in enumerate(boxes):
+            if k not in owner:
+                continue
+            ph = next((n for n, ph in enumerate(photos) if (box & ph).get_area() >= 0.6 * box.get_area()), None)
+            if ph is not None:
+                # already cut as a photo: that picture goes here, else it stays at the page's top
+                mark[k] = ph if same and ph not in mark.values() else None
+                continue
+            parts = [n for n, ph in enumerate(photos) if (box & ph).get_area() >= 0.6 * ph.get_area()
+                     and n not in mark.values()]
+            if parts and same:
+                # pieces of the diagram cut as photos (Exhibit 15.3's halves): the whole box replaces them
+                lst[parts[0]] = _fig_bytes(page.get_pixmap(dpi=SCAN_FIG_DPI, clip=box))
+                for n in parts[1:]:
+                    lst[n] = None
+                mark[k] = parts[0]
+                continue
+            lst.append(_fig_bytes(page.get_pixmap(dpi=SCAN_FIG_DPI, clip=box)))
+            mark[k] = len(lst) - 1
+        if lst:
+            figs[i] = lst
+        keep, done = [], set()
+        for j, para in enumerate(paras):
+            k = owner[j]
+            if k is None:
+                keep.append(para)
+            elif k not in done:
+                done.add(k)
+                if mark.get(k) is not None:
+                    keep.append(f"⟦fig {mark[k]}⟧")
+        out[i] = "\n\n".join(keep)
+    return out
+
+
 def layer_pics(doc) -> dict:
     """Photo boxes (page fractions) on a scan that carries an OCR layer, for _scan_figures.
 
@@ -2557,10 +2741,13 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
             flush()
             cur.append(("h1", toc[i]))
             open_title = toc[i]
-        if figures and i in figures:
-            for fig in (figures[i] if isinstance(figures[i], list) else [figures[i]]):
-                cur.append(("img", (fig, "")))
-            if not _wordy(txt):
+        page_figs = (figures[i] if isinstance(figures[i], list) else [figures[i]]) if figures and i in figures else []
+        placed_figs = {int(n) for n in FIG_MARK.findall(txt)}
+        if page_figs:
+            for n, fig in enumerate(page_figs):
+                if n not in placed_figs and fig:
+                    cur.append(("img", (fig, "")))
+            if not _wordy(FIG_MARK.sub("", txt)):
                 continue  # ponytail: a map or plate OCRs to junk, the picture alone carries it
         # a "CHAPTER 1" running head under the page number is no chapter title either (Jon, 11-23)
         paras = _drop_caps(_page_paras(txt), lambda q: _head_key(q) in heads or _head_first(q) in heads
@@ -2568,6 +2755,8 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
         if i in contents_pages:
             continue  # ponytail: the printed contents page; its "CHAPTER 1 ..." lines became chapters (11-21)
         paras = _join_title_lines(paras, joins)
+        if placed_figs:  # a picture's mark stands alone, whatever was joined to it
+            paras = [q for para in paras for q in (x.strip() for x in re.split(r"(⟦fig \d+⟧)", para)) if q]
         # ponytail: a title page is short lines only and its title is the running head's words, so
         # "THE FEASTING" was dropped as a head and "DEAD" stood alone (11-21). Heads sit over text.
         edges = _edges(paras) if any(len(p.split()) >= 8 for p in paras) else []
@@ -2578,6 +2767,11 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
         imprint = i < _front(pages) and (any(IMPRINT.search(q) for q in paras)
                                          or bool(paras) and bool(ALSO_BY.match(paras[0])))
         for j, para in enumerate(paras):
+            fm = FIG_MARK.fullmatch(para)
+            if fm:
+                if int(fm.group(1)) < len(page_figs):
+                    cur.append(("img", (page_figs[int(fm.group(1))], "")))  # a formula, table or diagram in place
+                continue
             if j <= top:
                 continue  # page number(s) + a "CHAPTER 1" running head
             if (head_page == i and len(cur) == 1 and cur[0][0] == "h1" and len(para) <= 80
@@ -2691,6 +2885,13 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                 head_page, open_title = i, text
                 titles = [t for t in titles if _squash(t) in groups] + [text]
                 placed += 1
+                continue
+            if head and re.match(r"(exhibit|figure|fig\.|table|chart)\s*[\dIVX]", text, re.I):
+                head = False  # (K L 12-13) "EXHIBIT 14.3 FORECASTING USING THE DISTRIBUTION METHOD": a caption
+            if head and HEAD_WORD.match(text) and re.search(r"\d", text) and len(text) <= 80 \
+                    and any(_squash(text) == _squash(t) for t in titles):
+                # (K L 12-13) "CHAPTER 14: CASH FLOW FORECASTING" over every right page: the running head,
+                # 14 chapters in a 21-page sample; the chapter already opened with it
                 continue
             if head and byline_book and titles and _squash(titles[-1]) == "index":
                 head = False  # (Jon 12-11) "Guild of the Brave Poor Things, UK, 250": an index line
@@ -6501,7 +6702,9 @@ def suspect_rebuild(doc, read=None, key: str = ""):
     texts = [t for t, _ in pages or []]
     if not texts or not ocr_ok(texts):
         return None
-    return ocr_chapters(texts, _scan_figures(doc, pages, layer_pics(doc)), pdf_toc(doc))
+    pics = layer_pics(doc)
+    figs = _scan_figures(doc, pages, pics)
+    return ocr_chapters(_exhibits(doc, texts, figs, pics), figs, pdf_toc(doc))
 
 
 def _bm_norm(t: str) -> str:
@@ -7429,8 +7632,10 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
             event("layer_scan", request, pages=len(doc), total=total, paid=paid, ok=bool(pages))
             texts = [t for t, _ in pages or []]
             if pages and ocr_ok(texts):
-                figs = _scan_figures(doc, pages, layer_pics(doc))
+                pics = layer_pics(doc)
+                figs = _scan_figures(doc, pages, pics)
                 cover = scan_cover(doc, texts, figs)
+                texts = _exhibits(doc, texts, figs, pics)
                 chapters = ocr_chapters(texts, figs, pdf_toc(doc))
                 if cut:
                     chapters.append([("h1", "The rest of this book"),
