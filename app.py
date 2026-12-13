@@ -1886,6 +1886,11 @@ def _exhibit_boxes(page, img: bytes | None = None) -> list:
     r = page.rect
     ls = _layer_lines(page)
     wide = [l for l in ls if len(l["words"]) >= 8]
+    if len(wide) < 3:
+        # (K L 12-13) a "Key Equations" page is formulas only: no prose line to measure the column by, so all
+        # lines away from the page's head and foot measure it
+        wide = [l for l in ls if page.rect.height * 0.09 < l["y0"] and l["y1"] < page.rect.height * 0.91] \
+            if sum(w[4].count("=") for l in ls for w in l["words"]) >= 2 else []  # not a cover or a title page
     if len(wide) < 3 or page.rotation:
         return []
     med = lambda v: sorted(v)[len(v) // 2]
