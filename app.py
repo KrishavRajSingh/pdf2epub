@@ -909,7 +909,8 @@ def _blank_page(page) -> bool:
     return sum(v < med - 60 for v in vals) < 0.0001 * len(vals)
 
 
-def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid: bool = False) -> list | None:
+def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid: bool = False,
+                     thumbs: dict | None = None) -> list | None:
     """Pages of a scan that carries someone else's OCR layer, read again: pen ink removed, Google
     Drive's OCR first, then for paid keys the AI re-read on inked pages and failed reads.
     [(text, 1.0), ...], or None when Drive is not set up or failed on most pages (the caller then
@@ -956,6 +957,11 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid:
                 win[i] = _strip_pen(doc[i])
             except Exception:
                 win[i] = (doc[i].get_pixmap(dpi=150).tobytes("jpg", jpg_quality=88), False)
+            if thumbs is not None:
+                try:
+                    thumbs[i] = _exhibit_thumb(win[i][0], doc[i])
+                except Exception:
+                    pass  # _exhibit_boxes renders the page itself
         blank = {i for i in part if _blank_page(doc[i])} if drive is None else set()  # a given reader reads all
         with ThreadPoolExecutor(DRIVE_THREADS) as ex:
             got = list(ex.map(lambda i: "" if i in blank else read_page(i, win[i][0]), part))
@@ -1808,7 +1814,26 @@ def _layer_lines(page) -> list[dict]:
                     "y1": max(w[3] for w in ws), "words": ws} for ws in out.values()), key=lambda l: (l["y0"], l["x0"]))
 
 
-def _exhibit_boxes(page) -> list:
+# ponytail (12-13): a JPEG 2000 scan page takes 0.3 s to render at 100 dpi (758 pages: ~10 min on the server),
+# so the layer scan keeps a grey copy of the page it already rendered for Drive. At 50 dpi half the bars vanish
+EXHIBIT_DPI = 100
+
+
+def _exhibit_thumb(jpg: bytes, page) -> bytes:
+    """The page picture read for Drive, as a small grey JPEG at EXHIBIT_DPI for _exhibit_boxes."""
+    from PIL import Image
+    im = Image.open(BytesIO(jpg)).convert("L")
+    im = im.resize((max(1, round(page.rect.width * EXHIBIT_DPI / 72)), max(1, round(page.rect.height * EXHIBIT_DPI / 72))),
+                   Image.Resampling.LANCZOS)
+    # shrinking greys a hairline fraction bar ("Cash Turnover = 365 / ...", 3 of 147 formulas lost): a shade darker
+    # keeps them all and found 3 more (K L book, pages 250-450, 0-60, 600-700)
+    im = im.point(lambda v: int(v * 0.9))
+    buf = BytesIO()
+    im.save(buf, "JPEG", quality=90)
+    return buf.getvalue()
+
+
+def _exhibit_boxes(page, img: bytes | None = None) -> list:
     """Formulas, tables, charts and diagrams on a scan page with an OCR layer, as page rects.
 
     ponytail (K L 12-12, Essentials of Treasury Management, 758-page layer scan): OCR turns a fraction
@@ -1835,10 +1860,13 @@ def _exhibit_boxes(page) -> list:
         return abs(l["x0"] - cx0) < 0.04 * cw and any(prose(q) and 0 <= l["y0"] - q["y1"] <= lh * 0.8 for q in ls)
 
     from PIL import Image
-    s = 100 / 72
-    pm = page.get_pixmap(dpi=100, colorspace=pymupdf.csGRAY, alpha=False)
-    W, H = pm.width, pm.height
-    im = Image.frombytes("L", (W, H), pm.samples)
+    s = EXHIBIT_DPI / 72
+    if img:
+        im = Image.open(BytesIO(img)).convert("L")
+    else:
+        pm = page.get_pixmap(dpi=EXHIBIT_DPI, colorspace=pymupdf.csGRAY, alpha=False)
+        im = Image.frombytes("L", (pm.width, pm.height), pm.samples)
+    W, H = im.size
     px = im.tobytes()
     dark = rb"[\x00-\x8c]{%d,}"
     segs = []  # (y0, y1, x0, x1) in points
@@ -1900,7 +1928,7 @@ def _tok(text: str) -> list[str]:
     return [k for t in text.split() if (k := re.sub(r"[\W_]+", "", t).lower())]
 
 
-def _exhibits(doc, texts: list[str], figs: dict, pics: dict | None = None) -> list[str]:
+def _exhibits(doc, texts: list[str], figs: dict, pics: dict | None = None, thumbs: dict | None = None) -> list[str]:
     """Page texts with each formula, table or diagram (_exhibit_boxes) as a picture in place: the
     paragraphs read from inside its box go, a ⟦fig N⟧ mark stands where the first of them was and
     figs[page] gets the crop as entry N. A box _scan_figures already cut as a photo keeps that
@@ -1910,7 +1938,7 @@ def _exhibits(doc, texts: list[str], figs: dict, pics: dict | None = None) -> li
         if i >= len(doc) or i in figs and not _wordy(txt):
             continue
         try:
-            boxes = _exhibit_boxes(doc[i])
+            boxes = _exhibit_boxes(doc[i], (thumbs or {}).get(i))
         except Exception:
             continue  # ponytail: a page that can't be looked at keeps its text as read
         if not boxes:
@@ -6698,13 +6726,15 @@ def suspect_rebuild(doc, read=None, key: str = ""):
     lang = doc_lang(doc)
     # ponytail (12-12): the key goes along so the rebuild counts against its AI_KEY_PAGES; without it a
     # $9 Holiday pass had an 865-page book re-read in full (12-11) outside the cap. Past the cap Drive reads
-    pages = layer_scan_pages(doc, lang, drive=read) if read else layer_scan_pages(doc, lang, key, paid=True)
+    thumbs = {}
+    pages = layer_scan_pages(doc, lang, drive=read, thumbs=thumbs) if read else \
+        layer_scan_pages(doc, lang, key, paid=True, thumbs=thumbs)
     texts = [t for t, _ in pages or []]
     if not texts or not ocr_ok(texts):
         return None
     pics = layer_pics(doc)
     figs = _scan_figures(doc, pages, pics)
-    return ocr_chapters(_exhibits(doc, texts, figs, pics), figs, pdf_toc(doc))
+    return ocr_chapters(_exhibits(doc, texts, figs, pics, thumbs), figs, pdf_toc(doc))
 
 
 def _bm_norm(t: str) -> str:
@@ -7628,14 +7658,15 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                     log(False, total, kb_in, 0, "ocr-wall", ref, email.strip()[:120], request=request)
                 doc.select(range(FREE_OCR_PAGES))
             elang = doc_lang(doc)
-            pages = layer_scan_pages(doc, elang, key or (f"co:{cid}" if book else ""), paid=paid)
+            thumbs = {}
+            pages = layer_scan_pages(doc, elang, key or (f"co:{cid}" if book else ""), paid=paid, thumbs=thumbs)
             event("layer_scan", request, pages=len(doc), total=total, paid=paid, ok=bool(pages))
             texts = [t for t, _ in pages or []]
             if pages and ocr_ok(texts):
                 pics = layer_pics(doc)
                 figs = _scan_figures(doc, pages, pics)
                 cover = scan_cover(doc, texts, figs)
-                texts = _exhibits(doc, texts, figs, pics)
+                texts = _exhibits(doc, texts, figs, pics, thumbs)
                 chapters = ocr_chapters(texts, figs, pdf_toc(doc))
                 if cut:
                     chapters.append([("h1", "The rest of this book"),

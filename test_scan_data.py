@@ -124,6 +124,10 @@ def exhibits_as_pictures():
     f, t = sorted(boxes, key=lambda b: b.y0)
     assert f.y0 < 170 < f.y1 and t.y0 < 270 < t.y1, f"FAIL boxes off: {boxes}"
     assert not pdf2epub._exhibit_boxes(doc[1]), "FAIL a prose page got a picture"
+    jpg = pdf2epub._strip_pen(doc[0])[0]  # the picture the layer scan already read for Drive, reused
+    again = pdf2epub._exhibit_boxes(doc[0], pdf2epub._exhibit_thumb(jpg, doc[0]))
+    assert len(again) == 2 and all(abs(a.y0 - b.y0) < 6 for a, b in zip(sorted(again, key=lambda b: b.y0), (f, t))), \
+        f"FAIL thumbnail boxes differ: {again}"
     body = " ".join(PROSE[:12])
     drive = "\n\n".join([body, "Current Ratio =", "Total Current Assets", "Total Current Liabilities",
                          "$8,000 $3,400", "= 2.35", body, "Annual Revenues", "Annual Cost of Goods Sold",
