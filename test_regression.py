@@ -950,17 +950,18 @@ def make_magazine_columns():
 def make_soft_hyphen():
     """Moby-Dick from Planet eBook (12-14): an InDesign book whose line-end hyphens are soft hyphens
     (U+00AD) in the text layer. Every broken word came out in two ("up per", "substi tute"), 2,834 in
-    the book, and the one at the foot of a page did too."""
-    cuts = {"upper": 2, "substitute": 6, "middle": 3}
+    the book, and the one at the foot of a page did too. A browser's "Save as PDF" with auto hyphens
+    breaks with U+2010 instead (The Secret Garden 12-14, "bro‐ ken")."""
+    cuts = {"upper": (2, "\xad"), "substitute": (6, "\u2010"), "middle": (3, "\xad")}
 
     def wrap(text, width=44):  # greedy lines; a word in cuts breaks with a soft hyphen when it doesn't fit
         lines, cur = [], ""
         for w in text.split():
             if len(cur) + 1 + len(w) <= width or not cur:
                 cur = f"{cur} {w}".strip()
-            elif w in cuts and len(cur) + 1 + cuts[w] < width:
-                lines.append(f"{cur} {w[:cuts[w]]}\xad")
-                cur = w[cuts[w]:]
+            elif w in cuts and len(cur) + 1 + cuts[w][0] < width:
+                lines.append(f"{cur} {w[:cuts[w][0]]}{cuts[w][1]}")
+                cur = w[cuts[w][0]:]
             else:
                 lines.append(cur)
                 cur = w
@@ -970,11 +971,11 @@ def make_soft_hyphen():
             + PROSE + "and so the page ends in the very middle of a word. " + PROSE * 2)
     lines = wrap(text)
     for need in ("upper", "substitute", "middle"):  # pad with "so" until the word falls at a line end
-        k = next(n for n, ln in enumerate(lines) if need[:cuts[need]] in ln.split()[-1:] or need in ln)
-        while not lines[k].endswith("\xad"):
+        k = next(n for n, ln in enumerate(lines) if need[:cuts[need][0]] in ln.split()[-1:] or need in ln)
+        while not lines[k].endswith(cuts[need][1]):
             text = text.replace(need, "so " + need, 1) if not text.startswith(need) else text
             lines = wrap(text)
-            k = next(n for n, ln in enumerate(lines) if ln.endswith(need[:cuts[need]] + "\xad") or need in ln.split())
+            k = next(n for n, ln in enumerate(lines) if ln.endswith(need[:cuts[need][0]] + cuts[need][1]) or need in ln.split())
     d = _doc()
     end = next(n for n, ln in enumerate(lines) if ln.endswith("mid\xad")) + 1
     for n, part in enumerate((lines[:end], lines[end:])):
@@ -992,10 +993,10 @@ def make_soft_hyphen():
 
 
 CASES = {
-    # 12-14 Moby-Dick (Planet eBook): soft hyphens at line ends and at the page end are joined words
+    # 12-14 Moby-Dick (Planet eBook) / browser-printed PDF: soft hyphens and U+2010 at line and page ends join
     "soft_hyphen": (make_soft_hyphen, {"path": "text", "has": ["upper hand of me", "substitute for pistol",
                                                                "middle of a word"],
-                                       "hasnt": ["\xad", "up per", "substi tute", "mid dle"]}),
+                                       "hasnt": ["\xad", "\u2010", "up per", "substi tute", "mid dle"]}),
     "routledge": (make_routledge, {
         "path": "text", "has": ["Ratio is not merely λόγος, an ascent"],
         "toc": ["NEGATIVE THINGS", "PART ONE. RELATION TO THINGS", "ONE. THE FIRST NEED", "SECTION HEAD A",

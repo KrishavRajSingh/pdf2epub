@@ -5158,15 +5158,16 @@ def _join(lines):
             out = ln
         elif out.endswith("​"):  # publishers break long URLs at a zero-width space
             out = out[:-1] + ln
-        elif out.endswith(("-", "\xad")):
+        elif out.endswith(("-", "\xad", "\u2010")):
             # ponytail (Moby-Dick, Planet eBook 12-14): InDesign prints its line-end hyphen as a soft
-            # hyphen (U+00AD), and 2,834 words came out split ("up per", "substi tute")
+            # hyphen (U+00AD), and 2,834 words came out split ("up per", "substi tute"); a browser's
+            # "Save as PDF" with auto hyphens uses U+2010 (The Secret Garden: 315, "bro‐ ken")
             out = out[:-1] + ln
         else:
             out += " " + ln
     out = re.sub(r"\s+", " ", out.replace("​", "")).strip()
     # a soft hyphen still at the end is a word cut by the page: a plain one, so the page-end join glues it
-    return out[:-1] + "-" if out.endswith("\xad") else out
+    return out[:-1] + "-" if out.endswith(("\xad", "\u2010")) else out
 
 
 SUP = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
@@ -6341,7 +6342,7 @@ def _paragraphs(rows, bbox, ocr=False):
         # it carries on a word or a sentence in lowercase.
         if not ocr and k > 0 and not new_para:
             prev = rows[k - 1]
-            new_para = bx1 - prev[2][2] > bw * 0.2 and not prev[0].endswith(("-", "\xad")) and not txt[:1].islower()
+            new_para = bx1 - prev[2][2] > bw * 0.2 and not prev[0].endswith(("-", "\xad", "\u2010")) and not txt[:1].islower()
         if not groups or new_para or (k == 1 and groups[-1][3]):
             groups.append([lb[1], size, [txt], centered])
         else:
