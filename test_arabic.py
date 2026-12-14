@@ -120,4 +120,11 @@ nav = z.read("EPUB/nav.xhtml").decode()
 assert nav.count("<a ") >= 4, nav
 assert 'class="note"' in "".join(z.read(n).decode() for n in z.namelist() if n.endswith(".xhtml"))
 
+# 9. a running head found loosely in the page's first words, page number with it; text mentions stay
+paras = ["۱۸ الدولة العثمانية عوامل النهوض وأسباب السقوط وتناسوا أن الدولة قامت"]
+assert app._ar_strip_run(paras, BOOK.split() + ["وأسباب", "السقوط"], 12) == ["وتناسوا أن الدولة قامت"]
+txt = ["إن الحمد لله نحمده ونستعينه ثم قال إن أسباب سقوط الدولة العثمانية كثيرة"]
+assert app._ar_strip_run(txt, "أسباب سقوط الدولة العثمانية".split(), 6) == txt  # too far in: the text's own words
+assert app._ar_strip_run(["إنَّ الحمد لله"], ["المقدمة"], 12) == ["إنَّ الحمد لله"]  # near spelling is not a match
+
 print("ok test_arabic")

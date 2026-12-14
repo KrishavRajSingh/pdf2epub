@@ -3083,6 +3083,46 @@ def _ar_cut_sections(body: list, heads: list, top_ok=lambda h: False) -> list:
     return out
 
 
+def _ar_strip_run(body: list, words: list[str], within: int = 40) -> list:
+    """Paragraphs without the first run of these words in their first `within` words (a running head,
+    an opener's title), found loosely and across paragraph breaks, with a page number beside it."""
+    want = [_ar_norm(w) for w in words if _AR_LETTER.search(w)]
+    toks = [(k, w) for k, p in enumerate(body) if isinstance(p, str) for w in p.split()]
+    if not want or not toks:
+        return body
+    nt = [_ar_norm(w) for _, w in toks]
+    best = None
+    for s0 in range(min(within, len(nt))):
+        i, j, skips = s0, 0, 0
+        while j < len(want) and i < len(nt):
+            if SequenceMatcher(None, nt[i], want[j]).ratio() >= 0.8:
+                i, j = i + 1, j + 1
+            elif i > s0 and not _AR_LETTER.search(nt[i]):
+                i += 1  # a page number or mark inside the run
+            elif i > s0 and skips == 0 and len(want) >= 4:
+                j, skips = j + 1, 1  # one word of a long run misread
+            else:
+                break
+        if j == len(want) and i > s0:
+            best = (s0, i, j)
+            break
+    if not best:
+        return body
+    a, b, _ = best
+    if a and _AR_FOLIO.fullmatch(toks[a - 1][1]):
+        a -= 1
+    if b < len(toks) and _AR_FOLIO.fullmatch(toks[b][1]):
+        b += 1
+    keep = toks[:a] + toks[b:]
+    out = [p for p in body if not isinstance(p, str)]
+    if out:
+        return body  # headings already placed: leave it (only called before sections are cut)
+    paras = {}
+    for k, w in keep:
+        paras.setdefault(k, []).append(w)
+    return [" ".join(paras[k]) for k in sorted(paras)]
+
+
 def arabic_chapters(pages: list[str], drive: dict | None = None, figures: dict | None = None) -> list:
     """Merged Arabic page texts -> (kind, text) chapters. drive: {page: Drive's own text}, whose lines
     keep the page layout: the running head first, the page number, then the body.
@@ -3116,6 +3156,7 @@ def arabic_chapters(pages: list[str], drive: dict | None = None, figures: dict |
     spell = {}
     for k in heads:  # the head's most common reading is its title
         spell[k] = Counter(raw[i] for i in raw if page_head.get(i) == k).most_common(1)[0][0]
+    head_words = [spell[k].split() for k in heads]  # every running head, as printed
     starts = {}  # page -> chapter title
     # a chapter's opener page says "الفصل الثالث" over its title, near the top, with no running head
     for i, ls in lines.items():
@@ -3168,28 +3209,20 @@ def arabic_chapters(pages: list[str], drive: dict | None = None, figures: dict |
                 cur.append(("img", (fig, "")))
         paras = _ar_paras(FIG_MARK.sub("", pages[i]))
         ls = lines.get(i, [])
-        if i in page_head and paras:  # the running head and page number, wherever Tesseract put them
-            top = 1 if ls and _AR_FOLIO.fullmatch(ls[0].strip()) and len(ls) > 1 else 0  # even pages: number first
-            paras[0] = _ar_drop_tokens(paras[0], ls[top].split())
-            paras = [p for p in paras if p and not _AR_FOLIO.fullmatch(p)]
-            fol = [l.strip() for l in ls[:3] if _AR_FOLIO.fullmatch(l.strip())]
-            if paras and fol:  # the page number, glued to the first line under the head
-                paras[0] = re.sub(r"^(?:%s)\s+" % "|".join(map(re.escape, fol)), "", paras[0])
-                paras[0] = re.sub(r"\s+(?:%s)$" % "|".join(map(re.escape, fol)), "", paras[0])
         # headings: Drive's short lines at the opener's top, and "المبحث الأول" + its title line
         heads_here = []
         for k, l in enumerate(ls):
             if _AR_SECTION.match(l) and len(l) <= 30:
                 nxt = ls[k + 1] if k + 1 < len(ls) and len(ls[k + 1]) <= 70 and not _AR_SECTION.match(ls[k + 1]) else ""
                 heads_here.append((l, nxt))
-        if i in starts:
-            for l in ls[:4]:  # the opener's own title lines ("الفصل الأول" / "جذور الأتراك وأصولهم")
-                if len(l) <= 60 and not any(l == h for h, _ in heads_here) and not any(l == t for _, t in heads_here):
-                    if paras and _ar_drop_tokens(paras[0], l.split()) != paras[0]:
-                        paras[0] = _ar_drop_tokens(paras[0], l.split())
-                else:
-                    break
-            paras = [p for p in paras if p]
+        if i in starts:  # the opener's own title lines ("الفصل الأول" / "جذور الأتراك وأصولهم")
+            k0 = next((k for k, l in enumerate(ls[:4]) if re.fullmatch(r"(الفصل|الباب)\s+\S+", l.strip())), None)
+            for l in ls[k0:k0 + 2] if k0 is not None else ls[:1]:
+                if len(l) <= 60 and not any(l == h for h, _ in heads_here):
+                    paras = [p for p in _ar_strip_run(paras, l.split(), 12) if p]
+        for hw in head_words:  # the running head and its page number, wherever the readers put it
+            paras = _ar_strip_run(paras, hw, 12)
+        paras = [p for p in paras if p and not _AR_FOLIO.fullmatch(p)]
         # the page's notes: from the foot up, paragraphs that open on a note number or are made of the
         # words Drive read under the rule ("(۱) انظر ..." to the page end)
         dl = ls[next((k for k in range(len(ls)) if _AR_NOTE.match(ls[k]) and k > 1), len(ls)):]
