@@ -593,7 +593,7 @@ def credits_use(key: str, n: int):
             fh.write(f"{key} {n}\n")
 
 
-LANG_NAMES = {"te": "Telugu", "hi": "Hindi", "en": "English", "pt": "Portuguese", "es": "Spanish"}
+LANG_NAMES = {"te": "Telugu", "hi": "Hindi", "en": "English", "pt": "Portuguese", "es": "Spanish", "ar": "Arabic"}
 
 
 # ponytail (davehasl19 12-01, A Century of Creepy Stories): on 17 portrait plates and blank leaves the
@@ -775,7 +775,8 @@ def _drive_page(img: bytes, lang: str) -> str | None:
     return None
 
 
-def reread_pages(doc, layout: list, confs: dict, lang: str, key: str, drive=None, read=None) -> int:
+def reread_pages(doc, layout: list, confs: dict, lang: str, key: str, drive=None, read=None,
+                 every: bool = False) -> int:
     """Paid keys: unsure OCR pages go to Drive's free OCR first, then pages Drive missed go to the
     AI re-read while the key has Library pages left. In place; returns pages swapped.
 
@@ -784,7 +785,8 @@ def reread_pages(doc, layout: list, confs: dict, lang: str, key: str, drive=None
     drive = drive or (_drive_page if DRIVE_REFRESH else None)
     done = 0
     if drive:
-        todo = [i for i, (t, _) in enumerate(layout) if confs.get(i, 100) < SHARP_CONF
+        # every=True (Arabic): Drive reads every page with words on it, sure or not
+        todo = [i for i, (t, _) in enumerate(layout) if (every or confs.get(i, 100) < SHARP_CONF)
                 and (len(t.split()) >= 20 or confs.get(i) == 0)]
         imgs = {}
         for i in todo:  # pymupdf is not thread-safe: render here, upload in threads
@@ -1419,7 +1421,13 @@ def _ocr_page(page):
 # ponytail: Telugu added 11-10 (reddit user, two Telugu novels came out as Latin junk), Hindi
 # with it. Add a script here plus its tesseract-ocr-<lang> package in the Dockerfile when asked.
 # Latin is split by latin_lang() into the languages the site has pages in (en, pt, es).
-OCR_SCRIPTS = {"Telugu": ("tel", "te"), "Devanagari": ("hin", "hi")}
+OCR_SCRIPTS = {"Telugu": ("tel", "te"), "Devanagari": ("hin", "hi"), "Arabic": ("ara", "ar")}
+# ponytail (12-14, r/Onyx_Boox u/Needo76, a 641-page Arabic history scan): Arabic reads right to left.
+# Tesseract's ara model keeps the line order but misreads commas as "»" and the digits; Google Drive
+# read the same page with the right commas, digits and vowel marks, so every Arabic page goes to Drive
+# (free) and Tesseract's reading stays only where Drive fails. The EPUB is marked rtl.
+RTL_LANGS = {"ar"}
+RTL_TESS = {"ara"}
 LATIN_LANGS = {"en": "eng", "pt": "por", "es": "spa"}
 # words only one of the three languages uses, accents stripped (English OCR drops them)
 _STOP = {
@@ -1441,7 +1449,8 @@ def latin_lang(text: str) -> str:
 
 def text_lang(text: str) -> str:
     """EPUB language of a text layer: the Indian script if most letters are one, else latin_lang."""
-    counts = Counter("te" if "\u0c00" <= c <= "\u0c7f" else "hi" if "\u0900" <= c <= "\u097f" else "latin"
+    counts = Counter("te" if "\u0c00" <= c <= "\u0c7f" else "hi" if "\u0900" <= c <= "\u097f"
+                     else "ar" if "\u0600" <= c <= "\u06ff" or "\ufb50" <= c <= "\ufeff" else "latin"
                      for c in text if c.isalpha())
     top = counts.most_common(1)
     return top[0][0] if top and top[0][0] != "latin" and top[0][1] > 0.5 * sum(counts.values()) \
@@ -1555,8 +1564,9 @@ def _tess(png: bytes, page_w: int, page_h: int, lang: str = "eng", conf: bool = 
     # ponytail: group printed lines into tesseract's paragraphs (block, par). Keyed by line, every
     # printed line became its own <p> from 10-23 to 11-05: the "one line per printed line" we sell against.
     paras = {}
+    rtl = lang.split("+")[0] in RTL_TESS  # an Arabic line's first word is its rightmost one
     for k, v in sorted(lines.items(), key=lambda kv: tuple(int(x) for x in kv[0])):
-        paras.setdefault(k[:2], []).append(" ".join(t for _, t in sorted(v)))
+        paras.setdefault(k[:2], []).append(" ".join(t for _, t in sorted(v, reverse=rtl)))
     cov = ink / (page_w * page_h) if page_w and page_h else 0.0
     text = "\n\n".join("\n".join(p) for p in paras.values())
     if conf:
@@ -3157,7 +3167,10 @@ def pdf_toc(doc) -> dict:
         toc = {p - 1: re.sub(r"\.pdf$", "", _clean(t).strip(), flags=re.I)[:120]
                for lvl, t, p, *_ in doc.get_toc() if lvl == 1 and p >= 1 and t.strip()}
         # a bookmark on nearly every page ("Cinema Rangam_1958_02_001", "1", "2") is a page list, not chapters
-        return {} if len(toc) > max(30, len(doc) // 3) else toc
+        if len(toc) > max(30, len(doc) // 3):
+            return {}
+        # PDFsam's "Page 4", "Page 5" (u/Needo76 12-14): page numbers, not chapters, at any length
+        return {} if toc and all(re.fullmatch(r"(?:page|p\.?)\s*\d+", t, re.I) for t in toc.values()) else toc
     except Exception:
         return {}
 
@@ -3314,6 +3327,9 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
     if author:
         book.add_author(_clean(author)[:120])
     book.set_language(lang)  # ponytail: a Kindle picks the font and hyphenation by this
+    rtl = lang in RTL_LANGS
+    if rtl:
+        book.set_direction("rtl")  # pages turn right to left, the text runs right to left
     items, toc, fig_no = [], [], 0
     # ponytail (davehasl19 12-01): an anthology's author ("part" row) is a contents entry of its own
     # with its stories under it, as the printed contents shows them; 45 authors + 78 stories flat
@@ -3327,7 +3343,8 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
         # an untitled opening part (cover, title page, dedication) is named after the book (11-21: "ch1")
         name = label or next((t for k, t in ch if k in ("part", "h1", "h2", "s2", "s3")),
                              title if i == 0 and title.strip() else f"Part {i+1}")
-        c = epub.EpubHtml(title=_clean(name)[:120], file_name=f"ch{i+1}.xhtml")
+        c = epub.EpubHtml(title=_clean(name)[:120], file_name=f"ch{i+1}.xhtml", lang=lang,
+                          direction="rtl" if rtl else None)
         parts, sections = [], []
         for k, t in ch:
             if k == "fn":
@@ -6125,6 +6142,9 @@ def _under_image(page, nspans: int) -> int:
     return nspans if texts and under >= 0.9 * len(texts) else 0
 
 
+OUTLINED_PATHS = 400  # a page of prose turned into outlines; a chart or map page with no text is far fewer
+
+
 def _mostly_scanned(doc) -> bool:
     """True when most pages are a page-sized image with next to no real text over it.
 
@@ -6143,7 +6163,11 @@ def _mostly_scanned(doc) -> bool:
         area = abs(page.rect) or 1
         img = sum(abs(pymupdf.Rect(im["bbox"]) & page.rect) for im in page.get_image_info())
         # ponytail: 0.6, was 0.8. Scans pasted into Word keep page margins and cover 74-77% (11-10)
-        if img / area >= 0.6 and len(page.get_text().strip()) < 120:
+        if len(page.get_text().strip()) >= 120:
+            continue
+        # ponytail (12-14, u/Needo76's Arabic book): every letter saved as a drawn shape, no image and
+        # no text; ~1,150-2,000 paths a page. The text path made a book of page pictures from it
+        if img / area >= 0.6 or len(page.get_cdrawings()) >= OUTLINED_PATHS:
             scans += 1
     return scans * 2 > len(idx)
 
@@ -7873,8 +7897,8 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                 # ponytail (11-23): a $3/$5 one-book buyer has a checkout, not a key, so their scan stayed raw
                 # Tesseract ("many characters garbled", refund asked, 74-p scan 11-22). Every paid run gets
                 # Drive's free re-read of unsure pages; the AI pass still needs a Library key.
-                if paid and pages:
-                    reread_pages(doc, pages, confs, elang, key)
+                if pages and (paid or elang in RTL_LANGS):
+                    reread_pages(doc, pages, confs, elang, key, every=elang in RTL_LANGS)
                 texts = [t for t, _ in pages]
                 if ocr_ok(texts):
                     figs = _scan_figures(doc, pages, pics)

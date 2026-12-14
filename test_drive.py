@@ -55,7 +55,7 @@ def main():
     assert pdf2epub.reread_pages(doc, lay, dict(confs), "en", "", drive=drive, read=lambda i, l: ai_text) == 2
     assert lay[1][0] == drive_text and asked == ["en", "en"]
     import inspect
-    assert "if paid and pages:\n                    reread_pages(" in inspect.getsource(pdf2epub.convert), \
+    assert "if pages and (paid or elang in RTL_LANGS):\n                    reread_pages(" in inspect.getsource(pdf2epub.convert), \
         "paid scans without a key must get the Drive re-read"
 
     # Drive's export: BOM, a "____" rule where the image sat, one paragraph per line
