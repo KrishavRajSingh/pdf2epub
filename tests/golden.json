@@ -1,4 +1,14 @@
 {
+ "soft_hyphen": {
+  "path": "text",
+  "chapters": 1,
+  "headings": [
+   "Chapter 1"
+  ],
+  "paragraphs": 1,
+  "imgs": 0,
+  "words": 211
+ },
  "routledge": {
   "path": "text",
   "chapters": 5,
