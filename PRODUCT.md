@@ -65,7 +65,7 @@ the free tier is the pitch rather than a trial.
 
 ## Capabilities and Constraints
 
-- Free tier: 1GB / 150 pages per text PDF (first 150 pages of a longer book, free). Scans: OCR free for the first 20 pages
+- Free tier: 1GB / 2,000 pages per text PDF (since 12-12). Scans: OCR free for the first 20 pages
   (`FREE_OCR_PAGES`); a longer scan gets a 402 with the $5 offer and a free 20-page preview.
 - $5 one-book: paid up front, then the buyer lands on `/onebook` with an upload box and the book
   converts on the spot (up to 2,000 pages, OCR up to 600 pages in one request). One book per
