@@ -41,7 +41,7 @@ FAQ = {"en": [
     ("Is my file kept anywhere?",
      "No. The PDF is never saved, and the finished EPUB is deleted ten minutes after you download it, so a second tap still works (or after an hour if you never do). There is no account and no library on this side."),
     ("My PDF is a scanned book. Does that work?",
-     "Yes. Scanned pages are read with OCR, then split into chapters and paragraphs like any other PDF. "
+     "Yes. Scanned pages are read with OCR (English, Portuguese, Spanish, Hindi, Telugu and Arabic), then split into chapters and paragraphs like any other PDF. "
      "Scans up to __FREEOCR__ pages are free. A longer scan is $5 once for the whole book, full refund if you are not happy."),
     ("What happens to footnotes and maps?",
      "Footnotes move to the end of their chapter, under Notes. Maps, figures and pages that are mostly a picture "
@@ -5203,6 +5203,7 @@ def llms_txt():
 ## Pricing
 
 - Free: one PDF at a time, any length up to 2,000 pages and 1GB. Scanned books: the first {FREE_OCR_PAGES} pages get OCR free.
+- Scanned book languages: English, Portuguese, Spanish, Hindi, Telugu and Arabic (right to left). Text PDFs work in any language.
 - One book: $5 once, up to 2,000 pages, scans included: https://epub.ftak.net/shelf
 - Shelf: $10 a month, no monthly limit, any number of books up to 2,000 pages each, scans included: https://epub.ftak.net/shelf
 - Batch pass: $10 once, the Shelf limits for 30 days, no renewal: https://epub.ftak.net/shelf
