@@ -1,6 +1,7 @@
 """Self-check: Arabic books (r/Onyx_Boox u/Needo76, 12-14, a 641-page Arabic history book whose
 letters were saved as drawn shapes). Run: python3 test_arabic.py"""
 import io
+import re
 import subprocess
 import zipfile
 from unittest import mock
@@ -72,5 +73,51 @@ seen.clear()
 app.reread_pages(doc, [("w " * 30, .1), ("w " * 30, .1)], {0: 95.0, 1: 40.0}, "en", "",
                  drive=lambda img, lang: seen.append(lang) or "t " * 30)
 assert len(seen) == 1, seen  # other languages: only the unsure page
+
+# 7. merge: Tesseract's order, Drive's words; a word Drive lifted out of its line goes back in place
+tess = "وذكر المؤرخون مجموعةً مں الأسباب التي ساهمت » فالبعض يرى"
+drive = "وذكر المؤرخون مجموعةً الأسباب التي ساهمت ، فالبعض يرى\n\nمن"
+m = app._merge_rtl(tess, drive)
+assert m == "وذكر المؤرخون مجموعةً من الأسباب التي ساهمت ، فالبعض يرى", m
+# a stray Tesseract misread with no Drive partner is dropped; Drive's ornament "6" too
+m = app._merge_rtl("قال م م الله أكبر", "قال الله أكبر\n\n6")
+assert m == "قال الله أكبر", m
+# Tesseract's paragraphs are kept
+assert app._merge_rtl("أ ب ج\n\nد ه و", "أ ب ج د ه و") == "أ ب ج\n\nد ه و"
+
+# 8. chapters from running heads, openers, sections, page notes, paragraphs over a page
+BOOK, CH1 = "الدولة العثمانية عوامل النهوض", "الفصل الأول: جذور الأتراك وأصولهم"
+body = "كان لظهور السلاجقة على مسرح الأحداث أثر كبير في تغير الأوضاع السياسية في تلك المنطقة"
+drive, pages = {}, []
+def page(dl, merged):
+    drive[len(pages)] = "\n\n".join(dl)
+    pages.append(merged)
+page(["المقدمة", body + " ."], body + " .")                                     # 0 opener, no head
+for k in range(1, 7):
+    head = BOOK if k % 2 == 0 else "مقدمة"
+    page([head, str(10 + k), body + " ."], f"{head} {10 + k}\n\n{body} .")
+page(["الفصل الأول", "جذور الأتراك وأصولهم", "المبحث الأول", "أصل الأتراك ، ومواطنهم", body, "(۱) انظر : تاريخ الترك ، ص(١٠٦) ."],
+     "الفصل الأول جذور الأتراك وأصولهم المبحث الأول أصل الأتراك ، ومواطنهم\n\n" + body + "\n\n(۱) انظر : تاريخ الترك ، ص(١٠٦) .")  # 7
+for k in range(8, 14):
+    head = BOOK if k % 2 == 0 else CH1
+    page([head, str(10 + k), "تتمة الكلام عن السلاجقة ."], f"{head} {10 + k}\n\nتتمة الكلام عن السلاجقة .")
+page([CH1, "25", "المبحث الثاني", "قيام الدولة السلجوقية", body], f"{CH1} 25 المبحث الثاني\n\nقيام الدولة السلجوقية\n\n{body}")  # 14
+page([BOOK, "26", "وانتهى الأمر ."], f"{BOOK} 26\n\nوانتهى الأمر .")  # 15: carries page 14's paragraph on
+ch = app.arabic_chapters(pages, drive)
+titles = [t for c in ch for k, t in c if k == "h1"]
+assert titles == ["مقدمة", CH1], titles
+secs = [t for c in ch for k, t in c if k == "s2"]
+assert secs == ["المبحث الأول: أصل الأتراك ، ومواطنهم", "المبحث الثاني: قيام الدولة السلجوقية"], secs
+c1 = ch[-1]
+assert ("note", "(۱) انظر : تاريخ الترك ، ص(١٠٦) .") in c1, c1
+assert not any(BOOK in t or CH1 in t for c in ch for k, t in c if k == "p"), "running heads stay out of the text"
+assert not any(re.match(r"\d", t) for c in ch for k, t in c if k == "p"), "page numbers stay out of the text"
+assert c1[-1] == ("p", body + " وانتهى الأمر ."), c1[-1]  # one paragraph over the page turn
+# notes render under a rule and keep the contents list
+data = app.build_epub(ch, "كتاب", "", "ar")
+z = zipfile.ZipFile(io.BytesIO(data))
+nav = z.read("EPUB/nav.xhtml").decode()
+assert nav.count("<a ") >= 4, nav
+assert 'class="note"' in "".join(z.read(n).decode() for n in z.namelist() if n.endswith(".xhtml"))
 
 print("ok test_arabic")

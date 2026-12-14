@@ -776,7 +776,7 @@ def _drive_page(img: bytes, lang: str) -> str | None:
 
 
 def reread_pages(doc, layout: list, confs: dict, lang: str, key: str, drive=None, read=None,
-                 every: bool = False) -> int:
+                 every: bool = False, raw: dict | None = None) -> int:
     """Paid keys: unsure OCR pages go to Drive's free OCR first, then pages Drive missed go to the
     AI re-read while the key has Library pages left. In place; returns pages swapped.
 
@@ -798,6 +798,10 @@ def reread_pages(doc, layout: list, confs: dict, lang: str, key: str, drive=None
         for i, text in got.items():  # confs updated in place: the caller lists what is still unsure
             n = len(layout[i][0].split())
             if text and len(text.split()) >= (0.5 * n if n >= 20 else 40):
+                if raw is not None:
+                    raw[i] = text  # Drive's own lines: arabic_chapters reads the page layout from them
+                if lang in RTL_LANGS:
+                    text = _merge_rtl(layout[i][0], text)  # Tesseract's word order, Drive's words
                 layout[i] = (text, layout[i][1])
                 confs[i] = 100.0  # read: the AI pass skips it
                 done += 1
@@ -2868,6 +2872,356 @@ def _drop_signatures(pages: list[str]) -> list[str]:
     return out
 
 
+# ---- Arabic books (r/Onyx_Boox u/Needo76, 12-14, a 641-page Ottoman history) ----------------------------
+# ponytail: Drive reads Arabic letters, digits and commas right but lifts words out of justified lines
+# ("مجموعةً الأسباب" + a lone "من" further down: 1,092 such pieces on 469 of 641 pages). Tesseract keeps
+# every word in its line but misreads letters ("»" for "،", "475ه" for "٤٦٥هـ"). Both read the page
+# picture; _merge_rtl keeps Tesseract's order and paragraphs and Drive's words. No dictionary.
+_AR_MARKS = re.compile(r"[ً-ٰٟـ‎‏‌‍]")
+_AR_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+_AR_LETTER = re.compile(r"[ء-ي]")
+_AR_JUNK = re.compile(r"[6*·|•©]+")  # Drive's reading of ornaments and rules
+
+
+def _ar_norm(t: str) -> str:
+    t = _AR_MARKS.sub("", t).translate(_AR_DIGITS)
+    t = re.sub("[أإآٱ]", "ا", t)
+    return t.replace("ى", "ي").replace("ة", "ه").replace("ک", "ك").replace("ی", "ي")
+
+
+def _merge_rtl(tess: str, drive: str) -> str:
+    """One page: Tesseract's word order and paragraphs, spelled with Drive's words."""
+    T, breaks = [], set()
+    for p in re.split(r"\n\s*\n", tess or ""):
+        if p.split():
+            if T:
+                breaks.add(len(T))
+            T += p.split()
+    D = (drive or "").split()
+    if not T or not D:
+        return drive or tess
+    tn, dn = [_ar_norm(x) for x in T], [_ar_norm(x) for x in D]
+    pair = {}  # Tesseract word -> Drive word
+    for op, i1, i2, j1, j2 in SequenceMatcher(None, tn, dn, autojunk=False).get_opcodes():
+        if op == "equal" or (op == "replace" and i2 - i1 == j2 - j1):
+            pair.update({i1 + k: j1 + k for k in range(i2 - i1)})
+        elif op == "replace" and abs((i2 - i1) - (j2 - j1)) <= 1:
+            for k in range(i2 - i1):  # one word split or joined: pair the close ones
+                j = j1 + min(k, j2 - j1 - 1)
+                if SequenceMatcher(None, tn[i1 + k], dn[j]).ratio() >= 0.5:
+                    pair[i1 + k] = j
+    used = set(pair.values())
+    for i in range(len(T)):  # a word Drive lifted out of its line: found anywhere on the page
+        if i in pair or not _AR_LETTER.search(tn[i]):
+            continue
+        best, bj = 0.0, None
+        for j in range(len(D)):
+            if j not in used and _AR_LETTER.search(dn[j]):
+                r = SequenceMatcher(None, tn[i], dn[j]).ratio()
+                if r > best:
+                    best, bj = r, j
+        if bj is not None and best >= 0.75:
+            pair[i] = bj
+            used.add(bj)
+    for i in range(len(T)):  # short words left over ("مں" for "من"): one letter off is a match
+        if i in pair or not _AR_LETTER.search(tn[i]) or len(tn[i]) > 3:
+            continue
+        bj = next((j for j in range(len(D)) if j not in used and len(dn[j]) <= 3 and _AR_LETTER.search(dn[j])
+                   and SequenceMatcher(None, tn[i], dn[j]).ratio() >= 0.5), None)
+        if bj is not None:
+            pair[i] = bj
+            used.add(bj)
+    for i in range(len(T)):  # Tesseract's "»" takes Drive's mark between the same two words
+        if i in pair or _AR_LETTER.search(tn[i]):
+            continue
+        lo = next((pair[k] for k in range(i - 1, -1, -1) if k in pair), -1)
+        hi = next((pair[k] for k in range(i + 1, len(T)) if k in pair), len(D))
+        cand = [j for j in range(lo + 1, hi) if j not in used and not _AR_LETTER.search(dn[j])]
+        if cand:
+            pair[i] = cand[0]
+            used.add(cand[0])
+    # a Tesseract word with no Drive partner is a misread ("م م", "570ه", "©") unless a whole stretch is
+    # unpaired: there Drive skipped a block and Tesseract's reading is all there is
+    keep, run = set(), []
+    for i in range(len(T) + 1):
+        if i < len(T) and i not in pair:
+            run.append(i)
+            continue
+        if sum(bool(_AR_LETTER.search(tn[k])) for k in run) >= 6:
+            keep.update(run)
+        run = []
+    out = [(i, 0, D[pair[i]] if i in pair else T[i]) for i in range(len(T)) if i in pair or i in keep]
+    tseen, t_of = set(tn), {j: i for i, j in pair.items()}
+    for j in range(len(D)):
+        if j in used or _AR_JUNK.fullmatch(D[j]) or re.fullmatch(r"[(\[]?[0-9]{1,2}[)\]]?\.?", D[j]):
+            continue
+        # a word only Drive read: before the next word Drive read beside it, else after the one before
+        nxt = next((t_of[k] for k in range(j + 1, min(j + 3, len(D))) if k in t_of), None)
+        if nxt is not None:
+            out.append((nxt, -1 + j * 1e-6, D[j]))
+        else:
+            out.append((next((t_of[k] for k in range(j - 1, -1, -1) if k in t_of), -1), 1 + j * 1e-6, D[j]))
+    out.sort(key=lambda x: (x[0], x[1]))
+    paras, cur, last = [], [], -1
+    for pos, _, tok in out:
+        if cur and any(last < b <= pos for b in breaks):
+            paras.append(" ".join(cur))
+            cur = []
+        cur.append(tok)
+        last = pos
+    if cur:
+        paras.append(" ".join(cur))
+    return "\n\n".join(paras)
+
+
+_AR_FOLIO = re.compile(r"[\d٠-٩۰-۹]{1,4}")
+_AR_NOTE = re.compile(r"^[(（]\s*[\d٠-٩۰-۹]{1,3}\s*[)）]")
+_AR_NOTE_START = re.compile(r"^[\s(0)،,.\-]*[(（]\s*[\d٠-٩۰-۹]{1,3}\s*[)）]\s*\S")
+_AR_SECTION = re.compile(r"^المبحث\s+\S+$")
+_AR_END = re.compile(r"[.!؟?:»\")\]]\s*$")
+
+
+def _ar_paras(t: str) -> list[str]:
+    return [p.strip() for p in re.split(r"\n\s*\n", t or "") if p.strip()]
+
+
+def _ar_drop_tokens(text: str, words: list[str]) -> str:
+    """text without its first run of these words (a heading or running head at the page top)."""
+    want = [_ar_norm(w) for w in words if _AR_LETTER.search(w)]
+    toks = text.split()
+    k, n = 0, 0
+    while k < len(toks) and n < len(want) and k < len(want) + 4:
+        if _ar_norm(toks[k]) == want[n]:
+            n += 1
+        elif n or _AR_LETTER.search(toks[k]):
+            if n == 0 and k >= 2:
+                break
+        k += 1
+    if n < max(1, len(want) - 1):
+        return text
+    rest = " ".join(toks[k:])
+    return re.sub(r"^[\s\d٠-٩۰-۹:،,.]+(?=\S)", "", rest) if rest else ""
+
+
+def _ar_split_notes(text: str) -> list[str]:
+    """"(۱) انظر ... (۲) انظر ..." -> one note each, cut where the next number follows the last."""
+    parts = re.split(r"(?=[(（]\s*[\d٠-٩۰-۹]{1,3}\s*[)）])", text)
+    out, last = [], 0
+    for p in parts:
+        m = _AR_NOTE.match(p.strip())
+        n = int(re.sub(r"\D", "", m.group(0).translate(_AR_DIGITS))) if m else None
+        if out and (n is None or n != last + 1):
+            out[-1] += p  # the text's own spacing: "ص(١٠٦)" stays as printed
+        elif p.strip():
+            out.append(p)
+        if n is not None and (not out or out[-1].startswith(p.strip())):
+            last = n
+    return [o.strip() for o in out if _AR_LETTER.search(o)]
+
+
+_AR_INDEX = "\0index"
+
+
+def _ar_head_key(t: str) -> str:
+    return _ar_norm(re.sub(r"[\d٠-٩۰-۹\s:،,.]+", "", t))
+
+
+def _same_ar_head(a: str, b: str) -> bool:
+    ch = re.compile(r"^(الفصل|الباب)(\S{3,7}?)(?=[^\s])")
+    ma, mb = re.match(r"^(الفصل|الباب)(الاول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر)", a), \
+        re.match(r"^(الفصل|الباب)(الاول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر)", b)
+    if ma or mb:
+        return bool(ma and mb) and ma.group(0) == mb.group(0)
+    return SequenceMatcher(None, a, b).ratio() >= 0.8
+
+
+def _ar_cut_sections(body: list, heads: list, top_ok=lambda h: False) -> list:
+    """Paragraphs with each section heading ("المبحث الثاني" + its title) cut out as ("s2", label),
+    found across paragraph breaks; Tesseract often glues the heading to the line before or after."""
+    toks = []  # (paragraph no, word)
+    for k, p in enumerate(body):
+        toks += [(k, w) for w in p.split()]
+    cuts = []  # (start, end, label)
+    for h, t in heads:
+        label = f"{h}: {t}" if t else h
+        hk, tk = [_ar_norm(w) for w in h.split()], [_ar_norm(w) for w in t.split()]
+        nt = [_ar_norm(w) for _, w in toks]
+        at = next((s for s in range(len(nt)) if nt[s:s + len(hk)] == hk
+                   and not any(a <= s < b for a, b, _ in cuts)), None)
+        if at is None:
+            if not top_ok(h):
+                continue
+            at = 0  # Tesseract missed the heading; Drive has it at the page top
+            end = 0
+            while end < len(nt) and end < len(tk) and SequenceMatcher(None, nt[end], tk[end]).ratio() >= 0.6:
+                end += 1
+            cuts.append((at, end, label))
+            continue
+        end = at + len(hk)
+        m = 0
+        while m < len(tk) and end < len(nt) and SequenceMatcher(None, nt[end], tk[m]).ratio() >= 0.6:
+            end, m = end + 1, m + 1
+        cuts.append((at, end, label))
+    if not cuts:
+        return body
+    out, cur, last_k = [], [], None
+    pos = 0
+    cuts.sort()
+    for s, e, label in cuts + [(len(toks), len(toks), None)]:
+        for k, w in toks[pos:s]:
+            if cur and k != last_k:
+                out.append(" ".join(cur))
+                cur = []
+            cur.append(w)
+            last_k = k
+        if cur:
+            out.append(" ".join(cur))
+            cur = []
+        if label:
+            out.append(("s2", label))
+        pos, last_k = e, None
+    return out
+
+
+def arabic_chapters(pages: list[str], drive: dict | None = None, figures: dict | None = None) -> list:
+    """Merged Arabic page texts -> (kind, text) chapters. drive: {page: Drive's own text}, whose lines
+    keep the page layout: the running head first, the page number, then the body.
+
+    ponytail (Needo76 12-14): the odd-page running head names the chapter ("الفصل الأوّل: جذور الأتراك
+    وأصولهم", "المدخل", "نتائج البحث"), the even one the book. A chapter opens on the page before its head
+    first shows (the opener page has none) and takes the head as its title; "المبحث الأول" + the line
+    under it is a section in the contents; "(۱) انظر ..." paragraphs at the page foot are its notes."""
+    drive = drive or {}
+    n = len(pages)
+    lines = {i: _ar_paras(drive[i]) for i in drive if drive[i]}
+    raw, folio = {}, set()  # page -> its top line, page number taken off; pages whose head sits by a number
+    for i, ls in lines.items():
+        top = ls[1:2] if ls and _AR_FOLIO.fullmatch(ls[0]) else ls[:1]  # even pages: the number first
+        if top and len(top[0]) <= 70 and len(_AR_LETTER.findall(top[0])) >= 4 \
+                and not re.fullmatch(r"(الفصل|الباب)\s+\S+", top[0].strip()):  # an opener's "الفصل الخامس"
+            raw[i] = re.sub(r"^\s*[\d٠-٩۰-۹]+\s*|\s*[\d٠-٩۰-۹]+\s*$", "", top[0]).strip()
+            if raw[i] != top[0].strip() or any(_AR_FOLIO.fullmatch(l) for l in ls[:3]):
+                folio.add(i)
+    first = Counter(_ar_head_key(t) for t in raw.values())
+    # one running head read several ways ("الفصل الثالث : ..." / "الفصل الثالث: ... وفتح") is one head
+    rep = {}
+    for k, _ in first.most_common():
+        rep[k] = next((r for r in set(rep.values()) if _same_ar_head(k, r)), k)
+    count = Counter()
+    for k, c in first.items():
+        count[rep[k]] += c
+    heads = {k for k, c in count.items() if c >= 3}
+    book_head = max(heads, key=lambda k: count[k]) if heads else ""
+    page_head = {i: rep[_ar_head_key(t)] for i, t in raw.items() if rep[_ar_head_key(t)] in heads}
+    spell = {}
+    for k in heads:  # the head's most common reading is its title
+        spell[k] = Counter(raw[i] for i in raw if page_head.get(i) == k).most_common(1)[0][0]
+    starts = {}  # page -> chapter title
+    # a chapter's opener page says "الفصل الثالث" over its title, near the top, with no running head
+    for i, ls in lines.items():
+        if i in page_head:
+            continue
+        for k, l in enumerate(ls[:3]):
+            if re.match(r"فهرس", l.strip()) and len(l) <= 30 and i >= 0.9 * n:
+                starts[i] = _AR_INDEX  # the printed contents at the back, page numbers and all
+                break
+            if re.fullmatch(r"(الفصل|الباب)\s+\S+", l.strip()):
+                t = ls[k + 1].strip() if k + 1 < len(ls) and len(ls[k + 1]) <= 70 else ""
+                starts[i] = f"{l.strip()}: {t}" if t else l.strip()
+                break
+    seen = set()
+    for i in range(n):
+        k = page_head.get(i)
+        if not k or k == book_head or k in seen:
+            continue
+        seen.add(k)
+        s = i
+        for p in range(i - 1, max(-1, i - 4) if i in folio else i, -1):  # back to the opener, which has no head
+            if page_head.get(p, book_head) != book_head:
+                break
+            if p not in page_head or p in starts:
+                s = p
+                break
+        near = [p for p in range(s - 3, s + 1) if p in starts]
+        if near:
+            op = starts[near[0]]
+            if op != _AR_INDEX and len(_ar_head_key(spell[k])) > len(_ar_head_key(op)):
+                starts[near[0]] = spell[k]  # the opener's title ran onto a second line; the head has it all
+        else:
+            starts[s] = spell[k]
+    chapters, cur, notes = [], [], []
+
+    def flush():
+        if cur or notes:
+            chapters.append(cur + [("note", t) for t in notes])
+        cur.clear()
+        notes.clear()
+
+    for i in range(n):
+        if starts.get(i) == _AR_INDEX:
+            break  # the EPUB has its own contents; the printed one is page numbers
+        if i in starts:
+            flush()
+            cur.append(("h1", starts[i]))
+        for fig in (figures[i] if isinstance(figures[i], list) else [figures[i]]) if figures and i in figures else []:
+            if fig:
+                cur.append(("img", (fig, "")))
+        paras = _ar_paras(FIG_MARK.sub("", pages[i]))
+        ls = lines.get(i, [])
+        if i in page_head and paras:  # the running head and page number, wherever Tesseract put them
+            top = 1 if ls and _AR_FOLIO.fullmatch(ls[0].strip()) and len(ls) > 1 else 0  # even pages: number first
+            paras[0] = _ar_drop_tokens(paras[0], ls[top].split())
+            paras = [p for p in paras if p and not _AR_FOLIO.fullmatch(p)]
+            fol = [l.strip() for l in ls[:3] if _AR_FOLIO.fullmatch(l.strip())]
+            if paras and fol:  # the page number, glued to the first line under the head
+                paras[0] = re.sub(r"^(?:%s)\s+" % "|".join(map(re.escape, fol)), "", paras[0])
+                paras[0] = re.sub(r"\s+(?:%s)$" % "|".join(map(re.escape, fol)), "", paras[0])
+        # headings: Drive's short lines at the opener's top, and "المبحث الأول" + its title line
+        heads_here = []
+        for k, l in enumerate(ls):
+            if _AR_SECTION.match(l) and len(l) <= 30:
+                nxt = ls[k + 1] if k + 1 < len(ls) and len(ls[k + 1]) <= 70 and not _AR_SECTION.match(ls[k + 1]) else ""
+                heads_here.append((l, nxt))
+        if i in starts:
+            for l in ls[:4]:  # the opener's own title lines ("الفصل الأول" / "جذور الأتراك وأصولهم")
+                if len(l) <= 60 and not any(l == h for h, _ in heads_here) and not any(l == t for _, t in heads_here):
+                    if paras and _ar_drop_tokens(paras[0], l.split()) != paras[0]:
+                        paras[0] = _ar_drop_tokens(paras[0], l.split())
+                else:
+                    break
+            paras = [p for p in paras if p]
+        # the page's notes: from the foot up, paragraphs that open on a note number or are made of the
+        # words Drive read under the rule ("(۱) انظر ..." to the page end)
+        dl = ls[next((k for k in range(len(ls)) if _AR_NOTE.match(ls[k]) and k > 1), len(ls)):]
+        note_words = Counter(_ar_norm(w) for l in dl for w in l.split())
+        body, foot = paras, []
+        while len(body) > 1:
+            w = [_ar_norm(x) for x in body[-1].split()]
+            if len(w) > 45:
+                break  # a note is a line or two; a page of text after a stray "(1)" is the body
+            if _AR_NOTE_START.match(body[-1]) or (w and sum(note_words[x] > 0 for x in w) >= 0.6 * len(w)):
+                foot.insert(0, body.pop())
+            else:
+                break
+        body = _ar_cut_sections(body, heads_here, lambda h: h in [l.strip() for l in ls[:4]])
+        for k, p in enumerate(body):
+            if isinstance(p, tuple):
+                cur.extend(("note", t) for t in notes)
+                notes.clear()
+                cur.append(p)
+                continue
+            if k == 0 and cur and cur[-1][0] == "p" and not _AR_END.search(cur[-1][1]):
+                cur[-1] = ("p", cur[-1][1] + " " + p)  # a paragraph carried over the page
+            else:
+                cur.extend(("note", t) for t in notes)  # the last page's notes, once its paragraph ends
+                notes.clear()
+                cur.append(("p", p))
+        for f in foot:
+            notes.extend(_ar_split_notes(f))
+    flush()
+    return [c for c in chapters if any(k in ("p", "s2", "note") for k, _ in c)] or [[("p", "")]]
+
+
 def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None = None):
     """Tesseract text -> same (kind, text) rows the text path emits. toc: {page index: title}
     from the PDF's own bookmarks, used as chapter breaks when present."""
@@ -3366,6 +3720,9 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
                     parts.append(f'<figure style="text-align:center;margin:1.2em 0">'
                                  f'<img src="{fn}" style="max-width:100%;height:auto" '
                                  f'alt="Figure from the book"/>{cap_html}</figure>')
+            elif k == "note":  # a page's footnote, set under its text as in print (Arabic books)
+                rule = "" if parts and parts[-1].startswith('<p class="note"') else "border-top:1px solid #999;padding-top:.3em;"
+                parts.append(f'<p class="note" style="font-size:.8em;margin:.15em 0;{rule}">{html.escape(_clean(t))}</p>')
             elif k in ("h1", "part"):
                 parts.append(f"<h1>{html.escape(_clean(t))}</h1>")
             elif k == "h2":
@@ -7899,13 +8256,15 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                 # ponytail (11-23): a $3/$5 one-book buyer has a checkout, not a key, so their scan stayed raw
                 # Tesseract ("many characters garbled", refund asked, 74-p scan 11-22). Every paid run gets
                 # Drive's free re-read of unsure pages; the AI pass still needs a Library key.
+                drive_raw = {}
                 if pages and (paid or elang in RTL_LANGS):
-                    reread_pages(doc, pages, confs, elang, key, every=elang in RTL_LANGS)
+                    reread_pages(doc, pages, confs, elang, key, every=elang in RTL_LANGS, raw=drive_raw)
                 texts = [t for t, _ in pages]
                 if ocr_ok(texts):
                     figs = _scan_figures(doc, pages, pics)
                     cover = scan_cover(doc, texts, figs)
-                    chapters = ocr_chapters(texts, figs, pdf_toc(doc))
+                    chapters = arabic_chapters(texts, drive_raw, figs) if elang in RTL_LANGS \
+                        else ocr_chapters(texts, figs, pdf_toc(doc))
                     weak = weak_pages(pages, confs)
                     if weak:
                         chapters.append(check_chapter(weak, len(texts)))
