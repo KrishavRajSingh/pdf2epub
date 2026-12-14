@@ -2980,6 +2980,10 @@ def _merge_rtl(tess: str, drive: str) -> str:
     return "\n\n".join(paras)
 
 
+_AR_ORDINAL_HEAD = re.compile(
+    r"((?:أولاً|أولا|ثانياً|ثانيا|ثالثاً|ثالثا|رابعاً|رابعا|خامساً|خامسا|سادساً|سادسا|سابعاً|سابعا|ثامناً|ثامنا|تاسعاً|تاسعا"
+    r"|عاشراً|عاشرا|(?:ال)?حادي عشر|(?:ال)?ثاني عشر|(?:ال)?ثالث عشر|(?:ال)?رابع عشر|(?:ال)?خامس عشر)\s*[:：]\s*"
+    r"[^:：]{3,80}?\s*[:：])(\s*\S.*)?$")
 _AR_FOLIO = re.compile(r"[\d٠-٩۰-۹]{1,4}")
 _AR_NOTE = re.compile(r"^[(（]\s*[\d٠-٩۰-۹]{1,3}\s*[)）]")
 _AR_NOTE_START = re.compile(r"^[\s(0)،,.\-]*[(（]\s*[\d٠-٩۰-۹]{1,3}\s*[)）]\s*\S")
@@ -3048,8 +3052,9 @@ def _ar_cut_sections(body: list, heads: list, top_ok=lambda h: False) -> list:
     for k, p in enumerate(body):
         toks += [(k, w) for w in p.split()]
     cuts = []  # (start, end, label)
-    for h, t in heads:
-        label = f"{h}: {t}" if t else h
+    for h, t, *kind in heads:
+        kind = kind[0] if kind else "s2"
+        label = (f"{h}: {t}" if t else h) if kind == "s2" else re.sub(r"\s*[:：]\s*$", "", h)
         hk, tk = [_ar_norm(w) for w in h.split()], [_ar_norm(w) for w in t.split()]
         nt = [_ar_norm(w) for _, w in toks]
         at = next((s for s in range(len(nt)) if nt[s:s + len(hk)] == hk
@@ -3061,13 +3066,13 @@ def _ar_cut_sections(body: list, heads: list, top_ok=lambda h: False) -> list:
             end = 0
             while end < len(nt) and end < len(tk) and SequenceMatcher(None, nt[end], tk[end]).ratio() >= 0.6:
                 end += 1
-            cuts.append((at, end, label))
+            cuts.append((at, end, (kind, label)))
             continue
         end = at + len(hk)
         m = 0
         while m < len(tk) and end < len(nt) and SequenceMatcher(None, nt[end], tk[m]).ratio() >= 0.6:
             end, m = end + 1, m + 1
-        cuts.append((at, end, label))
+        cuts.append((at, end, (kind, label)))
     if not cuts:
         return body
     out, cur, last_k = [], [], None
@@ -3084,7 +3089,7 @@ def _ar_cut_sections(body: list, heads: list, top_ok=lambda h: False) -> list:
             out.append(" ".join(cur))
             cur = []
         if label:
-            out.append(("s2", label))
+            out.append(label)
         pos, last_k = e, None
     return out
 
@@ -3222,6 +3227,11 @@ def arabic_chapters(pages: list[str], drive: dict | None = None, figures: dict |
             if _AR_SECTION.match(l) and len(l) <= 30:
                 nxt = ls[k + 1] if k + 1 < len(ls) and len(ls[k + 1]) <= 70 and not _AR_SECTION.match(ls[k + 1]) else ""
                 heads_here.append((l, nxt))
+            # ponytail (Needo76 12-15): "ثانياً : نظام الملك :" subheads, by ordinal word not number; on
+            # their own line, or run in with the text ("رابعاً : عزل قائد الأسطول : بعد هذه المعركة ...")
+            m = _AR_ORDINAL_HEAD.match(l.strip())
+            if m and (len(l.strip()) <= 90 or m.group(2)):
+                heads_here.append((m.group(1) if m.group(2) else l.strip(), "", "s3"))
         if i in starts:  # the opener's own title ("الفصل الأول" / "جذور الأتراك وأصولهم"), on one line or more
             full = starts[i].replace(":", " ").split()
             m = re.match(r"((?:الفصل|الباب)\s+\S+)\s*:?\s*(.*)", starts[i])

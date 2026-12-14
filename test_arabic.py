@@ -143,4 +143,21 @@ ch = app.arabic_chapters(pages, drive)
 c4 = next(c for c in ch if ("h1", CH4) in c)
 assert c4[1] == ("p", first_line), c4[:3]
 
+# 12. subheads by ordinal word, not number (Needo76 12-15): "ثانياً : نظام الملك :" on its own line, or run in
+body2 = "قال عنه الذهبي الوزير الكبير نظام الملك قوام الدين أبو علي الحسن بن علي ."
+runin = "رابعاً : عزل قائد الأسطول : بعد هذه المعركة بيومين عزل السلطان قائد أسطوله ."
+drive, pages = {}, []
+page(["مقدمة", "ثانياً : نظام الملك :", body2, runin], "ثانياً : نظام الملك :\n\n" + body2 + "\n\n" + runin)
+for k in range(1, 8):
+    head = "مقدمة" if k % 2 else BOOK
+    page([head, str(k), "تتمة الكلام ."], f"{head} {k}\n\nتتمة الكلام .")
+ch = app.arabic_chapters(pages, drive)
+rows = ch[0]
+assert ("s3", "ثانياً : نظام الملك") in rows, rows[:5]
+assert ("s3", "رابعاً : عزل قائد الأسطول") in rows, rows[:6]
+assert ("p", "بعد هذه المعركة بيومين عزل السلطان قائد أسطوله .") in rows, rows[:6]
+assert ("p", body2) in rows
+nav = zipfile.ZipFile(io.BytesIO(app.build_epub(ch, "كتاب", "", "ar"))).read("EPUB/nav.xhtml").decode()
+assert "نظام الملك" in nav and "عزل قائد الأسطول" in nav
+
 print("ok test_arabic")
