@@ -2950,7 +2950,13 @@ def _merge_rtl(tess: str, drive: str) -> str:
         if sum(bool(_AR_LETTER.search(tn[k])) for k in run) >= 6:
             keep.update(run)
         run = []
-    out = [(i, 0, D[pair[i]] if i in pair else T[i]) for i in range(len(T)) if i in pair or i in keep]
+    def word(i):
+        if i not in pair:
+            return T[i]
+        d = D[pair[i]]
+        # Drive reads the Arabic comma "،" as "6" now and then; Tesseract saw a mark there ("»", "،")
+        return "،" if d == "6" and not re.search(r"[\w]", T[i]) else d
+    out = [(i, 0, word(i)) for i in range(len(T)) if i in pair or i in keep]
     tseen, t_of = set(tn), {j: i for i, j in pair.items()}
     for j in range(len(D)):
         if j in used or _AR_JUNK.fullmatch(D[j]) or re.fullmatch(r"[(\[]?[0-9]{1,2}[)\]]?\.?", D[j]):
@@ -3151,7 +3157,8 @@ def arabic_chapters(pages: list[str], drive: dict | None = None, figures: dict |
     for k, c in first.items():
         count[rep[k]] += c
     heads = {k for k, c in count.items() if c >= 3}
-    book_head = max(heads, key=lambda k: count[k]) if heads else ""
+    # the book's title heads the most pages; a "الفصل ..." head never is it (ties fell to set order)
+    book_head = max(sorted(heads), key=lambda k: (count[k], not re.match(r"(الفصل|الباب)", k))) if heads else ""
     page_head = {i: rep[_ar_head_key(t)] for i, t in raw.items() if rep[_ar_head_key(t)] in heads}
     spell = {}
     for k in heads:  # the head's most common reading is its title
@@ -3215,11 +3222,16 @@ def arabic_chapters(pages: list[str], drive: dict | None = None, figures: dict |
             if _AR_SECTION.match(l) and len(l) <= 30:
                 nxt = ls[k + 1] if k + 1 < len(ls) and len(ls[k + 1]) <= 70 and not _AR_SECTION.match(ls[k + 1]) else ""
                 heads_here.append((l, nxt))
-        if i in starts:  # the opener's own title lines ("الفصل الأول" / "جذور الأتراك وأصولهم")
-            k0 = next((k for k, l in enumerate(ls[:4]) if re.fullmatch(r"(الفصل|الباب)\s+\S+", l.strip())), None)
-            for l in ls[k0:k0 + 2] if k0 is not None else ls[:1]:
-                if len(l) <= 60 and not any(l == h for h, _ in heads_here):
-                    paras = [p for p in _ar_strip_run(paras, l.split(), 12) if p]
+        if i in starts:  # the opener's own title ("الفصل الأول" / "جذور الأتراك وأصولهم"), on one line or more
+            full = starts[i].replace(":", " ").split()
+            m = re.match(r"((?:الفصل|الباب)\s+\S+)\s*:?\s*(.*)", starts[i])
+            runs = [(full, 12)] + ([(m.group(1).split(), 6), (m.group(2).split(), 6)] if m and m.group(2) else [])
+            for words, within in runs:
+                cut = [p for p in _ar_strip_run(paras, words, within) if p]
+                if cut != paras:
+                    paras = cut
+                    if words is full:
+                        break
         for hw in head_words:  # the running head and its page number, wherever the readers put it
             paras = _ar_strip_run(paras, hw, 12)
         paras = [p for p in paras if p and not _AR_FOLIO.fullmatch(p)]

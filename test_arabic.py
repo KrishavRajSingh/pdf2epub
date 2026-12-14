@@ -127,4 +127,20 @@ txt = ["إن الحمد لله نحمده ونستعينه ثم قال إن أس
 assert app._ar_strip_run(txt, "أسباب سقوط الدولة العثمانية".split(), 6) == txt  # too far in: the text's own words
 assert app._ar_strip_run(["إنَّ الحمد لله"], ["المقدمة"], 12) == ["إنَّ الحمد لله"]  # near spelling is not a match
 
+# 10. Drive's "6" where Tesseract saw a comma mark is the Arabic comma
+assert app._merge_rtl("حلم الأجداد » وأمل الأجيال", "حلم الأجداد 6 وأمل الأجيال") == "حلم الأجداد ، وأمل الأجيال"
+
+# 11. an opener whose title wraps ("الفصل الرابع السلاطين الأقوياء" / "بعد" / "محمد الفاتح") leaves none of it
+CH4 = "الفصل الرابع: السلاطين الأقوياء بعد محمد الفاتح"
+drive, pages = {}, []
+first_line = "بعد وفاة السلطان محمد الفاتح تولى ابنه بايزيد الثاني السلطة في البلاد ."
+page(["الفصل الرابع السلاطين الأقوياء", "بعد", "محمد الفاتح", first_line],
+     "الفصل الرابع السلاطين الأقوياء\n\nبعد\n\nمحمد الفاتح\n\n" + first_line)
+for k in range(1, 8):
+    head = CH4 if k % 2 == 0 else BOOK  # the book's title heads the most pages
+    page([head, str(176 + k), "تتمة الكلام ."], f"{head} {176 + k}\n\nتتمة الكلام .")
+ch = app.arabic_chapters(pages, drive)
+c4 = next(c for c in ch if ("h1", CH4) in c)
+assert c4[1] == ("p", first_line), c4[:3]
+
 print("ok test_arabic")
