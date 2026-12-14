@@ -3429,7 +3429,9 @@ async function runJob(url,fd,hdr,tick){
  // ponytail: in-app browsers (Reddit, Instagram on Android) hand over a file they later can't read, and the
  // upload dies in under a second before reaching us. copy it into memory first, so a bad pick fails here, clearly
  const f0=fd.get('f');
- if(f0&&f0.arrayBuffer){let b;try{b=await f0.arrayBuffer()}catch(e){b=null}
+ // ponytail (12-14, r/Onyx_Boox u/Needo76): a 250MB book on an Android phone failed this copy (out of memory),
+ // not the pick. big files go up as picked
+ if(f0&&f0.arrayBuffer&&!(f0.size>60*1024*1024)){let b;try{b=await f0.arrayBuffer()}catch(e){b=null}
   if(!b||!b.byteLength){const er=new Error('This browser could not read the file. Open epub.ftak.net in Chrome or Safari (not inside the Reddit or Instagram app), or save the PDF to your device first, then pick it again.');er.status='read';throw er}
   fd.set('f',new File([b],f0.name||'book.pdf',{type:'application/pdf'}))}
  let r;try{r=await fetch(url,{method:'POST',body:fd,headers:Object.assign({'X-Job':'1'},hdr||{})})}
