@@ -2492,6 +2492,17 @@ def _contents_pages(pages: list[str]) -> set:
                 got.add(i)
         if i in got and nums:
             last = nums[-1]
+    # (Jon 12-15, Manning) a contents set across a spread: the left page has no heading, only the chapter
+    # numbers 1-8 and "Acknowledgments  ix", "prelude—Fugitively, Approximately  1"; the right page
+    # says "Contents". The left page counts when it is all bare numbers and rows ending on a page number
+    for i in sorted(got):
+        if i - 1 >= 0 and i - 1 not in got:
+            paras = [q.strip() for q in _page_paras(pages[i - 1]) if q.strip()]
+            bare = sum(bool(re.fullmatch(r"\d{1,3}", q)) for q in paras)
+            rows = sum(bool(re.search(r"[A-Za-z]{3}.*(?:[\u2002\u2003]|\s{2})\s*(?:[ivxlc]{1,7}|\d{1,3})(?:\s+\d{1,2})?$", q))
+                       for q in paras)
+            if rows >= 1 and bare >= 3 and (bare + rows) * 4 >= len(paras) * 3:
+                got.add(i - 1)
     return got
 
 
@@ -2528,12 +2539,25 @@ def _contents_entries(pages: list[str], bylines: list | None = None) -> list:
         lines = titled
         if bylines is not None:
             bylines.append(True)  # an edited volume: titles with their authors under them
+    # (Jon 12-15, Manning) "Experimenting Immediation: Collaboration" / "and the Politics of Fabulation 115":
+    # a title set over two rows, the page number on the second. A row that opens on a small lowercase
+    # word, under a row with no page number, goes on that row's title (it was two entries on one page)
+    k = 1
+    while k < len(lines):
+        if re.match(r"(?:and|or|of|the|in|on|for|to|with|from|a|an|at|by)\s", lines[k]) \
+                and len(lines[k - 1]) >= 20 and any(c.isalpha() for c in lines[k - 1]) \
+                and not re.search(r"(?:\d{1,4}|\b[ivxlc]{1,7})\s*$", lines[k - 1]) and not ENTRY_NUM.match(lines[k]):
+            lines[k - 1:k + 1] = [lines[k - 1].rstrip() + " " + lines[k]]
+        else:
+            k += 1
     num = [bool(ENTRY_NUM.match(t)) for t in lines]
     named = [t for t in lines if any(c.isalpha() for c in ENTRY_NUM.sub("", t))]
     numbered = sum(num) >= 5 and sum(num) * 2 >= len(named)
     for j, t in enumerate(lines):
         # a page number has 1-3 digits; "బంద్ - 1999" keeps its year (ysvsr 11-25)
         body = re.sub(r"\s+[-\u2013]?\d{1,3}$", "", ENTRY_NUM.sub("", t)).strip()
+        # "Toward a Leaky Sense of Self * 1", "interlude || What Else?\u2002*\u200291": a mark between title and page
+        body = re.sub(r"[\s\u2002\u2003]*[*\u2022\u00b7|]+(?:[\s\u2002\u2003]*(?:[ivxlc]{1,7}|\d{1,4}))?$", "", body, flags=re.I).strip()
         if not any(c.isalpha() for c in body):
             continue
         # the title under a bare "V." / "7." is an entry; under a bare page number "232" it is the facing
@@ -7567,6 +7591,12 @@ def _roman(r: str) -> int:
     return sum(-v[a] if i + 1 < len(r) and v[a] < v[r[i + 1]] else v[a] for i, a in enumerate(r))
 
 
+# "onE Toward a Leaky Sense of Self", "two Always More Than One", "1 For a Pragmatics": the chapter's number
+# set before its title on the chapter's own page (squashed)
+NUM_WORD = re.compile(r"(?:chapter|part)?(?:\d{1,2}|[ivxl]{1,6}|one|two|three|four|five|six|seven|eight|nine|ten|"
+                      r"eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)")
+
+
 def _printed_outline(doc) -> list:
     """[(1, title, page index)] read off the book's printed contents page, for a PDF with no outline.
 
@@ -7593,7 +7623,8 @@ def _printed_outline(doc) -> list:
         def top(q):
             if q not in tops:
                 r = [_squash(x) for x in _rows(doc[q])[:8]]
-                tops[q] = set(r) | {a + b for a, b in zip(r, r[1:])}  # a title over two lines
+                # a title over two lines, or three ("Me Lo Dijo un Pajarito:" / "Neurodiversity, Black Life, and" / ...)
+                tops[q] = set(r) | {a + b for a, b in zip(r, r[1:])} | {a + b + c for a, b, c in zip(r, r[1:], r[2:])}
             return tops[q]
 
         def first(q):
@@ -7606,9 +7637,15 @@ def _printed_outline(doc) -> list:
         for key, title in entries:
             # "Preface v", "List of Figures page viii", "Acknowledgements\u2002 ix": the folio stays on a text-layer row
             title = re.sub(r"[\s\u2002\u2003]+(?:page\s+)?(?:[ivxlcdm]{1,7}|\d{1,4})$", "", title, flags=re.I).strip()
+            # (Jon 12-15, Always More Than One) "interlude || When Movement Dances": the bars are the book's dash
+            title = re.sub(r"\s*\|\|\s*", "\u2014", title)
             key = _squash(title)
             if len(key) < 4:
                 continue
+            # "PrEluDE By Brian MassuMi": its page prints the byline and "Prelude" on rows of their own
+            by = re.match(r"(.{4,}?)\s+[Bb]y\s+(?!The\b|A\b|An\b)[A-Z][\w.]*\s+[A-Z]\w*$", title)
+            key = _squash(by.group(1)) if by else key
+            byname = _squash(re.sub(r"^\s+[Bb]y\s+", "", title[by.end(1):])) if by else ""
             lvl = 2 if re.match(r"\d{1,3}\.\d{1,3}\b", title) else 1  # "1.1 What is a program?" sits under chapter 1
             # ponytail (anotherlevl 12-12): contents "Part I. Two Systems", its page "Part 1" (title on the next page)
             m = re.match(r"part\s+([ivxl]{1,6}|\d{1,2})\b", title, re.I)
@@ -7620,10 +7657,15 @@ def _printed_outline(doc) -> list:
                 skip_ok.add(q)
                 # a short title ("Index", "Notes") counts only as one of the first rows: "...Well-Being Index)."
                 # ended a note line 8 rows down and opened the index 27 pages early (anotherlevl 12-12)
+                if byname and (byname + key in first(q) or key + byname in first(q)):  # "Brian MassuMi Prelude", one row
+                    out.append((lvl, title, q))
+                    start = q
+                    break
                 if len(key) <= 8 and key not in first(q):
                     pass
                 elif key in top(q) or alt and alt in top(q) or any(len(key) >= 10 and t.startswith(key) and len(t) <= len(key) + 12
-                                        for t in top(q)):
+                                        for t in top(q)) \
+                        or any(len(key) >= 8 and t.endswith(key) and NUM_WORD.fullmatch(t[:-len(key)]) for t in top(q)):
                     start = q
                     # "Part 5" alone, its title "Two Selves" alone on the next page, and chapter 35 "Two Selves"
                     # on the page after: the part sits on the title's page, the chapters start after it
@@ -7632,6 +7674,11 @@ def _printed_outline(doc) -> list:
                         q, start = q + 1, q + 2
                     out.append((lvl, re.sub(r"^\d{1,3}\.\d{1,3}\.?\s*", "", title) if lvl == 2 else title, q))
                     break
+        # (Jon 12-15) a small-caps font gives "acknowlEDgMEnts", "BiBliograPhy", "notEs": when several titles
+        # have a capital inside a lowercase word, those words are set right ("Acknowledgments")
+        flip = re.compile(r"\b\w*[a-z][A-Z]\w*\b")
+        if sum(bool(flip.search(t)) for _, t, _ in out) >= 3:
+            out = [(lv, flip.sub(lambda m: m.group(0).capitalize(), t), q) for lv, t, q in out]
         # half the entries found, in order, or it is not this book's contents (an index, a list of plates)
         if len(out) < 3 or len(out) * 2 < len(entries):
             out = []
@@ -7785,6 +7832,42 @@ def _tidy_heads(chapters, blocks):
             del chapters[k]  # the half-title again, before a part
             continue
         k += 1
+
+
+def _printed_heads(blocks, bms: dict, doc) -> list:
+    """Each chapter found from the printed contents opens its page with its title, as one block.
+
+    ponytail (Jon 12-15, Manning, For a Pragmatics of the Useless): a designed book's chapter page sets
+    "4", "Experimenting Immediation: Collaboration" and "and the Politics of Fabulation" as blocks that
+    come after the page's body text in the PDF, "prelude" at the top and "Fugitively, Approximately"
+    last, or the title as a picture: the contents page was found (19 of 19) but 11 chapters never
+    opened. The title pieces near the top (and a bare chapter number) go; the contents title leads."""
+    def label(b):
+        t = b[3].strip()
+        return re.fullmatch(r"\d{1,2}", t) or NUM_WORD.fullmatch(_bm_norm(t)) \
+            or re.fullmatch(r"(?:part|chapter|book)\s+[\w-]+\.?", t, re.I)
+    fine = set()  # pages whose first text already is the title: the usual matching handles them
+    for p in {p for p, es in bms.items() if any(e[0] == 1 for e in es)}:
+        first = next((b for b in blocks if b[0] == p and b[2] > 0 and isinstance(b[3], str) and not label(b)), None)
+        # (a "Part I. Two Shores" page printing "Two Shores" alone is fine too: its label sits on the page before)
+        if first and any(_bm_norm(first[3]) == e[2] or _bm_norm(first[3]) == e[4] and BM_LABEL.match(e[1])
+                         for e in bms[p]):
+            fine.add(p)
+    out, seen = [], set(fine)
+    for b in blocks:
+        p = b[0]
+        es = [e for e in bms.get(p, []) if e[0] == 1] if p not in fine else []
+        if es and p not in seen:
+            seen.add(p)
+            out.extend((p, 0.0, 99.0, e[1]) for e in es)
+        if es and b[2] > 0 and isinstance(b[3], str) and len(b[3]) <= 120 \
+                and b[1] < doc[p].rect.height * 0.35:
+            n = _bm_norm(b[3])
+            if label(b) and b[1] < doc[p].rect.height * 0.2 \
+                    or len(n) >= 3 and any(n in e[2] for e in es):
+                continue
+        out.append(b)
+    return out
 
 
 def _structure(blocks, doc):
@@ -7955,6 +8038,8 @@ def _structure(blocks, doc):
     ocr = _ocr_layer(doc)
     bms = {} if ocr else _bookmarks(doc)
     printed = bool(bms) and bool(getattr(doc, "_printed_toc", None))  # outline read off the printed contents
+    if printed:
+        blocks = _printed_heads(blocks, bms, doc)
     # ponytail (Jon 11-26, Dark Continents): Duke set the chapter titles at 11.5pt on a 10.5pt body
     # (x1.095, under h2_cut) and the PDF has no outline: the EPUB had no chapter at all. When almost
     # nothing reaches the cut, a size a step over the body that only short lines use, on 3+ pages,
@@ -8184,6 +8269,11 @@ def _structure(blocks, doc):
             else:
                 cur.append((f"s{bm[0]}", t))
             continue
+        if printed and pno < bm_first and len(t) < 120:
+            # (Jon 12-15, Manning) the half-title and title pages before the printed contents' first entry
+            # ("Always" / "More" / "Than One" / "Erin Manning", twice) were 9 contents entries: plain text
+            cur.append(("p", t))
+            continue
         # shortcut: marker + small font + bottom half is a heuristic; a numbered list set in
         # smaller type at the foot of a page can be moved into Notes. upgrade to a ruled-off
         # / superscript-marker check if that shows up in real books.
@@ -8234,6 +8324,10 @@ def _structure(blocks, doc):
             cur.append(("p", t))
         elif printed and cur and head_word.match(t) and len(t) < 120 and not re.match(r"(chapter|part|book)\b", t, re.I):
             cur.append(("s2", t))  # "Introduction" over the notes in the back, "References": the printed contents lists no such chapter
+        elif printed and cur and ch_title.match(t) and len(t) < 120:
+            # (Jon 12-15) "Chapter 1. For a Pragmatics..." over its notes in the back, "Part 1: Choreographic
+            # Ensembles" inside chapter 5: the printed contents lists neither, so a section, not a chapter
+            cur.append(("s2", t))
         elif (head_word.match(t) or ch_title.match(t)) and len(t) < 120:
             in_index[0] = t.strip().lower() == "index" and pno >= len(doc) * 0.6
             flush()
