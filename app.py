@@ -2150,6 +2150,41 @@ def _exhibits(doc, texts: list[str], figs: dict, pics: dict | None = None, thumb
     return out
 
 
+def _art_box(b, words: list, grid: int = 40):
+    """The part of image box b that holds no text-layer word: the biggest word-free rectangle in it,
+    or None when that is under a third of the box (the box is mostly text).
+
+    ponytail (Esteban 12-16, El mundo en el oído, 576-p scan): its PDF keeps each page as image bands
+    (compressed scans split text and pictures into layers), and the 12-10 rule took every band for a
+    picture: 110 'pictures', half of them body text, notes or bibliography, each read twice (once as
+    the picture, once as text), and real engravings came with the header and caption around them."""
+    inside = [w for w in words if b.contains((w.tl + w.br) / 2)]
+    if not inside:
+        return b
+    cw, ch = b.width / grid, b.height / grid
+    full = [[False] * grid for _ in range(grid)]
+    for w in inside:
+        for r in range(max(0, int((w.y0 - b.y0) / ch)), min(grid, int((w.y1 - b.y0) / ch) + 1)):
+            for c in range(max(0, int((w.x0 - b.x0) / cw)), min(grid, int((w.x1 - b.x0) / cw) + 1)):
+                full[r][c] = True
+    best, hts = (0, None), [0] * grid
+    for r in range(grid):  # largest empty rectangle: a histogram of empty runs per row
+        hts = [0 if full[r][c] else hts[c] + 1 for c in range(grid)]
+        stack = []
+        for c in range(grid + 1):
+            h = hts[c] if c < grid else 0
+            start = c
+            while stack and stack[-1][1] >= h:
+                start, sh = stack.pop()
+                if sh * (c - start) > best[0]:
+                    best = (sh * (c - start), (start, r - sh + 1, c, r + 1))
+            stack.append((start, h))
+    if not best[1] or best[0] < grid * grid / 3:
+        return None
+    c0, r0, c1, r1 = best[1]
+    return pymupdf.Rect(b.x0 + c0 * cw, b.y0 + r0 * ch, b.x0 + c1 * cw, b.y0 + r1 * ch)
+
+
 def layer_pics(doc) -> dict:
     """Photo boxes (page fractions) on a scan that carries an OCR layer, for _scan_figures.
 
@@ -2168,11 +2203,21 @@ def layer_pics(doc) -> dict:
         # over the page scan as an image of its own (a story's woodcut, a plate); the ink finder above
         # missed all 62 in that book, so its pictures never reached the EPUB. Those boxes are the pictures.
         A = page.rect.width * page.rect.height
+        words = [pymupdf.Rect(w[:4]) for w in page.get_text("words") if w[4].strip()]
+        # (Esteban 12-16) the ink finder's box took the running head over an engraving and its caption
+        # beside it; a box that is mostly free of words keeps only that part (labels inside a diagram stay)
+        for k, q in enumerate(rs):
+            t = _art_box(q, words)
+            if t is not None and t.get_area() >= 0.6 * q.get_area():
+                rs[k] = t
         for info in page.get_image_info():
             b = pymupdf.Rect(info["bbox"]) & page.rect
             if 0.04 <= b.width * b.height / A <= 0.85 and b.width >= 0.15 * page.rect.width \
                     and b.height >= 0.15 * page.rect.height and not any((b & q).get_area() > 0.5 * b.get_area() for q in rs):
-                rs.append(b)
+                b = _art_box(b, words)
+                if b is not None and 0.04 <= b.width * b.height / A and b.width >= 0.15 * page.rect.width \
+                        and b.height >= 0.15 * page.rect.height:
+                    rs.append(b)
         found[i] = [(p, _region_spread(page, p)) for p in rs]
         flat += sum(_flat_region(page, p, sd) for p, sd in found[i])
     # ponytail: when nearly every 'picture' in a book is bare paper, the finder is reading the paper's
@@ -3414,6 +3459,42 @@ def arabic_chapters(pages: list[str], drive: dict | None = None, figures: dict |
     return [c for c in chapters if any(k in ("p", "s2", "note") for k, _ in c)] or [[("p", "")]]
 
 
+_SUP = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
+_NOTE_START = re.compile(r"([0-9⁰¹²³⁴⁵⁶⁷⁸⁹]{1,3})\s+(?=\S)")
+
+
+def _page_notes(paras: list[str]) -> tuple[list[str], list[str]]:
+    """(body, notes) of one scan page: the paragraphs at its foot that open on a note number whose
+    marker sits glued to a word above ("diligencia».7", "Apolodoro8", "ātman.⁹"). Markers of the notes
+    taken are raised in the body; the notes read "7 Iconologia ...".
+
+    ponytail (Esteban 12-16, El mundo en el oído): the text path moved footnotes to the chapter's end,
+    scans kept them where Drive read them, so every page's notes stood in the prose between two halves
+    of a sentence. The FAQ promised "Footnotes move to the end of their chapter" for every book."""
+    end = len(paras)
+    while end and FOLIO.fullmatch(paras[end - 1]):
+        end -= 1
+    k, nums = end, []
+    while k > 1:
+        m = _NOTE_START.match(paras[k - 1])
+        if not m:
+            break
+        n = m.group(1).translate(str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789"))
+        above = " ".join(paras[:k - 1])
+        if not re.search(r"(?<=[^\s\d⁰¹²³⁴⁵⁶⁷⁸⁹])(?:%s|%s)(?![0-9⁰¹²³⁴⁵⁶⁷⁸⁹])" % (n, n.translate(_SUP)), above):
+            break
+        nums.append(n)
+        k -= 1
+    body = paras[:k]
+    if k == end or len(" ".join(body).split()) < 20:
+        return paras, []
+    notes = [p[_NOTE_START.match(p).end():] for p in paras[k:end]]
+    notes = [f"{n} {t}" for n, t in zip(reversed(nums), notes)]
+    for n in nums:
+        body = [re.sub(r"(?<=[^\s\d⁰¹²³⁴⁵⁶⁷⁸⁹])%s(?![0-9⁰¹²³⁴⁵⁶⁷⁸⁹])" % n, n.translate(_SUP), q) for q in body]
+    return body + paras[end:], notes
+
+
 def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None = None):
     """Tesseract text -> same (kind, text) rows the text path emits. toc: {page index: title}
     from the PDF's own bookmarks, used as chapter breaks when present."""
@@ -3449,8 +3530,12 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
     byline_book = bool(byl)
     nxt = 0
 
+    page_notes = []  # this chapter's footnotes so far, set at its end under Notes
+
     def flush():
         if cur:
+            cur.extend(("fn", t) for t in page_notes)
+            page_notes.clear()
             chapters.append(cur.copy())
             cur.clear()
 
@@ -3503,6 +3588,9 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
         paras = _join_title_lines(paras, joins)
         if placed_figs:  # a picture's mark stands alone, whatever was joined to it
             paras = [q for para in paras for q in (x.strip() for x in re.split(r"(⟦fig \d+⟧)", para)) if q]
+        if latin:
+            paras, foot = _page_notes(paras)
+            page_notes.extend(foot)
         # ponytail: a title page is short lines only and its title is the running head's words, so
         # "THE FEASTING" was dropped as a head and "DEAD" stood alone (11-21). Heads sit over text.
         edges = _edges(paras) if any(len(p.split()) >= 8 for p in paras) else []
