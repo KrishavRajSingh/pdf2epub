@@ -1093,9 +1093,35 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid:
             pages[i] = (_page_end_hyphen(doc[i], pages[i][0], pages[i + 1][0]), pages[i][1])
         except Exception:
             pass  # ponytail: a page that can't be looked at keeps its text as read
+    for i in range(len(pages)):
+        try:
+            pages[i] = (_layer_dashes(pages[i][0], doc[i].get_text()), pages[i][1])
+        except Exception:
+            pass
     print(json.dumps({"t": datetime.now(timezone.utc).isoformat(), "layer_scan": len(doc), "drive_failed": failed,
                       "inked": len(inked), "colour": colour, "sharp": sharp, "ai": len(ai_used)}), flush=True)
     return pages
+
+
+def _layer_dashes(text: str, old: str) -> str:
+    """Drive's "paradox-why" as "paradox—why" where the page's old OCR layer has a dash between the same words.
+
+    ponytail (anotherlevl 12-16, Greenblatt, ABBYY FineReader layer): Drive reads every em dash as a
+    hyphen, so "paradox—why", "Road—Then" lost their dashes; the old layer had them right. Only a
+    word pair the old layer sets with a dash on that page changes, never a hyphen it doesn't."""
+    if "—" not in old and "–" not in old:
+        return text
+    # a letter-spaced title ("B R I C K R O A D — T H E N") counts too: its letters run together
+    old = re.sub(r"(?<![^\W\d_])([^\W\d_]) (?=[^\W\d_](?![^\W\d_]))", r"\1", old)
+    dash = [(m.group(1).lower(), m.group(3).lower(), m.group(2))
+            for m in re.finditer(r"([^\W\d_]+)\s*([—–])\s*([^\W\d_]+)", old)]
+
+    def one(m):
+        a, b = m.group(1).lower(), m.group(3).lower()
+        d = next((d for l, r, d in dash if l == a and r == b or l.endswith(a) and r.startswith(b)
+                  and len(a) >= 3 and len(b) >= 3), None)
+        return m.group(1) + d + (m.group(2) if "\n" in m.group(2) else "") + m.group(3) if d else m.group(0)
+    return re.sub(r"([^\W\d_]+)-(\s*)([^\W\d_]+)", one, text)
 
 
 def _page_end_hyphen(page, text: str, nxt: str) -> str:
@@ -2632,9 +2658,27 @@ def _join_title_lines(paras: list[str], entries: list) -> list[str]:
     # Foreword" and the page sets "A FOREWORD" under "THE SUNLIT SEA" as a subtitle, not one title
     titles = {k: t for k, t in entries if t.upper() == t}
     caps = lambda q: len(q) <= 40 and q.upper() == q and any(c.isalpha() for c in q)
+    loose = {k for k, _ in entries if len(k) >= 12}
+    label = re.compile(r"(chapter|part)\s+[\dIVXLC]+\.?", re.I)
+    glue = lambda qs: re.sub(r"(?<=\w)([-—]) ", r"\1", " ".join(qs))
     out, j = [], 0
     while j < len(paras):
         best = None
+        if j <= 3 and label.fullmatch(paras[j]) and j + 1 < len(paras) and caps(paras[j + 1]):
+            # ponytail (anotherlevl 12-16, Greenblatt): "Chapter 1" / "FOLLOW THE YELLOW" / "BRICK ROAD-" /
+            # "THEN HANG A RIGHT" under a title-case contents line cut at its wrap ("...Road-Then Hang" /
+            # "a Right"): the label opened no chapter and stayed in the last one, and only "FOLLOW THE YELLOW"
+            # became the heading. After a chapter label, caps lines that spell a whole entry are one title
+            for k in range(j + 1, min(j + 7, len(paras))):
+                if not caps(paras[k]):
+                    break
+                key = _squash(" ".join(paras[j + 1:k + 1]))
+                if any(key == c or key.startswith(c) and len(key) - len(c) <= 12 for c in loose):
+                    best = k
+            if best is not None:
+                out.append(paras[j].rstrip(".") + ": " + glue(paras[j + 1:best + 1]))
+                j = best + 1
+                continue
         if j <= 3 and caps(paras[j]):
             for k in range(j + 1, min(j + 7, len(paras))):
                 if not caps(paras[k]):
@@ -2741,6 +2785,9 @@ def _squash(t: str) -> str:
 def _in_contents(para: str, keys: set) -> bool:
     """The line is a contents entry, or its "CHAPTER 1" start (the title sits on the next line)."""
     k = _squash(para)
+    m = re.match(r"(chapter|part)\s+[\dIVXLC]+: (.{12,})$", para, re.I)
+    if m and _in_contents(m.group(2), keys):
+        return True  # "Chapter 1: FOLLOW THE YELLOW BRICK ROAD-THEN HANG A RIGHT", joined by _join_title_lines
     if len(k) < 3:
         return False
     if k in keys or bool(HEAD_WORD.match(para)) and any(c.startswith(k) for c in keys):
@@ -2770,20 +2817,27 @@ def _running_heads(pages: list[str]) -> set:
     Telugu novel (11-10) kept "title + page number" as a paragraph on every page. Digits are
     stripped before comparing, so the page number does not make each one unique."""
     seen = Counter()
-    for txt in pages:
+    tops = {}  # CAPS first paragraph -> pages it opens
+    for i, txt in enumerate(pages):
         paras = _page_paras(txt)
         for para in {paras[j] for j in _edges(paras)}:
             if _head_len_ok(para) and not HEAD_WORD.match(para):
                 for k in {_head_key(para), _head_first(para)}:
                     if len(k) >= 3:
                         seen[k] += 1
+        if paras and len(paras[0]) <= 60 and paras[0].upper() == paras[0] and sum(c.isalpha() for c in paras[0]) >= 8:
+            tops.setdefault(_head_key(paras[0]), []).append(i)
+    # ponytail (anotherlevl 12-16, Greenblatt): a 20-page preview holds only 2 left-page heads ("YOU CAN BE A
+    # STOCK MARKET GENIUS" on 16 and 18), under the 3 needed, so one stayed in, glued to a paragraph.
+    # The same CAPS line opening two pages two apart is a left- or right-page head
+    two = {k for k, ps in tops.items() if len(k) >= 8 and any(b - a == 2 for a, b in zip(ps, ps[1:]))}
     # ponytail (ysvsr 11-25, Villain): on a two-page spread the right page's head ("విలన్") sits mid-text,
     # never first or last. A bare short line (no quote, no sentence end) on a quarter of all pages is one
     mid = Counter()
     for txt in pages:
         mid.update({_head_key(p) for p in _page_paras(txt) if len(p) <= 30 and not SENT_END.search(p)
                     and not re.search(r"[\"“”‘’']", p) and not HEAD_WORD.match(p)})
-    return {k for k, c in seen.items() if c >= max(3, len(pages) // 10)} | \
+    return {k for k, c in seen.items() if c >= max(3, len(pages) // 10)} | two | \
         {k for k, c in mid.items() if len(k) >= 3 and c >= max(5, len(pages) // 4)}
 
 
@@ -3340,6 +3394,7 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
     _HY.seen = Counter()
     pages = _drop_signatures(pages)
     heads = _running_heads(pages)
+    folios = {i: int(q) for i, txt in enumerate(pages) for q in _page_paras(txt)[-1:] if re.fullmatch(r"\d{1,4}", q)}
     chapter_heads = _chapter_heads(pages)
     contents = _contents_keys(pages)
     contents_pages = _contents_pages(pages)
@@ -3467,6 +3522,11 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                 continue
             if j == len(paras) - 1 > 1 and re.fullmatch(r"[IVX]{1,4}", para):
                 continue  # the folio "11" read as "II" at the foot of a story's first page
+            if re.fullmatch(r"[A-Z0-9|!]{2,4}", para) and i not in folios and i - 1 in folios \
+                    and folios.get(i + 1) == folios[i - 1] + 2 and len(str(folios[i - 1] + 1)) == len(para):
+                # ponytail (anotherlevl 12-16, Greenblatt p18): the folio "18" read as "IK", set mid-text by the
+                # reader; the pages either side say 17 and 19, so this page's number is the misread one
+                continue
             if edges and (re.fullmatch(r"[ivxlc]{1,7}", para) and j in (0, len(paras) - 1)
                           or re.fullmatch(r"\d{1,4}", para) and j == len(paras) - 1 > 0):
                 # ponytail (12-06, Dream Boats foreword): a roman page number ("vii") at either edge, or a
@@ -3623,7 +3683,14 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                 cur[-1] = ("p", (prev if text[:1].isupper() else prev[:-1]) + text if prev.endswith("-") else prev + " " + text)
             elif not (cur and cur[-1] == ("p", text) and len(text) <= 40):
                 # ponytail: an imprint page's own layer said "Edition :" 8 times in a row (Narudu, ysvsr 11-25)
-                cur.append(("p", text))
+                sub = latin and contents and cur and cur[0][0] == "h1" and len(text) <= 60 and text.upper() == text \
+                    and 2 <= len(text.split()) <= 10 and sum(c.isalpha() for c in text) >= 8 \
+                    and not re.search(r"[.,;!]$", text) \
+                    and cur[-1][0] == "p" and bool(SENT_END.search(cur[-1][1]))
+                # (Dream Boats) not a subtitle under the title ("THE SUNLIT SEA" / "A FOREWORD"), not mid-sentence
+                # (anotherlevl 12-16, Greenblatt) "THE PROFESSIONAL'S CHALLENGE", set in small caps inside a
+                # chapter: with a contents page only its entries became headings, so section heads read as text
+                cur.append(("h2" if sub else "p", text))
     flush()
     return _rehyphen(chapters)
 
