@@ -2683,22 +2683,26 @@ def _join_title_lines(paras: list[str], entries: list) -> list[str]:
     titles = {k: t for k, t in entries if t.upper() == t}
     caps = lambda q: len(q) <= 40 and q.upper() == q and any(c.isalpha() for c in q)
     loose = {k for k, _ in entries if len(k) >= 12}
-    label = re.compile(r"(chapter|part)\s+[\dIVXLC]+\.?", re.I)
+    label = re.compile(r"(chapter|part)\s+[\dIVXLC]+\.?|appendix(\s+[A-Z\d]{1,3})?\.?", re.I)
+    # a title line in mixed case from OCR ('"BABY NEEDS New ShOES"'), up to a long subtitle line
+    capsish = lambda q: len(q) <= 80 and sum(c.isupper() for c in q) >= 0.7 * max(1, sum(c.isalpha() for c in q))
+    aside = lambda q: bool(re.fullmatch(r"\([^()]{1,40}\)", q)) and q != q.upper()  # "(aka Chapter 11)"
     glue = lambda qs: re.sub(r"(?<=\w)([-—]) ", r"\1", " ".join(qs))
     out, j = [], 0
     while j < len(paras):
         best = None
-        if j <= 3 and label.fullmatch(paras[j]) and j + 1 < len(paras) and caps(paras[j + 1]):
+        if j <= 3 and label.fullmatch(paras[j]) and j + 1 < len(paras) and (capsish(paras[j + 1]) or aside(paras[j + 1])):
             # ponytail (anotherlevl 12-16, Greenblatt): "Chapter 1" / "FOLLOW THE YELLOW" / "BRICK ROAD-" /
             # "THEN HANG A RIGHT" under a title-case contents line cut at its wrap ("...Road-Then Hang" /
             # "a Right"): the label opened no chapter and stayed in the last one, and only "FOLLOW THE YELLOW"
             # became the heading. After a chapter label, caps lines that spell a whole entry are one title
-            for k in range(j + 1, min(j + 7, len(paras))):
-                if not caps(paras[k]):
+            for k in range(j + 1, min(j + 8, len(paras))):
+                if not (capsish(paras[k]) or aside(paras[k])):
                     break
-                key = _squash(" ".join(paras[j + 1:k + 1]))
-                if any(key == c or key.startswith(c) and len(key) - len(c) <= 12 for c in loose):
-                    best = k
+                body = [q for q in paras[j + 1:k + 1] if not aside(q)]
+                for key in {_squash(" ".join(body)), _squash(" ".join([paras[j]] + body))}:
+                    if body and any(key == c or key.startswith(c) and len(key) - len(c) <= 30 for c in loose):
+                        best = k
             if best is not None:
                 out.append(paras[j].rstrip(".") + ": " + glue(paras[j + 1:best + 1]))
                 j = best + 1
@@ -2809,8 +2813,8 @@ def _squash(t: str) -> str:
 def _in_contents(para: str, keys: set) -> bool:
     """The line is a contents entry, or its "CHAPTER 1" start (the title sits on the next line)."""
     k = _squash(para)
-    m = re.match(r"(chapter|part)\s+[\dIVXLC]+: (.{12,})$", para, re.I)
-    if m and _in_contents(m.group(2), keys):
+    m = re.match(r"(chapter|part)\s+[\dIVXLC]+: (.{12,})$|appendix(?:\s+[A-Z\d]{1,3})?: (.{6,})$", para, re.I)
+    if m and (_in_contents(re.sub(r"\([^()]*[a-z][^()]*\)\s*", "", m.group(2) or m.group(3)), keys) or k in keys or any(len(c) >= 12 and k.startswith(c) for c in keys)):
         return True  # "Chapter 1: FOLLOW THE YELLOW BRICK ROAD-THEN HANG A RIGHT", joined by _join_title_lines
     if len(k) < 3:
         return False
@@ -3533,7 +3537,7 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                 open_title = cur[0][1]
                 continue
             # a contents entry that opens a new section is never its own running head
-            entry = bool(contents) and len(para) <= 120 and _in_contents(para, contents) \
+            entry = bool(contents) and (len(para) <= 120 or re.match(r"(chapter|part|appendix)\b.{0,8}: ", para, re.I)) and _in_contents(para, contents) \
                 and not _same_title(para, open_title) and all(len(q) <= 50 for q in paras[:j])
             if j in edges and FOLIO.fullmatch(para) and any(
                     0 <= k < len(paras) and is_head(paras[k]) for k in (j - 1, j + 1)):
@@ -3662,7 +3666,7 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                 # opens with a quote mark.
                 head = False
             placed += 1
-            if head and len(text) < 120 and not (toc and cur and cur[-1] == ("h1", toc.get(i))):
+            if head and (len(text) < 120 or re.match(r"(chapter|part|appendix)\b.{0,8}: ", text, re.I) and len(text) < 200) and not (toc and cur and cur[-1] == ("h1", toc.get(i))):
                 if cur and head_page == i and all(k == "h1" for k, _ in cur):
                     if len(cur[-1][1].split()) <= 2 and len(text.split()) <= 2 and len(cur) == 1 and not title_done:
                         cur[-1] = ("h1", cur[-1][1] + " " + text)  # "THE FEASTING" / "DEAD": one title, one entry
@@ -3710,10 +3714,15 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                 sub = latin and contents and cur and cur[0][0] == "h1" and len(text) <= 60 and text.upper() == text \
                     and 2 <= len(text.split()) <= 10 and sum(c.isalpha() for c in text) >= 8 \
                     and not re.search(r"[.,;!]$", text) \
-                    and cur[-1][0] == "p" and bool(SENT_END.search(cur[-1][1]))
+                    and (cur[-1][0] == "p" and bool(SENT_END.search(cur[-1][1])) or cur[-1][0] == "h2")
                 # (Dream Boats) not a subtitle under the title ("THE SUNLIT SEA" / "A FOREWORD"), not mid-sentence
                 # (anotherlevl 12-16, Greenblatt) "THE PROFESSIONAL'S CHALLENGE", set in small caps inside a
                 # chapter: with a contents page only its entries became headings, so section heads read as text
+                if sub and cur[-1][0] == "h2" and (cur[-1][1].count("(") > cur[-1][1].count(")") or re.search(
+                        r"[—-]$|\b(AND|OR|THE|OF|A|AN|TO|FOR|IN|ON|WITH|BY|THESE|WHAT|SOME|ANY)$", cur[-1][1])):
+                    # "LEAPS (LONG-TERM EQUITY" / "ANTICIPATION SECURITIES)": one head set over two lines
+                    cur[-1] = ("h2", re.sub(r"(?<=[—-]) ", "", cur[-1][1] + " " + text))
+                    continue
                 cur.append(("h2" if sub else "p", text))
     flush()
     return _rehyphen(chapters)
@@ -3902,7 +3911,7 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
         # an untitled opening part (cover, title page, dedication) is named after the book (11-21: "ch1")
         name = label or next((t for k, t in ch if k in ("part", "h1", "h2", "s2", "s3")),
                              title if i == 0 and title.strip() else f"Part {i+1}")
-        c = epub.EpubHtml(title=_clean(name)[:120], file_name=f"ch{i+1}.xhtml", lang=lang,
+        c = epub.EpubHtml(title=_clean(name)[:160], file_name=f"ch{i+1}.xhtml", lang=lang,
                           direction="rtl" if rtl else None)
         parts, sections = [], []
         for k, t in ch:
