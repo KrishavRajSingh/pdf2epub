@@ -221,7 +221,7 @@ def _epub_disp(fn: str) -> str:
     folder conversion to the same name (ysvsr 11-14). filename* carries Telugu and other non-ASCII names.
     """
     base = re.sub(r"[\x00-\x1f\x7f/\\\"]", "", (fn or "").rsplit("/", 1)[-1])
-    base = re.sub(r"\.pdf$", "", base, flags=re.I).strip()[:150] or "book"
+    base = re.sub(r"\.pdf$", "", base, flags=re.I).strip()[:200] or "book"
     name = base + ".epub"
     ascii_ = re.sub(r"[^\x20-\x7e]", "_", name)
     return f"attachment; filename=\"{ascii_}\"; filename*=UTF-8''{urllib.parse.quote(name)}"
@@ -3337,6 +3337,7 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
     from the PDF's own bookmarks, used as chapter breaks when present."""
     # ponytail: paragraphs = tesseract blank-line blocks, headings by keyword/CAPS — no layout model needed for prose
     chapters, cur = [], []
+    _HY.seen = Counter()
     pages = _drop_signatures(pages)
     heads = _running_heads(pages)
     chapter_heads = _chapter_heads(pages)
@@ -3495,7 +3496,7 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
             nd = len(re.findall("[\u0966-\u096f\u0c66-\u0c6f]", para))
             if nd >= 3 and nd >= 0.1 * len(para.replace(" ", "")):
                 continue  # ponytail: books print 0-9; native digits in bulk = a picture or cover OCR'd as text
-            text = re.sub(r"(?<=[a-z])- (?=[a-z])", "", para)  # "horse- shoe" -> "horseshoe"
+            text = _hy_glue(para)  # "horse- shoe" -> "horseshoe"
             # Indian scripts: a word broken at the line end reads "చుట్టు -కున్న" (a real dash has spaces both sides)
             text = re.sub(r"(?<=[\u0900-\u0dff]) -(?=[\u0900-\u0dff])", "", text)
             if entries and len(text) <= 120:
@@ -3617,12 +3618,14 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                 # ponytail (davehasl19 12-07): only a compound already hyphenated; "unto-" / "Her words were
                 # drowned" is speech cut off by a dash, 71 such paragraph ends in A Century of Creepy Stories; and only
                 # across a page ("fire-somewhere-" / "He was almost certain" sat on one page)
+                if prev.endswith("-") and not text[:1].isupper():
+                    _hy_note(prev[:-1], text)
                 cur[-1] = ("p", (prev if text[:1].isupper() else prev[:-1]) + text if prev.endswith("-") else prev + " " + text)
             elif not (cur and cur[-1] == ("p", text) and len(text) <= 40):
                 # ponytail: an imprint page's own layer said "Edition :" 8 times in a row (Narudu, ysvsr 11-25)
                 cur.append(("p", text))
     flush()
-    return chapters
+    return _rehyphen(chapters)
 
 def pdf_toc(doc) -> dict:
     """Top-level PDF bookmarks as {page index: title}; empty when the PDF has none."""
@@ -3799,6 +3802,7 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
     # with its stories under it, as the printed contents shows them; 45 authors + 78 stories flat
     # in one list read as 123 chapters
     top, group = toc, None
+    chapters = _rehyphen(chapters)  # text path: hyphens dropped at line ends (the scan path did its own)
     for i, (ch, label) in enumerate(_split_big(chapters or [[("p", "empty")]])):
         if ch and ch[0][0] == "part" and label == "":
             group = []
@@ -5636,6 +5640,65 @@ def stats(response: Response):
             "user_agents": dict(sorted(uas.items(), key=lambda kv: -kv[1])[:8]),
             "weekly": dict(sorted(kv for kv in weekly.items() if kv[0] != "?")[-12:])}
 
+_HY = threading.local()  # hyphens dropped at a line break in this conversion: Counter of "bargain-priced"
+
+
+def _hy_note(left: str, right: str):
+    """Remember a word glued over a line-end hyphen, so _rehyphen can put the hyphen back."""
+    a, b = re.search(r"[^\W\d_]+$", left), re.match(r"[^\W\d_]+", right)
+    if a and b:
+        if not hasattr(_HY, "seen"):
+            _HY.seen = Counter()
+        _HY.seen[a.group() + "-" + b.group()] += 1
+
+
+def _hy_glue(text: str) -> str:
+    """ "horse- shoe" -> "horseshoe" (a line-end hyphen in OCR text), noting each glued word."""
+    def one(m):
+        _hy_note(m.group(1), m.group(2))
+        return m.group(1) + m.group(2)
+    return re.sub(r"([^\W\d_]*[a-z])- (?=[a-z])([^\W\d_]+)", one, text)
+
+
+def _rehyphen(chapters):
+    """Put back the hyphen of a compound split at a line end ("bargain-" / "priced").
+
+    ponytail (anotherlevl 12-15, r/ebooks): every line-end hyphen was dropped, so "bargain-priced" and
+    "single-minded" came out "bargainpriced", "singleminded". The print looks the same for both kinds,
+    and no word list decides it; this book's own text does: the word as it is written elsewhere in the
+    book wins (hyphenated or joined). Seen nowhere else: kept hyphenated only when the book writes one
+    of its halves in other compounds ("bargain-basement", "open-minded"); "dis-count" stays joined. A looser
+    rule (both halves are words) gave "notice-able", "under-stood" across the corpus (12-15)."""
+    seen = getattr(_HY, "seen", None)
+    _HY.seen = Counter()
+    if not seen or not chapters:
+        return chapters
+    text = "\n".join(t for ch in chapters for _, t in ch if isinstance(t, str))
+    words = Counter(w.lower() for w in re.findall(r"[^\W\d_]+(?:-[^\W\d_]+)*", text))
+    # halves this book already uses in compounds written inside a line: "high-" (high-tech), "-based"
+    # (web-based); "-able", "under-" never are, so "notice-able", "under-stood" stay joined
+    seen_lower = {h.lower() for h in seen}
+    heads, tails = Counter(), Counter()
+    for w, n in words.items():
+        if "-" in w and w not in seen_lower:
+            heads[w.split("-")[0]] += n
+            tails[w.split("-")[-1]] += n
+    fix = {}
+    for hy, n in seen.items():
+        a, b = hy.split("-")
+        joined, key = a + b, hy.lower()
+        hyph, plain = words[key], max(0, words[joined.lower()] - n)
+        # 4+ / 5+ letters: "black-ness", "window-less", "one-self", "non-sense", "think-ing" came out in the
+        # corpus with any length; real compounds ("drug-dealer", "well-known") keep their hyphen
+        if hyph > plain or hyph == plain == 0 and len(a) >= 4 and len(b) >= 5 \
+                and (heads[a.lower()] or tails[b.lower()]):
+            fix[joined] = hy
+    if not fix:
+        return chapters
+    rx = re.compile(r"(?<![\w-])(" + "|".join(map(re.escape, sorted(fix, key=len, reverse=True))) + r")(?![\w-])")
+    return [[(k, rx.sub(lambda m: fix[m.group(1)], t) if isinstance(t, str) else t) for k, t in ch] for ch in chapters]
+
+
 def _join(lines):
     """Join the wrapped lines of one paragraph; drop the hyphen at a line break."""
     if len(lines) == 1 and VERSE_BREAK in lines[0]:
@@ -5650,6 +5713,8 @@ def _join(lines):
             # ponytail (Moby-Dick, Planet eBook 12-14): InDesign prints its line-end hyphen as a soft
             # hyphen (U+00AD), and 2,834 words came out split ("up per", "substi tute"); a browser's
             # "Save as PDF" with auto hyphens uses U+2010 (The Secret Garden: 315, "bro‐ ken")
+            if out.endswith("-"):
+                _hy_note(out[:-1], ln)
             out = out[:-1] + ln
         else:
             out += " " + ln
@@ -8125,6 +8190,8 @@ def _structure(blocks, doc):
             # between the halves stay where they are, after the joined paragraph.
             k = open_para()
             prev = cur[k][1]
+            if prev.endswith("-") and prev[-2:-1].isalpha():
+                _hy_note(prev[:-1], t)
             glue = prev[:-1] if prev.endswith("-") and prev[-2:-1].isalpha() else \
                 prev if t[:1] in "—…" else prev + " "
             cur[k] = ("p", glue + t)
@@ -8447,7 +8514,7 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
         if re.fullmatch(r"[0-9A-Za-z_-]{20,40}", retry_of) and (JOB_DIR / f"{retry_of}.json").exists():
             _job_write(retry_of, state="retried")  # the tab re-sent it after a server restart: no sorry-mail
             event("job_retried", request, job=retry_of[:6])
-        jid = _job_start(traced, email, re.sub(r"[\r\n]", " ", f.filename or "book.pdf")[:80],
+        jid = _job_start(traced, email, re.sub(r"[\r\n]", " ", f.filename or "book.pdf")[:200],
                          cid=cid, owner=key or cid)
         return JSONResponse({"job": jid}, status_code=202)
     # ponytail: off the event loop, so one heavy book no longer freezes the site for everyone else

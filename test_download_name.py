@@ -50,6 +50,17 @@ def main():
     r = c.get(f"/job/{j}/epub")
     assert r.status_code == 200 and name_of(r) == "Second Book.epub", r.headers.get("content-disposition")
 
+    # anotherlevl 12-15: a book title past 80 characters came out cut; the whole name stays
+    long = "Thinking in Systems A Primer by Donella H Meadows and the Sustainability Institute Second Edition"
+    r = c.post("/convert", files={"f": (long + ".pdf", pdf(), "application/pdf")}, headers={"X-Job": "1"})
+    j = r.json()["job"]
+    for _ in range(120):
+        if c.get(f"/job/{j}").json().get("state") == "done":
+            break
+        time.sleep(0.5)
+    r = c.get(f"/job/{j}/epub")
+    assert name_of(r) == long + ".epub", r.headers.get("content-disposition")
+
     # key box on the home page, for a key bought on another device
     assert 'id="keyform"' in c.get("/").text
     print("ok: EPUBs keep the PDF's name, key box on home")
