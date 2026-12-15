@@ -1772,6 +1772,11 @@ def _fig_bytes(pm) -> bytes:
     ponytail: photos come out ~7x smaller as JPEG (a 113MB photo book made a 486MB epub as PNG);
     maps and line art stay PNG, where it is smaller and the labels stay sharp. No classifier.
     """
+    if pm.width < 1 or pm.height < 1:
+        # a crop box past the page edge renders 0 px wide; PNG can't encode that and the whole
+        # book died with a 500 (12-15, r/ebooks). One white pixel instead.
+        pm = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 1, 1), 0)
+        pm.clear_with(255)
     try:
         if pm.alpha:
             pm = pymupdf.Pixmap(pm, 0)
