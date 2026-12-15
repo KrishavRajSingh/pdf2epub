@@ -834,12 +834,58 @@ def check_chapter(weak: list[int], total: int) -> list:
             ("p", "Send the PDF to " + SHELF_MAIL + " and we will read those pages again for you.")]
 
 
-def _strip_pen(page) -> tuple[bytes, bool]:
+def _colour_share(page, dpi: int = 40) -> float:
+    """Share of the page that is blue or red by _strip_pen's test, at low resolution."""
+    from PIL import Image, ImageChops, ImageStat
+    pix = page.get_pixmap(dpi=dpi, colorspace=pymupdf.csRGB, alpha=False)
+    r, g, b = Image.frombytes("RGB", (pix.width, pix.height), pix.samples).split()
+    blue = ImageChops.subtract(b, r).point(lambda v: 255 if v > 18 else 0)
+    red = ImageChops.subtract(r, g).point(lambda v: 255 if v > 45 else 0)
+    return ImageStat.Stat(ImageChops.lighter(blue, red)).mean[0] / 255
+
+
+COLOUR_BOOK = 0.05  # median page share above which a book is printed in colour, not written on
+
+
+def _colour_book(doc, sample: int = 24) -> bool:
+    """A book printed in colour (picture books, comics): its coloured pixels are print, not pen.
+
+    ponytail (Syaqir 12-12, Holiday pass, 365 Stories and Rhymes, Internet Archive scan, 392 p):
+    every page has text set on purple, blue or pink pictures; _strip_pen painted the background
+    and the coloured edges of black letters grey ("An  hat was  hen their"), 391/392 pages "inked",
+    and the reader wrote that the EPUB lost words and mixed them up. Measured at 40-60 dpi: pen
+    notes cover a median page 0-0.8% (Feasting Dead max 2.7%), this book 69% (lowest 10%: 17%)."""
+    if not len(doc):
+        return False
+    idx = sorted({int(k * (len(doc) - 1) / max(1, sample - 1)) for k in range(min(sample, len(doc)))})
+    shares = []
+    for i in idx:
+        try:
+            shares.append(_colour_share(doc[i]))
+        except Exception:
+            pass
+    return bool(shares) and sorted(shares)[len(shares) // 2] > COLOUR_BOOK
+
+
+def _grey_page(page) -> bytes:
+    """Grey JPEG of the page at _strip_pen's size, nothing painted out."""
+    from PIL import Image
+    dpi = min(220, int(2200 * 72 / max(page.rect.width, page.rect.height)))
+    pix = page.get_pixmap(dpi=dpi, colorspace=pymupdf.csGRAY, alpha=False)
+    buf = BytesIO()
+    Image.frombytes("L", (pix.width, pix.height), pix.samples).save(buf, "JPEG", quality=88)
+    return buf.getvalue()
+
+
+def _strip_pen(page, colour: bool = False) -> tuple[bytes, bool]:
     """(grey JPEG of the page with blue and red pen ink painted over in the paper's tone, any ink found).
+    A colour-printed book (`colour`, see _colour_book) keeps every pixel: its colour is print.
 
     ponytail: a library copy with blue-ink margin notes and underlining (davehasl19, The Feasting
     Dead, 11-21): every OCR read the handwriting as words ("strained O* on", "aXe") and the chapter
     numerals as junk. Only coloured pixels go, so black print under an underline stays readable."""
+    if colour:
+        return _grey_page(page), False
     from PIL import Image, ImageChops, ImageStat
     # ponytail: 2200px on the long side; at 2000 Drive dropped an underlined line and a drop cap (11-21).
     # Growing the ink mask by a pixel cost more print than the faint ink edges it caught.
@@ -995,13 +1041,17 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid:
     if not len(doc):
         return None
     pages, confs, inked, failed, drove = [], {}, set(), 0, set()
+    try:
+        colour = _colour_book(doc)
+    except Exception:
+        colour = False
     step = DRIVE_THREADS * 8  # ponytail: a 2,000-page paid book would hold ~400MB of page images at once
     for a in range(0, len(doc), step):
         part = list(range(a, min(a + step, len(doc))))
         win = {}
         for i in part:  # pymupdf is not thread-safe: render here, upload in threads
             try:
-                win[i] = _strip_pen(doc[i])
+                win[i] = _strip_pen(doc[i], colour)
             except Exception:
                 win[i] = (doc[i].get_pixmap(dpi=150).tobytes("jpg", jpg_quality=88), False)
             if thumbs is not None:
@@ -1037,14 +1087,14 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid:
                 pass  # ponytail: a page whose layer can't be read keeps Drive's text as it is
     sharp = 0
     if key and sharp_left(key) and any(c < SHARP_CONF for c in confs.values()):
-        sharp = sharp_pages(doc, pages, confs, lang, key, read, img=lambda i: _strip_pen(doc[i])[0])
+        sharp = sharp_pages(doc, pages, confs, lang, key, read, img=lambda i: _strip_pen(doc[i], colour)[0])
     for i in range(len(pages) - 1):
         try:
             pages[i] = (_page_end_hyphen(doc[i], pages[i][0], pages[i + 1][0]), pages[i][1])
         except Exception:
             pass  # ponytail: a page that can't be looked at keeps its text as read
     print(json.dumps({"t": datetime.now(timezone.utc).isoformat(), "layer_scan": len(doc), "drive_failed": failed,
-                      "inked": len(inked), "sharp": sharp, "ai": len(ai_used)}), flush=True)
+                      "inked": len(inked), "colour": colour, "sharp": sharp, "ai": len(ai_used)}), flush=True)
     return pages
 
 

@@ -674,7 +674,43 @@ def layer_drop_caps():
     print("ok layer_drop_caps")
 
 
+def colour_book():
+    """Syaqir 12-12 (365 Stories and Rhymes): black text printed on purple pictures lost letters to
+    the pen cleaner ("An  hat was  hen their"). A colour book keeps every pixel; a pen book still
+    gets its ink painted out."""
+    d = pymupdf.open()
+    for i in range(6):
+        art = pymupdf.open()
+        ap = art.new_page(width=320, height=520)
+        ap.draw_rect(ap.rect, fill=(0.75, 0.6, 0.9))  # purple page, as in the book
+        ap.draw_circle((160, 380), 90, fill=(0.2, 0.4, 0.9))
+        for k in range(8):
+            ap.insert_text((30, 60 + k * 26), LINE[:44], fontsize=11)
+        png = ap.get_pixmap(dpi=150).tobytes("png")
+        pg = d.new_page(width=320, height=520)
+        pg.insert_image(pg.rect, stream=png)
+        for k in range(8):
+            pg.insert_text((30, 60 + k * 26), LINE[:44], fontsize=11, render_mode=3)
+    assert pdf2epub._colour_book(d), "purple picture book not seen as colour print"
+    assert not pdf2epub._colour_book(_layer_doc(n=6, ink=(1, 3))), "pen-marked book taken for colour print"
+
+    def dark(img):
+        pix = pymupdf.Pixmap(img)
+        return sum(1 for k in range(0, len(pix.samples), pix.n) if pix.samples[k] < 90)
+
+    kept, inked = pdf2epub._strip_pen(d[0], True)
+    stripped, _ = pdf2epub._strip_pen(d[0])
+    assert not inked, "colour print counted as pen ink"
+    assert dark(kept) > dark(stripped) * 1.1, (dark(kept), dark(stripped))
+
+    seen = []
+    pages = pdf2epub.layer_scan_pages(d, "en", "", drive=lambda img, lang: seen.append(dark(img)) or LINE)
+    assert len(pages) == 6 and min(seen) >= dark(kept) * 0.9, (seen, dark(kept))
+    print("ok colour_book")
+
+
 if __name__ == "__main__":
+    colour_book()
     layer_drop_caps()
     dave_feedback()
     anthology_groups()
