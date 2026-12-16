@@ -93,6 +93,35 @@ def main():
     raw = opener.get_pixmap(dpi=72).tobytes("jpg")
     assert pdf2epub._blank_pics(opener, raw, big) == raw
 
+    # a page of prose with the binding's shadow down its margin is no table (17 of his 41 pages were)
+    sh = pymupdf.open()
+    q = sh.new_page(width=W, height=H)
+
+    def shadow(d):
+        for x in range(4, 24):
+            d.line([(x, 100), (x, 500)], fill=(40 + 8 * (x % 3), 40, 40), width=1)
+        for y in range(60, 600, 14):
+            for x in range(40, 360, 26):  # words, not a rule
+                d.rectangle([x, y, x + 20, y + 6], fill=(30, 30, 30))
+    q.insert_image(q.rect, stream=img(W, H, shadow))
+    # his old layer cuts words up ("in stru m e nto", "coincid e ncia"): no line of it counts as prose
+    broken = " ".join(" ".join(w[k:k + 2] for k in range(0, len(w), 2)) for w in LINE.split())
+    for y in range(66, 606, 14):
+        q.insert_text((40, y), broken, fontsize=4, render_mode=3)
+    sh = pymupdf.open(stream=sh.tobytes(), filetype="pdf")
+    assert pdf2epub._exhibit_boxes(sh[0]) == [], pdf2epub._exhibit_boxes(sh[0])
+
+    # a box that takes in an engraving and the prose beside it does not replace the engraving's crop
+    real_boxes = pdf2epub._exhibit_boxes
+    pdf2epub._exhibit_boxes = lambda page, img=None: [pymupdf.Rect(20, 20, 390, 640)]
+    try:
+        figs = {0: [b"engraving"]}
+        texts = [LINE + "\n\n" + LINE]
+        out = pdf2epub._exhibits(doc, texts, figs, pics, {})
+    finally:
+        pdf2epub._exhibit_boxes = real_boxes
+    assert figs == {0: [b"engraving"]} and out == texts, (figs, out)
+
     # what is left of a label strip outside the box: caps lines over the caption go, the running head stays
     paras = ["OÍDO Y CONOCIMIENTO", "Esto explica un proceso cultural extraordinario, una singladura de indecible riqueza.",
              "AVDITYS", "TRYXAPERAVDIT V", "3. Georg Pencz, Los cinco sentidos («El oído») (h. 1545)",

@@ -2054,7 +2054,10 @@ def _exhibit_boxes(page, img: bytes | None = None) -> list:
     vrun = re.compile(dark % max(20, int(lh * 3 * s)))
     for k in range(t.height):
         x = (W - 1 - k) / s
-        if r.width * 0.04 < x < r.width * 0.96:  # not the scan's own page edge
+        # (Esteban 12-16, El mundo en el oído) the binding's shadow in the margin made vertical runs beside
+        # the prose, and 17 of 41 pages of prose were boxed as 'tables' (their text went into pictures).
+        # A table's or a frame's side stands in the text column, not out in the margin
+        if r.width * 0.04 < x < r.width * 0.96 and cx0 - 0.04 * cw <= x <= cx1 + 0.04 * cw:
             for m in vrun.finditer(tp, k * tw, (k + 1) * tw):
                 segs.append(((m.start() - k * tw) / s, (m.end() - k * tw) / s, x, x + 1 / s))
     segs = sorted(g for g in segs if r.height * 0.09 < g[0] and g[1] < r.height * 0.91)  # not the head/foot rules
@@ -2121,6 +2124,13 @@ def _exhibits(doc, texts: list[str], figs: dict, pics: dict | None = None, thumb
         page, r = doc[i], doc[i].rect
         photos = [pymupdf.Rect(r.x0 + a * r.width, r.y0 + b * r.height, r.x0 + c * r.width, r.y0 + d * r.height)
                   for a, b, c, d in (pics or {}).get(i, [])]
+        # (Esteban 12-16) an engraving's dark hatching made a box that took in the prose beside it, and that
+        # box replaced the engraving's own crop: paragraphs became pictures. A box around a photo is that
+        # photo only if the photos fill most of it (Exhibit 15.3's halves); otherwise the photo stands alone
+        boxes = [b for b in boxes if not (ins := [ph for ph in photos if (b & ph).get_area() >= 0.6 * ph.get_area()])
+                 or sum((b & ph).get_area() for ph in ins) >= 0.5 * b.get_area()]
+        if not boxes:
+            continue
         words = page.get_text("words")
         paras = _page_paras(txt)
         owner = [None] * len(paras)
