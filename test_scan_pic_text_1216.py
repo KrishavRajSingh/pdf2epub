@@ -122,6 +122,14 @@ def main():
         pdf2epub._exhibit_boxes = real_boxes
     assert figs == {0: [b"engraving"]} and out == texts, (figs, out)
 
+    # (anotherlevl 12-16, Greenblatt p. 257) a photo goes where it stands on the page, not at the page top
+    # inside the paragraph carried over from the page before
+    above = "Esto explica un proceso cultural."
+    below = " ".join([LINE] * 8)
+    placed = pdf2epub._place_pics(doc, ["carried over from the last page\n\n" + above + "\n\n" + below],
+                                  {0: [b"engraving"]}, pics)
+    assert placed[0].split("\n\n")[2] == "⟦fig 0⟧", placed
+
     # what is left of a label strip outside the box: caps lines over the caption go, the running head stays
     paras = ["OÍDO Y CONOCIMIENTO", "Esto explica un proceso cultural extraordinario, una singladura de indecible riqueza.",
              "AVDITYS", "TRYXAPERAVDIT V", "3. Georg Pencz, Los cinco sentidos («El oído») (h. 1545)",

@@ -2106,6 +2106,50 @@ def _tok(text: str) -> list[str]:
     return [k for t in text.split() if (k := re.sub(r"[\W_]+", "", t).lower())]
 
 
+def _place_pics(doc, texts: list[str], figs: dict, pics: dict | None) -> list[str]:
+    """Page texts with a ⟦fig N⟧ mark where each photo stands on the page: after the paragraph whose
+    words reach as far down the page as the photo's top. Without it ocr_chapters put every photo at
+    the top of its page, inside the paragraph carried over from the page before.
+
+    ponytail (anotherlevl 12-16, Greenblatt p. 257): the free-cash-flow sum sits under "The calculation
+    looks like this:"; read as a picture (_blank_pics) it landed a page up, between "depreci-" and
+    "ation", and the reader saw the sum gone."""
+    out = list(texts)
+    for i, boxes in (pics or {}).items():
+        lst = figs.get(i)
+        if i >= len(out) or not isinstance(lst, list) or len(lst) != len(boxes) or FIG_MARK.search(out[i]):
+            continue  # a whole-page picture, an exhibit already placed, or crops that don't match the boxes
+        paras = _page_paras(out[i])
+        words = [len(q.split()) for q in paras]
+        total = sum(words)
+        if total < 40:
+            continue
+        r = doc[i].rect
+        ws = [w for w in doc[i].get_text("words") if w[4].strip()]
+        marks = {}
+        for n, (x0, y0, x1, y1) in sorted(enumerate(boxes), key=lambda e: e[1][1]):
+            if (x1 - x0) * (y1 - y0) >= 0.85 or lst[n] is None:
+                continue
+            # how much of the page's text stands above the photo, by the old layer's word positions (a table
+            # or picture takes height but no words, so its height alone would put it a paragraph early)
+            box = pymupdf.Rect(r.x0 + x0 * r.width, r.y0 + y0 * r.height, r.x0 + x1 * r.width, r.y0 + y1 * r.height)
+            out_ws = [w for w in ws if not box.contains((pymupdf.Rect(w[:4]).tl + pymupdf.Rect(w[:4]).br) / 2)]
+            if len(out_ws) < 20:
+                continue
+            frac = sum((w[1] + w[3]) / 2 < box.y0 for w in out_ws) / len(out_ws)
+            seen, k = 0, 0
+            while k < len(paras) and (seen + words[k]) / total <= frac + 0.03:
+                seen += words[k]
+                k += 1
+            if k == 0:
+                continue  # at the page's top, where ocr_chapters puts it anyway
+            marks.setdefault(k, []).append(n)
+        if marks:
+            out[i] = "\n\n".join(q for k, para in enumerate(paras + [""])
+                                  for q in [f"⟦fig {n}⟧" for n in marks.get(k, [])] + ([para] if para else []))
+    return out
+
+
 def _exhibits(doc, texts: list[str], figs: dict, pics: dict | None = None, thumbs: dict | None = None) -> list[str]:
     """Page texts with each formula, table or diagram (_exhibit_boxes) as a picture in place: the
     paragraphs read from inside its box go, a ⟦fig N⟧ mark stands where the first of them was and
@@ -7956,7 +8000,7 @@ def suspect_rebuild(doc, read=None, key: str = ""):
     if not texts or not ocr_ok(texts):
         return None
     figs = _scan_figures(doc, pages, pics)
-    return ocr_chapters(_exhibits(doc, texts, figs, pics, thumbs), figs, pdf_toc(doc))
+    return ocr_chapters(_place_pics(doc, _exhibits(doc, texts, figs, pics, thumbs), figs, pics), figs, pdf_toc(doc))
 
 
 def _bm_norm(t: str) -> str:
@@ -8961,7 +9005,7 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
             if pages and ocr_ok(texts):
                 figs = _scan_figures(doc, pages, pics)
                 cover = scan_cover(doc, texts, figs)
-                texts = _exhibits(doc, texts, figs, pics, thumbs)
+                texts = _place_pics(doc, _exhibits(doc, texts, figs, pics, thumbs), figs, pics)
                 chapters = ocr_chapters(texts, figs, pdf_toc(doc))
                 if cut:
                     chapters.append([("h1", "The rest of this book"),
