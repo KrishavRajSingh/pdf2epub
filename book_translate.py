@@ -47,8 +47,8 @@ def price(words: int) -> int:
     return 2 if words <= SHORT_WORDS else 5
 
 _POOL = ThreadPoolExecutor(max_workers=2)
-# the text of a heading, paragraph, list item, caption, table cell, nav entry or NCX label
-BLOCK = re.compile(r"(<(h[1-6]|p|li|figcaption|td|th|text)\b[^>]*>)(.*?)(</\2>)", re.S)
+# the text of a heading, paragraph, list item, caption, table cell, nav entry, NCX label or page title
+BLOCK = re.compile(r"(<(h[1-6]|p|li|figcaption|td|th|text|title)\b[^>]*>)(.*?)(</\2>)", re.S)
 TAG = re.compile(r"<[^>]+>")
 PROMPT = ("Translate each item of this JSON list into {lang}. The items are pieces of a book, in order. "
           "Some hold HTML tags (<i>, <b>, <sup>, <a href=...>, <span ...>): keep every tag exactly as it is, "
