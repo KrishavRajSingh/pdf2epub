@@ -1015,6 +1015,12 @@ def _blank_pics(page, img: bytes, boxes) -> bytes:
     for x0, y0, x1, y1 in boxes:
         if (x1 - x0) * (y1 - y0) >= 0.85:
             return img  # a whole-page picture: _scan_figures shows the page, its text is not body text
+        if (x1 - x0) * (y1 - y0) > 0.5:
+            # (anotherlevl 12-16, Greenblatt 299 p) a chapter opener's ornate title block came out as a
+            # box over 69% of the page, title and first paragraphs in it: painted out, chapters 1-6 lost
+            # their titles and ~200 words each. Engravings in a page of prose stay under half (Esteban's
+            # biggest, 36%); a box this big is read as it was before 12-16
+            continue
         clip = pymupdf.Rect(r.x0 + x0 * r.width, r.y0 + y0 * r.height, r.x0 + x1 * r.width, r.y0 + y1 * r.height)
         if not _inked(page.get_pixmap(dpi=SCAN_FIG_DPI, clip=clip)):
             continue  # _scan_figures drops it too (a gutter shadow over the running head)

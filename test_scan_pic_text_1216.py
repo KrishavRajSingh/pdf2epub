@@ -86,6 +86,13 @@ def main():
     assert dark(*[v / s for v, s in zip((PLATE.x0 + 5, PLATE.y0 + 5, PLATE.x1 - 5, PLATE.y1 - 5), (W, H, W, H))]) < 0.02
     assert dark(40 / W, 420 / H, 360 / W, 640 / H) > 0.2  # the prose is still there to read
 
+    # (anotherlevl 12-16, Greenblatt) a chapter opener whose title block made a box over 69% of the
+    # page: painting it out lost the title and first paragraphs; such a box is read as before
+    opener = page_doc()[0]
+    big = [(0.05, 0.03, 0.86, 0.88)]
+    raw = opener.get_pixmap(dpi=72).tobytes("jpg")
+    assert pdf2epub._blank_pics(opener, raw, big) == raw
+
     # what is left of a label strip outside the box: caps lines over the caption go, the running head stays
     paras = ["OÍDO Y CONOCIMIENTO", "Esto explica un proceso cultural extraordinario, una singladura de indecible riqueza.",
              "AVDITYS", "TRYXAPERAVDIT V", "3. Georg Pencz, Los cinco sentidos («El oído») (h. 1545)",
