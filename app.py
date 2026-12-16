@@ -1004,8 +1004,28 @@ def _blank_page(page) -> bool:
     return sum(v < med - 60 for v in vals) < 0.0001 * len(vals)
 
 
+def _blank_pics(page, img: bytes, boxes) -> bytes:
+    """The page image with its pictures painted white, for the AI / Drive read.
+
+    ponytail (Esteban 12-16, El mundo en el oído): both readers transcribe the lettering inside an
+    engraving (a plate's Latin labels "OSSICVLA ORGANI AVDITVS DIVERSORVM ANIMALIVM", "HOMINIS",
+    "VITVLI"), and those caps lines opened a chapter of their own. The picture already goes into the
+    book as a picture; its words must not come back as text."""
+    r, pm, hit = page.rect, pymupdf.Pixmap(img), False
+    for x0, y0, x1, y1 in boxes:
+        if (x1 - x0) * (y1 - y0) >= 0.85:
+            return img  # a whole-page picture: _scan_figures shows the page, its text is not body text
+        clip = pymupdf.Rect(r.x0 + x0 * r.width, r.y0 + y0 * r.height, r.x0 + x1 * r.width, r.y0 + y1 * r.height)
+        if not _inked(page.get_pixmap(dpi=SCAN_FIG_DPI, clip=clip)):
+            continue  # _scan_figures drops it too (a gutter shadow over the running head)
+        pm.set_rect(pymupdf.IRect(int(x0 * pm.width), int(y0 * pm.height), math.ceil(x1 * pm.width),
+                                  math.ceil(y1 * pm.height)), (255,) * pm.n)
+        hit = True
+    return pm.tobytes("jpg", jpg_quality=88) if hit else img
+
+
 def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid: bool = False,
-                     thumbs: dict | None = None) -> list | None:
+                     thumbs: dict | None = None, pics: dict | None = None) -> list | None:
     """Pages of a scan that carries someone else's OCR layer, read again: pen ink removed, Google
     Drive's OCR first, then for paid keys the AI re-read on inked pages and failed reads.
     [(text, 1.0), ...], or None when Drive is not set up or failed on most pages (the caller then
@@ -1061,6 +1081,11 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid:
                     thumbs[i] = _exhibit_thumb(win[i][0], doc[i])
                 except Exception:
                     pass  # _exhibit_boxes renders the page itself
+            if pics and i in pics:
+                try:
+                    win[i] = (_blank_pics(doc[i], win[i][0], pics[i]), win[i][1])
+                except Exception:
+                    pass  # the page is read whole, as before
         blank = {i for i in part if _blank_page(doc[i])} if drive is None else set()  # a given reader reads all
         with ThreadPoolExecutor(DRIVE_THREADS) as ex:
             got = list(ex.map(lambda i: "" if i in blank else read_page(i, win[i][0]), part))
@@ -1089,7 +1114,8 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid:
                 pass  # ponytail: a page whose layer can't be read keeps Drive's text as it is
     sharp = 0
     if key and sharp_left(key) and any(c < SHARP_CONF for c in confs.values()):
-        sharp = sharp_pages(doc, pages, confs, lang, key, read, img=lambda i: _strip_pen(doc[i], colour)[0])
+        sharp = sharp_pages(doc, pages, confs, lang, key, read, img=lambda i: _blank_pics(
+            doc[i], _strip_pen(doc[i], colour)[0], pics[i]) if pics and i in pics else _strip_pen(doc[i], colour)[0])
     for i in range(len(pages) - 1):
         try:
             pages[i] = (_page_end_hyphen(doc[i], pages[i][0], pages[i + 1][0]), pages[i][1])
@@ -2208,10 +2234,17 @@ def layer_pics(doc) -> dict:
         words = [pymupdf.Rect(w[:4]) for w in page.get_text("words") if w[4].strip()]
         # (Esteban 12-16) the ink finder's box took the running head over an engraving and its caption
         # beside it; a box that is mostly free of words keeps only that part (labels inside a diagram stay)
+        imgs = [pymupdf.Rect(info["bbox"]) & page.rect for info in page.get_image_info()]
         for k, q in enumerate(rs):
             t = _art_box(q, words)
             if t is not None and t.get_area() >= 0.6 * q.get_area():
                 rs[k] = t
+            else:
+                # (Esteban 12-16, p. 32 Kircher plate) an ink box that is mostly text (the plate, its
+                # caption and half a page of prose): the embedded picture inside it is the picture
+                inner = [b for b in imgs if 0.04 <= b.get_area() / A <= 0.85 and (b & q).get_area() > 0.8 * b.get_area()]
+                if inner:
+                    rs[k] = max(inner, key=lambda b: b.get_area())
         for info in page.get_image_info():
             b = pymupdf.Rect(info["bbox"]) & page.rect
             if 0.04 <= b.width * b.height / A <= 0.85 and b.width >= 0.15 * page.rect.width \
@@ -3465,7 +3498,29 @@ _SUP = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
 _NOTE_START = re.compile(r"([0-9⁰¹²³⁴⁵⁶⁷⁸⁹]{1,3})\s+(?=\S)")
 
 
-def _page_notes(paras: list[str]) -> tuple[list[str], list[str]]:
+_FIG_CAPTION = re.compile(r"(?:fig(?:ure|\.)?\s*)?\d{1,3}\.\s+\S.*[a-záéíóúñàèòüç].*")
+
+
+def _drop_pic_labels(paras: list[str]) -> list[str]:
+    """A picture page's paragraphs without the lettering inside the picture: short caps lines right
+    over its caption ("AVDITYS" / "TRYXAPERAVDIT V" / "3. Georg Pencz, Los cinco sentidos").
+
+    ponytail (Esteban 12-16, El mundo en el oído): the page image is read with its pictures painted
+    out (_blank_pics), but a label strip just outside the picture's box was still read, and a caps
+    line opened a chapter ("LIBER.X. TRAGIL DE POTENTIS"). The page's first line is never taken."""
+    label = lambda q: len(q) <= 50 and len(q.split()) <= 6 and not re.search(r"[a-záéíóúñàèòüç]", q) \
+        and len(re.findall(r"[A-ZÁÉÍÓÚÑ]", q)) >= 2 and not FOLIO.fullmatch(q)
+    drop = set()
+    for j, q in enumerate(paras):
+        if _FIG_CAPTION.fullmatch(q) and len(q) <= 200:
+            k = j - 1
+            while k >= 1 and label(paras[k]):
+                drop.add(k)
+                k -= 1
+    return [q for j, q in enumerate(paras) if j not in drop]
+
+
+def _page_notes(paras: list[str], last: int = 0) -> tuple[list[str], list[str]]:
     """(body, notes) of one scan page: the paragraphs at its foot that open on a note number whose
     marker sits glued to a word above ("diligencia».7", "Apolodoro8", "ātman.⁹"). Markers of the notes
     taken are raised in the body; the notes read "7 Iconologia ...".
@@ -3477,16 +3532,28 @@ def _page_notes(paras: list[str]) -> tuple[list[str], list[str]]:
     while end and FOLIO.fullmatch(paras[end - 1]):
         end -= 1
     k, nums = end, []
-    while k > 1:
-        m = _NOTE_START.match(paras[k - 1])
-        if not m:
-            break
-        n = m.group(1).translate(str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789"))
-        above = " ".join(paras[:k - 1])
-        if not re.search(r"(?<=[^\s\d⁰¹²³⁴⁵⁶⁷⁸⁹])(?:%s|%s)(?![0-9⁰¹²³⁴⁵⁶⁷⁸⁹])" % (n, n.translate(_SUP)), above):
-            break
-        nums.append(n)
-        k -= 1
+    # (Esteban 12-16) Drive drops the raised markers from the prose ("«nosotros».", no 2), so no marker
+    # vouches for "2 Aurora IV, 250." / "3 El origen musical ...". Notes numbered on from the book's
+    # last note (13 on one page, 14 the next) are notes all the same; a list ("1 cup flour", "2 eggs")
+    # in a book with no note yet is not.
+    run = end
+    while run > 1 and _NOTE_START.match(paras[run - 1]):
+        run -= 1
+    seq = [int(_NOTE_START.match(q).group(1).translate(str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")))
+           for q in paras[run:end]]
+    if last and seq and seq[0] in (last + 1, last + 2) and all(b == a + 1 for a, b in zip(seq, seq[1:])):
+        k, nums = run, [str(n) for n in reversed(seq)]
+    else:
+        while k > 1:
+            m = _NOTE_START.match(paras[k - 1])
+            if not m:
+                break
+            n = m.group(1).translate(str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789"))
+            above = " ".join(paras[:k - 1])
+            if not re.search(r"(?<=[^\s\d⁰¹²³⁴⁵⁶⁷⁸⁹])(?:%s|%s)(?![0-9⁰¹²³⁴⁵⁶⁷⁸⁹])" % (n, n.translate(_SUP)), above):
+                break
+            nums.append(n)
+            k -= 1
     body = paras[:k]
     if k == end or len(" ".join(body).split()) < 20:
         return paras, []
@@ -3533,6 +3600,7 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
     nxt = 0
 
     page_notes = []  # this chapter's footnotes so far, set at its end under Notes
+    note_last = 0  # the last footnote number taken, so notes that lost their markers still count on
 
     def flush():
         if cur:
@@ -3590,9 +3658,13 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
         paras = _join_title_lines(paras, joins)
         if placed_figs:  # a picture's mark stands alone, whatever was joined to it
             paras = [q for para in paras for q in (x.strip() for x in re.split(r"(⟦fig \d+⟧)", para)) if q]
+        if page_figs and latin:
+            paras = _drop_pic_labels(paras)
         if latin:
-            paras, foot = _page_notes(paras)
+            paras, foot = _page_notes(paras, note_last)
             page_notes.extend(foot)
+            if foot:
+                note_last = int(foot[-1].split()[0])
         # ponytail: a title page is short lines only and its title is the running head's words, so
         # "THE FEASTING" was dropped as a head and "DEAD" stood alone (11-21). Heads sit over text.
         edges = _edges(paras) if any(len(p.split()) >= 8 for p in paras) else []
@@ -7861,12 +7933,12 @@ def suspect_rebuild(doc, read=None, key: str = ""):
     # ponytail (12-12): the key goes along so the rebuild counts against its AI_KEY_PAGES; without it a
     # $9 Holiday pass had an 865-page book re-read in full (12-11) outside the cap. Past the cap Drive reads
     thumbs = {}
-    pages = layer_scan_pages(doc, lang, drive=read, thumbs=thumbs) if read else \
-        layer_scan_pages(doc, lang, key, paid=True, thumbs=thumbs)
+    pics = layer_pics(doc)
+    pages = layer_scan_pages(doc, lang, drive=read, thumbs=thumbs, pics=pics) if read else \
+        layer_scan_pages(doc, lang, key, paid=True, thumbs=thumbs, pics=pics)
     texts = [t for t, _ in pages or []]
     if not texts or not ocr_ok(texts):
         return None
-    pics = layer_pics(doc)
     figs = _scan_figures(doc, pages, pics)
     return ocr_chapters(_exhibits(doc, texts, figs, pics, thumbs), figs, pdf_toc(doc))
 
@@ -8865,11 +8937,12 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                 doc.select(range(FREE_OCR_PAGES))
             elang = doc_lang(doc)
             thumbs = {}
-            pages = layer_scan_pages(doc, elang, key or (f"co:{cid}" if book else ""), paid=paid, thumbs=thumbs)
+            pics = layer_pics(doc)
+            pages = layer_scan_pages(doc, elang, key or (f"co:{cid}" if book else ""), paid=paid, thumbs=thumbs,
+                                     pics=pics)
             event("layer_scan", request, pages=len(doc), total=total, paid=paid, ok=bool(pages))
             texts = [t for t, _ in pages or []]
             if pages and ocr_ok(texts):
-                pics = layer_pics(doc)
                 figs = _scan_figures(doc, pages, pics)
                 cover = scan_cover(doc, texts, figs)
                 texts = _exhibits(doc, texts, figs, pics, thumbs)
