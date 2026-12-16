@@ -46,7 +46,29 @@ def main():
     good = bt.translate_items(frag, "es", ask=lambda p, l: json.dumps(["Lo <i>oyó</i> primero."]))
     assert good == ["Lo <i>oyó</i> primero."], good
     routes(epub)
+    failing(epub)
     print("ok test_book_translate")
+
+
+def failing(epub):
+    """The AI out of credits: an error, not a book in two languages, and the pass's free book stays free."""
+    from fastapi.testclient import TestClient
+    try:
+        bt.translate_epub(epub, "es", ask=lambda p, l: None)
+        raise AssertionError("a book with nothing translated was delivered")
+    except bt.Incomplete:
+        pass
+    bt.translate._ask = lambda p, l: None
+    c = TestClient(pdf2epub.app)
+    pdf2epub.SHELF_KEYS.write_text("co_test2 KEYFAIL12345 until=2099-01-01\n")
+    r = c.post("/book-translate?k=KEYFAIL12345", data={"lang": "es"},
+               files={"f": ("book.epub", epub, "application/epub+zip")})
+    assert c.get("/book-translate/" + r.json()["tid"]).json()["status"] == "error"
+    assert not bt._free_used("KEYFAIL12345")
+    bt.translate._ask = fake_ask
+    r = c.post("/book-translate?k=KEYFAIL12345", data={"lang": "es"},
+               files={"f": ("book.epub", epub, "application/epub+zip")})
+    assert r.status_code == 200 and c.get("/book-translate/" + r.json()["tid"]).json()["status"] == "done"
 
 
 def routes(epub):

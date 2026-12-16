@@ -118,9 +118,13 @@ def _batches(items: list[str]) -> list[list[int]]:
     return out + ([cur] if cur else [])
 
 
-def translate_items(items: list[str], lang: str, ask=None, progress=None) -> list[str]:
+class Incomplete(Exception):
+    """Too many pieces came back untranslated (the AI is out of credits or down): no half-translated book."""
+
+
+def translate_items(items: list[str], lang: str, ask=None, progress=None, failed: list | None = None) -> list[str]:
     """Each HTML fragment in another language, tags kept. A fragment the model breaks (tags changed, bad
-    XHTML) is asked again as plain text; one it still can't return stays as it was."""
+    XHTML) is asked again as plain text; one it still can't return stays as it was (counted in failed)."""
     ask = ask or translate._ask
     prompt = PROMPT.format(lang=LANGS[lang])
     out = list(items)
@@ -142,6 +146,9 @@ def translate_items(items: list[str], lang: str, ask=None, progress=None) -> lis
             for k, i in enumerate(redo):
                 if again:
                     out[i] = html.escape(html.unescape(TAG.sub("", again[k])), quote=False)
+                elif failed is not None:
+                    with lock:
+                        failed.append(i)
         if progress:
             with lock:
                 progress(len(idx))
@@ -168,7 +175,12 @@ def translate_epub(epub: bytes, lang: str, ask=None, progress=None) -> bytes:
             if re.search(r"[^\W\d_]", TAG.sub("", m.group(3))):
                 spots.append((n, m.start(), m.end(), m.group(1), m.group(4)))
                 items.append(m.group(3))
-    done = translate_items(items, lang, ask, progress)
+    failed = []
+    done = translate_items(items, lang, ask, progress, failed)
+    # (12-16, OpenRouter down to $2.92) a run out of credits returns pieces untranslated; past 2% the book would
+    # read as two languages, so it fails and the buyer can run it again
+    if len(failed) > max(2, 0.02 * len(items)):
+        raise Incomplete(f"{len(failed)} of {len(items)} pieces untranslated")
     by_file: dict[str, list] = {}
     for (n, a, b, o, c), t in zip(spots, done):
         by_file.setdefault(n, []).append((a, b, o + t + c))
@@ -237,6 +249,14 @@ def _use_free(key: str, tid: str):
         fh.write(f"{key} {tid} {time.strftime('%Y-%m-%d')}\n")
 
 
+def _unuse_free(key: str, tid: str):
+    p = _free_log()
+    try:
+        p.write_text("".join(ln + "\n" for ln in p.read_text().splitlines() if ln.split()[:2] != [key, tid]))
+    except OSError:
+        pass
+
+
 def _cid_used(cid: str) -> bool:
     return any(json.loads(p.read_text()).get("cid") == cid for p in _dir().glob("*.json"))
 
@@ -258,6 +278,11 @@ def _run(tid: str):
                    secs=int(time.time() - st["started"]))
     except Exception as e:
         st.update(status="error", error=type(e).__name__)
+        if st.get("how") == "pass" and st.get("key"):
+            _unuse_free(st["key"], tid)  # the pass's free book was not delivered: it stays free
+        if st.get("cid"):
+            st["cid_failed"] = st.pop("cid")  # the payment may start this book again
+            st["status"] = "pay"
         _save(tid, st)
         core.event("book_translate_error", None, tid=tid, err=f"{type(e).__name__}: {str(e)[:80]}")
 

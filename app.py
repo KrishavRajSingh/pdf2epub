@@ -5049,7 +5049,8 @@ function trShow(){const s=document.getElementById('trl');if(!s.options.length){c
 async function trPoll(tid){const m=document.getElementById('trmsg');
  for(;;){let r=null;try{r=await (await fetch('/book-translate/'+tid,{cache:'no-store'})).json()}catch(e){}
   if(r&&r.status==='done'){m.innerHTML='Done. <a href="'+r.epub+'">Download the translated EPUB</a>';ev('book_translate_got');return}
-  if(r&&r.status==='error'){m.innerHTML='Something went wrong while translating. Email <a href="mailto:__MAIL__">__MAIL__</a> and we will send the book.';return}
+  if(r&&r.status==='error'||r&&r.status==='pay'&&r.error){m.innerHTML='We could not finish this translation, so you get no half-translated book and nothing is used up: '
+   +'your free book stays free, and a payment can start it again from the same link. Try again in a little while, or email <a href="mailto:__MAIL__">__MAIL__</a> and we will send the book.';return}
   if(r)m.textContent='Translating... '+Math.min(99,Math.round(100*(r.done||0)/(r.items||1)))+'%. A long book takes a few minutes; keep this tab open.';
   await new Promise(z=>setTimeout(z,4000))}}
 document.getElementById('trgo').onclick=async()=>{const m=document.getElementById('trmsg');

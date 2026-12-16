@@ -23,6 +23,11 @@ def main():
     job("paiddead0000000000000000", t=now - 4 * 3600, state="running", paid=True)   # long dead
     got = jb.busy(d, now)
     assert [g.split(":")[0] for g in got] == ["freene", "paidlo"], got
+    # (12-16) a book being translated blocks a restart too; a finished one does not
+    (d / "book-translate").mkdir(exist_ok=True)
+    (d / "book-translate" / "trwork000000000000000000.json").write_text(json.dumps({"status": "working", "started": now - 300}))
+    (d / "book-translate" / "trdone000000000000000000.json").write_text(json.dumps({"status": "done", "started": now - 300}))
+    assert [g for g in jb.busy(d, now) if "translate" in g] == ["trwork:translate:5m"], jb.busy(d, now)
     # a pass key with no checkout id marks its job paid (owner), and running keeps that mark
     import app as a
     jid = a._job_start(lambda: a.JSONResponse({}), cid="", owner="KEY123")

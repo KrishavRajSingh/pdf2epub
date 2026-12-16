@@ -24,6 +24,15 @@ def busy(job_dir: Path, now: float) -> list:
         age = now - float(s.get("t", 0))
         if age <= (PAID_MAX if s.get("paid") else FREE_MAX):
             out.append(f"{p.stem[:6]}:{'paid' if s.get('paid') else 'free'}:{int(age // 60)}m")
+    # (12-16) a book being translated is paid for (or a pass's free book): a restart would lose it
+    for p in sorted((job_dir / "book-translate").glob("*.json")):
+        try:
+            s = json.loads(p.read_text())
+        except (OSError, ValueError):
+            continue
+        age = now - float(s.get("started", 0))
+        if s.get("status") == "working" and age <= PAID_MAX:
+            out.append(f"{p.stem[:6]}:translate:{int(age // 60)}m")
     return out
 
 
