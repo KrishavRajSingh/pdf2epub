@@ -4,7 +4,9 @@ from difflib import SequenceMatcher
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from pathlib import Path
+import bisect
 import csv
+import difflib
 import hashlib
 import html
 import json
@@ -3832,7 +3834,161 @@ def pdf_toc(doc) -> dict:
 
 def _clean(t: str) -> str:
     # ponytail: PDF text can carry control chars, lxml refuses them in XML -> 500 on a good file
-    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", t or "")
+    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ue010\ue011]", "", t or "")
+
+
+IT_ON, IT_OFF = "\ue010", "\ue011"  # italic marks inside a paragraph's text, <i></i> in the EPUB
+
+
+def _ital(t: str) -> str:
+    """A paragraph's text as XHTML: escaped, its italic marks as <i></i>."""
+    t = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", t or "")
+    return html.escape(t).replace(IT_ON, "<i>").replace(IT_OFF, "</i>")
+
+
+def _it_core(w: str) -> str:
+    return re.sub(r"\W", "", w.lower().replace("\u2019", "'").replace("\u2018", "'"))
+
+
+def italic_runs(doc) -> list:
+    """The italic words of the PDF's own text, page by page: a list of (word, italic) in reading order.
+
+    ponytail (anotherlevl 12-16): "typography not reproduced": the EPUB had no italics at all. A text
+    PDF names its fonts (Times-Italic), and so does an old scan's OCR layer (ABBYY marks "Value Line",
+    "Wall Street Journal"), so the words come from there and are found again in the finished text
+    by _mark_italics. Words that never match (a layer's junk from pictures) change nothing."""
+    out = []
+    for page in doc:
+        try:
+            d = page.get_text("dict", flags=pymupdf.TEXTFLAGS_TEXT)  # no pictures: 1.5 s, not 38 s, for 299 scans
+        except Exception:
+            continue
+        for b in d.get("blocks", []):
+            for ln in b.get("lines", []):
+                chars, flags = [], []
+                for sp in ln.get("spans", []):
+                    it = bool(sp.get("flags", 0) & 2) or bool(re.search(r"Italic|Oblique", sp.get("font", "")))
+                    chars.append(sp.get("text", ""))
+                    flags += [it] * len(sp.get("text", ""))
+                text = "".join(chars)
+                for m in re.finditer(r"\S+", text):
+                    w = m.group()
+                    lets = [flags[i] for i in range(m.start(), m.end()) if text[i].isalnum()]
+                    if not lets:
+                        continue
+                    it = sum(lets) * 2 > len(lets)
+                    if out and out[-1][0][-1:] in ("-", "\xad") and out[-1][2] and w[:1].islower():
+                        prev = out.pop()  # "Jour-" + "nal" at a line end: one word
+                        w, it = prev[0][:-1] + w, prev[1] or it
+                    out.append((w, it, False))
+                if out:
+                    out[-1] = out[-1][:2] + (True,)  # last word of a line
+    words = [(w, it) for w, it, _ in out]
+    n = sum(it for _, it in words)
+    if not n or n * 2 > len(words):
+        return []  # no italics, or a font named Italic for the whole book: nothing to tell apart
+    return words
+
+
+def _mark_italics(chapters, words) -> list:
+    """Put the italic marks into the paragraphs: each italic run of the PDF is found in the text by its
+    words and the words just before and after it (one context word may be missing at the ends)."""
+    if not words:
+        return chapters
+    rows = [(ci, ri) for ci, ch in enumerate(chapters) for ri, (k, t) in enumerate(ch)
+            if k in ("p", "fn") and isinstance(t, str)]
+    stream, where = [], []  # every word of the book's paragraphs: core, (row, start, end)
+    for n, (ci, ri) in enumerate(rows):
+        for m in re.finditer(r"\S+", chapters[ci][ri][1]):
+            c = _it_core(m.group())
+            if c:
+                stream.append(c)
+                where.append((n, m.start(), m.end()))
+    pos = {}
+    for i, c in enumerate(stream):
+        pos.setdefault(c, []).append(i)
+    src = [(c, it) for w, it in words if (c := _it_core(w))]
+    hit, cur, i = set(), 0, 0
+    while i < len(src):
+        if not src[i][1]:
+            i += 1
+            continue
+        j = i
+        while j < len(src) and src[j][1]:
+            j += 1
+        run = [c for c, _ in src[i:j]]
+        before = src[i - 1][0] if i else None
+        after = src[j][0] if j < len(src) else None
+        i = j
+        if sum(len(c) for c in run) < 3 or len(run) > 400:
+            continue
+
+        # both neighbours first; one is enough near where the last run was found (the other can be a
+        # page number or running head the book dropped), never for a short common word
+        found = None
+        tries = [(before, after, True)] + [(x, y, False) for x, y in ((before, None), (None, after))
+                                            if (x or y) and (len(run) > 1 or len(run[0]) >= 6)]
+        for x, y, whole in tries:
+            if not (x or y) or (whole and not (x and y)):
+                continue
+            seq = ([x] if x else []) + run + ([y] if y else [])
+            # anchor on the rarest word of the run, so "the" never means 5,000 tries
+            o = min(range(len(seq)), key=lambda n: len(pos.get(seq[n], ())))
+            ks = pos.get(seq[o], [])
+            lo = bisect.bisect_left(ks, cur + o)
+            near = [k - o for k in ks[lo:bisect.bisect_left(ks, cur + o + 4000)]
+                    if stream[k - o:k - o + len(seq)] == seq][:1]
+            cand = [] if near or not whole or len(ks) > 50 else \
+                [k - o for k in ks if k >= o and stream[k - o:k - o + len(seq)] == seq]
+            pick = near or (cand if len(cand) == 1 else [])
+            if pick:
+                found = pick[0] + (1 if x else 0)
+                break
+        size = len(run)
+        if found is None and before and after and len(before) >= 2 and len(after) >= 2:
+            # the old layer misread the italic words themselves ("Gilligaris Island"): both neighbours
+            # read alike and the words between them look like the run. The text stays as read; only
+            # which of its words are italic comes from the layer.
+            ks = pos.get(before, [])
+            text = " ".join(run)
+            for k in ks[bisect.bisect_left(ks, cur):bisect.bisect_left(ks, cur + 4000)]:
+                for g in range(max(1, size - 1), size + 2):
+                    if k + 1 + g < len(stream) and stream[k + 1 + g] == after and \
+                            difflib.SequenceMatcher(None, text, " ".join(stream[k + 1:k + 1 + g])).ratio() >= .75:
+                        found, size = k + 1, g
+                        break
+                if found is not None:
+                    break
+        if found is None:
+            continue
+        end = found + size - 1
+        hit.update(range(found, end + 1))
+        cur = end
+    if not hit:
+        return chapters
+    out = [list(ch) for ch in chapters]
+    marks = {}
+    for k in sorted(hit):
+        n, a, b = where[k]
+        marks.setdefault(n, []).append((a, b))
+    for n, spans in marks.items():
+        ci, ri = rows[n]
+        k, t = out[ci][ri]
+        merged = []
+        for a, b in spans:  # neighbours with no word between them: one <i>
+            if merged and not re.search(r"\w", t[merged[-1][1]:a]):  # "Simon & Schuster" too
+                merged[-1][1] = b
+            else:
+                merged.append([a, b])
+        for a, b in reversed(merged):
+            w = t[a:b]
+            lead = len(w) - len(w.lstrip("\"'\u201c\u2018(["))
+            trail = len(w) - len(w.rstrip("\"'\u201d\u2019)].,;:!?"))
+            a, b = a + lead, b - trail
+            if a < b:
+                t = t[:a] + IT_ON + t[a:b] + IT_OFF + t[b:]
+        out[ci][ri] = (k, t)
+    return out
 
 
 LINT_LOG = Path(os.environ.get("LOG_DIR", ".")) / "lint.log"
@@ -3974,7 +4130,8 @@ def _split_big(chapters) -> list:
     return out
 
 
-def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes | None = None) -> bytes:
+def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes | None = None,
+               italics: list | None = None) -> bytes:
     book = epub.EpubBook()
     book.set_title(_clean(title)[:120])
     if cover:
@@ -3991,6 +4148,7 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
     # in one list read as 123 chapters
     top, group = toc, None
     chapters = _rehyphen(chapters)  # text path: hyphens dropped at line ends (the scan path did its own)
+    chapters = _mark_italics(chapters, italics)
     for i, (ch, label) in enumerate(_split_big(chapters or [[("p", "empty")]])):
         if ch and ch[0][0] == "part" and label == "":
             group = []
@@ -4034,13 +4192,13 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
                 parts.append(f'<h{k[1]} id="{sid}">{html.escape(_clean(t))}</h{k[1]}>')
                 sections.append((int(k[1]), _clean(t)[:120], sid))
             else:
-                parts.append(f"<p>{html.escape(_clean(t)).replace(VERSE_BREAK, '<br/>')}</p>")
+                parts.append(f"<p>{_ital(t).replace(VERSE_BREAK, '<br/>')}</p>")
         notes = [t for k, t in ch if k == "fn"]
         if notes:
             # ponytail: notes stay out of the prose and keep their page order; no back-links yet
             parts.append('<div style="margin-top:2.5em;border-top:1px solid #999;padding-top:.5em;font-size:.85em">'
                          '<p style="font-weight:700">Notes</p>'
-                         + "".join(f"<p>{html.escape(_clean(t))}</p>" for t in notes) + "</div>")
+                         + "".join(f"<p>{_ital(t)}</p>" for t in notes) + "</div>")
         c.content = "".join(parts)
         book.add_item(c)
         items.append(c)
@@ -8668,7 +8826,7 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                     chapters.append([("h1", "The rest of this book"),
                         ("p", f"This is the free preview: the first {FREE_OCR_PAGES} of {total} pages. "
                               "The whole book is $5 at epub.ftak.net, converted on the spot.")])
-                data = build_epub(chapters, safe_title, author[:120], elang, cover)
+                data = build_epub(chapters, safe_title, author[:120], elang, cover, italic_runs(doc))
                 doc.close()
                 return done(data, len(texts), "layer-preview" if cut else "layer")
             npages = len(doc)  # Drive failed: the old layer, as before (cut to the free part if cut)
@@ -8743,7 +8901,7 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                 ("p", f"This is the free preview: the first {max_pages} of {total} pages. "
                       "The whole book is $5 at epub.ftak.net, converted on the spot.")])
 
-        data = build_epub(chapters, safe_title, author[:120], doc_lang(doc), text_cover(doc))
+        data = build_epub(chapters, safe_title, author[:120], doc_lang(doc), text_cover(doc), italic_runs(doc))
         _lint_later(raw, data, ref, npages)
         # ponytail: nothing stored, files die with request — matches their privacy pitch for free
         doc.close()
