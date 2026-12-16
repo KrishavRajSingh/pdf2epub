@@ -5996,6 +5996,11 @@ def _hy_note(left: str, right: str):
         if not hasattr(_HY, "seen"):
             _HY.seen = Counter()
         _HY.seen[a.group() + "-" + b.group()] += 1
+        # "fly-as-" / "species": the line ends inside a hyphenated chain, so this hyphen is the chain's
+        if re.search(r"[^\W\d_]-[^\W\d_]+$", left):
+            if not hasattr(_HY, "chain"):
+                _HY.chain = set()
+            _HY.chain.add(a.group() + "-" + b.group())
 
 
 def _hy_glue(text: str) -> str:
@@ -6016,9 +6021,17 @@ def _rehyphen(chapters):
     of its halves in other compounds ("bargain-basement", "open-minded"); "dis-count" stays joined. A looser
     rule (both halves are words) gave "notice-able", "under-stood" across the corpus (12-15)."""
     seen = getattr(_HY, "seen", None)
-    _HY.seen = Counter()
+    chain = getattr(_HY, "chain", set())
+    _HY.seen, _HY.chain = Counter(), set()
     if not seen or not chapters:
         return chapters
+    if chain:
+        # (Jon 12-15, Always More Than One) "fly-asspecies", "still-inmovement", "ten-yearold": a chain of
+        # compounds broken at a line end keeps the hyphen there too
+        cfix = {h.replace("-", ""): h for h in chain}
+        crx = re.compile(r"(?<=[^\W\d_]-)(" + "|".join(map(re.escape, sorted(cfix, key=len, reverse=True))) + r")(?![\w])")
+        chapters = [[(k, crx.sub(lambda m: cfix[m.group(1)], t) if isinstance(t, str) else t) for k, t in ch]
+                    for ch in chapters]
     text = "\n".join(t for ch in chapters for _, t in ch if isinstance(t, str))
     words = Counter(w.lower() for w in re.findall(r"[^\W\d_]+(?:-[^\W\d_]+)*", text))
     # halves this book already uses in compounds written inside a line: "high-" (high-tech), "-based"
@@ -6229,6 +6242,43 @@ def _unspace(page, line):
         line["spans"][0]["text"] = fixed
         for sp in line["spans"][1:]:
             sp["text"] = ""
+
+
+HY_SPACE = re.compile(r"[-\u2010] (?=[^\W\d_])")
+
+
+def _hyphen_zero_space(page, line, cache: dict):
+    """ "getting- out- of- chairs" -> "getting-out-of-chairs" when the space after the hyphen takes no room.
+
+    ponytail (Jon 12-15, Always More Than One, Duke): the PDF puts a space glyph after every compound
+    hyphen that starts where the next letter starts (zero advance): the page prints "fly-as-species", the
+    text layer says "fly- as- species", and the EPUB showed the spaces, and glued "fly- asspecies" where
+    the compound broke at a line end (32 words). A real word space moves the next letter on; this one
+    is overlapped by it, so it goes. Characters are re-read only for lines that have "- " before a letter."""
+    if not any(HY_SPACE.search(sp["text"]) for sp in line["spans"]):
+        return
+    if "lines" not in cache:
+        cache["lines"] = {}
+        for b in page.get_text("rawdict")["blocks"]:
+            for ln in b.get("lines", []):
+                cache["lines"][tuple(round(v, 1) for v in ln["bbox"])] = ln
+    raw = cache["lines"].get(tuple(round(v, 1) for v in line["bbox"]))
+    if not raw or len(raw["spans"]) != len(line["spans"]):
+        return
+    chars = [c for sp in raw["spans"] for c in sp["chars"]]
+    drop = set()
+    for k in range(1, len(chars) - 1):
+        c, prev, nxt = chars[k], chars[k - 1], chars[k + 1]
+        w = c["bbox"][2] - c["bbox"][0]
+        if c["c"] == " " and prev["c"] in "-\u2010" and nxt["c"].isalpha() and w > 0 \
+                and nxt["bbox"][0] < c["bbox"][0] + 0.3 * w:
+            drop.add(id(c))
+    if not drop:
+        return
+    for sp, rsp in zip(line["spans"], raw["spans"]):
+        t = "".join(c["c"] for c in rsp["chars"] if id(c) not in drop)
+        if t.replace(" ", "") == sp["text"].replace(" ", ""):  # the same span: only the spaces differ
+            sp["text"] = t
 
 
 def _span_text(s):
@@ -7662,6 +7712,7 @@ def _blocks(doc):
             yield i, 0.0, -1.0, (_fig_bytes(pm), "")
             continue
         raw = page.get_text("dict")["blocks"]
+        zcache = {}
         if not ocr:
             raw = _join_word_pics(i, raw, body, word_pics)
         raw = _place_fields(page, raw, body)
@@ -7672,6 +7723,7 @@ def _blocks(doc):
                 _fix_line(line, ligmap)
                 if not ocr:
                     _unspace(page, line)
+                    _hyphen_zero_space(page, line, zcache)
                 if not ocr:
                     for sp in line["spans"]:
                         _fix_math_span(sp)

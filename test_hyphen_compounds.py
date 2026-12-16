@@ -50,7 +50,28 @@ def text_path():
     assert "bargainpriced" in out, out
 
 
+def chains():
+    """(Jon 12-15, Always More Than One) a chain of compounds broken at a line end: "fly-as-" / "species"
+    came out "fly-asspecies"; and a zero-width space after each compound hyphen ("getting- out") goes."""
+    pdf2epub._HY.seen, pdf2epub._HY.chain = pdf2epub.Counter(), set()
+    ch = [[("p", pdf2epub._join(["tunes not to fly-as-", "species but to a ten-year-", "old and a dis-", "count."])),
+           ("p", FILL)]]
+    out = body(pdf2epub._rehyphen(ch))
+    assert "fly-as-species" in out and "ten-year-old" in out and "discount" in out, out
+
+    def ch_(c, x0, x1):
+        return {"c": c, "bbox": (x0, 0, x1, 10)}
+    # "ing- out" with the space under the "o" (zero advance) and "a- b" with a real space
+    chars = [ch_("g", 0, 5), ch_("-", 5, 8), ch_(" ", 8.2, 10.4), ch_("o", 8.2, 13), ch_("u", 13, 18), ch_("t", 18, 21),
+             ch_(" ", 21, 23.5), ch_("a", 23.5, 28), ch_("-", 28, 31), ch_(" ", 31, 33.5), ch_("b", 33.5, 38)]
+    line = {"bbox": (0, 0, 38, 10), "spans": [{"text": "g- out a- b"}]}
+    cache = {"lines": {(0, 0, 38, 10): {"bbox": (0, 0, 38, 10), "spans": [{"chars": chars}]}}}
+    pdf2epub._hyphen_zero_space(None, line, cache)
+    assert line["spans"][0]["text"] == "g-out a- b", line
+
+
 if __name__ == "__main__":
     scan_path()
     text_path()
+    chains()
     print("ok: compounds keep their hyphen across a line end, split words join")
