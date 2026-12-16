@@ -4681,6 +4681,12 @@ __ALT__
         <button class="go" type="submit">Notify me</button>
       </form>
       <p class="next-q" id="wantok" hidden>Thanks. You are on the list.</p>
+      <div id="trp" hidden>
+        <p class="next-q">Translate this book: the same EPUB, every chapter, note and caption in another language. $2 up to about 50 pages, $5 for a longer book; with a pass, your first one is free.</p>
+        <div class="row"><select id="trl" aria-label="Language" style="padding:9px 11px;font:inherit;border-radius:4px"></select></div>
+        <button class="go" id="trgo">Translate this book</button>
+        <p class="next-q" id="trmsg" aria-live="polite"></p>
+      </div>
     </div>
   </div>
 
@@ -4978,7 +4984,7 @@ async function convert(preview){
    +(document.getElementById('email').value?', or use the link I email you.':'.');
    if(n>=60&&!K)mailAsk(true)});
   mailAsk(false);
-  const a=document.createElement('a');a.href=u;
+  const a=document.createElement('a');a.href=u;window.lastEpub=u;window.lastName=(f.name||'book.pdf');
   a.download=(f.name||'book').replace(/\.pdf$/i,'')+'.epub';a.click();ev('done');showNext();
   msg.className='ok';msg.textContent=preview?'Done. The preview EPUB has the first '+PN+' pages.':'Done. EPUB downloaded.'
   if(window.FREE&&!preview){window.FREE='';msg.innerHTML='Done. The whole book is downloaded, that one was on us.<br>'
@@ -5029,7 +5035,47 @@ let WANT='';const nx=document.getElementById('next'),wf=document.getElementById(
 function showNext(){if(nx&&nx.hidden){nx.hidden=false;ev('want_view')}}
 nx&&nx.querySelectorAll('[data-want]').forEach(b=>b.onclick=()=>{
  WANT=b.dataset.want;nx.querySelectorAll('[data-want]').forEach(x=>x.classList.toggle('on',x===b));
- ev(WANT+'_click');wf.hidden=false;document.getElementById('wante').focus()});
+ ev(WANT+'_click');if(WANT==='translate'){wf.hidden=true;trShow();return}
+ document.getElementById('trp').hidden=true;wf.hidden=false;document.getElementById('wante').focus()});
+// 12-16 (Esteban, Holiday pass): translation is built. The page sends the EPUB it just made; $5 a book,
+// a pass key's first book free. Back from checkout (?trpaid=) the held book starts by itself
+const TRL=[['en','English'],['es','Spanish'],['de','German'],['fr','French'],['it','Italian'],['pt','Portuguese'],['nl','Dutch'],
+ ['pl','Polish'],['ru','Russian'],['uk','Ukrainian'],['tr','Turkish'],['ar','Arabic'],['fa','Persian'],['hi','Hindi'],['bn','Bengali'],
+ ['ur','Urdu'],['te','Telugu'],['ta','Tamil'],['mr','Marathi'],['id','Indonesian'],['vi','Vietnamese'],['th','Thai'],['fil','Filipino'],
+ ['zh','Chinese (Simplified)'],['ja','Japanese'],['ko','Korean']];
+function trShow(){const s=document.getElementById('trl');if(!s.options.length){const nl=(navigator.language||'en').slice(0,2);
+ TRL.forEach(([c,n])=>{const o=new Option(n,c);if(c===nl&&nl!=='en')o.selected=true;s.add(o)})}
+ document.getElementById('trp').hidden=false}
+async function trPoll(tid){const m=document.getElementById('trmsg');
+ for(;;){let r=null;try{r=await (await fetch('/book-translate/'+tid,{cache:'no-store'})).json()}catch(e){}
+  if(r&&r.status==='done'){m.innerHTML='Done. <a href="'+r.epub+'">Download the translated EPUB</a>';ev('book_translate_got');return}
+  if(r&&r.status==='error'){m.innerHTML='Something went wrong while translating. Email <a href="mailto:__MAIL__">__MAIL__</a> and we will send the book.';return}
+  if(r)m.textContent='Translating... '+Math.min(99,Math.round(100*(r.done||0)/(r.items||1)))+'%. A long book takes a few minutes; keep this tab open.';
+  await new Promise(z=>setTimeout(z,4000))}}
+document.getElementById('trgo').onclick=async()=>{const m=document.getElementById('trmsg');
+ if(!window.lastEpub){m.textContent='Convert a book first, then translate it here.';return}
+ if(window.previewDone){m.textContent='This is the free preview. Translation works on the whole book.';return}
+ m.textContent='Starting...';const fd=new FormData();
+ try{fd.append('f',await (await fetch(window.lastEpub)).blob(),'book.epub')}catch(e){m.textContent='This browser lost the book. Convert it again, then translate.';return}
+ fd.append('lang',document.getElementById('trl').value);fd.append('name',window.lastName||'book.pdf');
+ let r,d;try{r=await fetch('/book-translate'+location.search,{method:'POST',body:fd,headers:{'X-K':K}});d=await r.json()}
+ catch(e){m.textContent='Could not reach the server. Try again.';return}
+ if(r.status===402&&d.pay){try{localStorage.setItem('tr',JSON.stringify({tid:d.tid,t:Date.now()}))}catch(e){}
+  ev('book_translate_price',{why:'p'+d.price});
+  m.innerHTML='This book has '+Number(d.words).toLocaleString()+' words. Translating it costs <b>$'+d.price+'</b>, once. '
+   +'<a href="'+d.pay+'&v='+V+'" id="trpay">Pay $'+d.price+' and translate</a>';
+  document.getElementById('trpay').onclick=()=>ev('book_translate_pay',{why:'p'+d.price});return}
+ if(!r.ok){m.textContent=d.detail||'That did not work. Try again.';return}
+ ev('book_translate_go');trPoll(d.tid)};
+(function(){const cid=new URLSearchParams(location.search).get('trpaid');if(!cid)return;
+ let t={};try{t=JSON.parse(localStorage.getItem('tr')||'{}')}catch(e){}
+ if(!t.tid)return;showNext();trShow();nx.scrollIntoView({block:'center'});
+ const m=document.getElementById('trmsg');m.textContent='Checking your payment...';
+ (async function go(n){const fd=new FormData();fd.append('checkout',cid);let r,d;
+  try{r=await fetch('/book-translate/'+t.tid+'/paid',{method:'POST',body:fd});d=await r.json()}catch(e){r={status:0};d={}}
+  if(r.ok){ev('book_translate_paid');trPoll(t.tid);return}
+  if((r.status===402||r.status===0)&&n<12){m.textContent='Waiting for the payment to come through...';setTimeout(()=>go(n+1),10000);return}
+  m.textContent=(d&&d.detail)||'That did not work.'})(0)})();
 wf&&(wf.onsubmit=async e=>{e.preventDefault();const fd=new FormData();
  fd.append('email',document.getElementById('wante').value);fd.append('reason','want:'+WANT);
  try{await fetch('/lead'+location.search,{method:'POST',body:fd})}catch(x){}
@@ -5862,7 +5908,8 @@ def go_checkout(offer: str, request: Request):
     url = {"onebook": ONETIME_URL, "short": SHORT_URL, "layer": LAYER_URL, "pack": PACK_URL, "shelf": SHELF_URL, "batch": BATCH_URL,
            "library": LIBRARY_URL if OPENROUTER_KEY else "",
            "holiday": holiday_state().get("url", "") if holiday_state()["on"] else "",
-           "translate": translate.TRANSLATE_URL}.get(offer)  # no model key = no AI reading to sell
+           "translate": translate.TRANSLATE_URL, "booktranslate": book_translate.BOOK_URL,
+           "booktranslateshort": book_translate.SHORT_URL}.get(offer)  # no model key = no AI reading to sell
     if not url and offer == "holiday":
         return RedirectResponse("/shelf", status_code=302)  # ponytail: sold out or over, an old link still lands
     if not url:
@@ -9419,6 +9466,8 @@ async def http_err(request: Request, exc: HTTPException):
 
 import translate  # noqa: E402  ponytail: ftak.net/translate-pdf backend, kept out of this file
 app.include_router(translate.router)
+import book_translate  # noqa: E402  ponytail (12-16): "Translate this book" after a conversion
+app.include_router(book_translate.router)
 
 
 @app.middleware("http")
