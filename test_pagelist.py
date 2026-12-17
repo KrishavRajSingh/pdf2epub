@@ -51,6 +51,13 @@ assert marks[0, 1] == [(len(a) + 1, "8")], marks
 marks = pagelist.find(files, [("7", a), ("x", text(30)), ("8", b)])
 assert sorted(x for v in marks.values() for _, x in v) == ["7", "8"], marks
 
+# a page that opens with words the book uses again and again is still marked at its first word
+same = "This trace was recorded from"
+tail1, tail2 = text(20), text(20)
+files = [[("p", same + " " + tail1), ("p", same + " " + tail2)]]
+marks = pagelist.find(files, [("1", "ECG 1\n" + same + " " + tail1), ("2", "ECG 2\n" + same + " " + tail2)])
+assert marks == {(0, 0): [(0, "1")], (0, 1): [(0, "2")]}, marks
+
 # the whole way: PDF -> EPUB
 doc = pymupdf.open()
 first, all_words = {}, []

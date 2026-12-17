@@ -114,7 +114,7 @@ def find(files: list, pages: list) -> dict:
         for s in range(min(SKIP, len(words) - RUN + 1)):
             got = pos.get(tuple(words[s:s + RUN]))
             if got and len(got) == 1:
-                cand.append((q, got[0]))
+                cand.append((q, _back(stream, got[0], words, s)))
                 break
     keep = _rising(cand)
     # a page of formulas, or one whose words come twice: shorter runs, looked for only between its neighbours
@@ -131,7 +131,7 @@ def find(files: list, pages: list) -> dict:
         for s in range(min(SKIP, len(words) - 2)):
             got = near.get(tuple(words[s:s + 3]))
             if got and len(got) == 1 and len("".join(words[s:s + 3])) >= 8:
-                more.append((q, got[0]))
+                more.append((q, max(_back(stream, got[0], words, s), lo + 1)))
                 break
     out = {}
     for q, p in _rising(sorted(keep + more)):
@@ -139,6 +139,15 @@ def find(files: list, pages: list) -> dict:
             i, j, off = where[p]
             out.setdefault((i, j), []).append((off, pages[q][0]))
     return out
+
+
+def _back(stream: list, p: int, words: list, s: int) -> int:
+    """The page's first words often stand in the book more than once ("This ECG was recorded from" opens every
+    case of an ECG atlas), so the match is made further in; the words before it that match too are the page's
+    own, and its mark goes before them (12-18, a page jump landed after "This ECG")."""
+    while s and p and stream[p - 1] == words[s - 1]:
+        p, s = p - 1, s - 1
+    return p
 
 
 def _rising(cand: list) -> list:
