@@ -99,12 +99,16 @@ def one_upload():
     try:
         for raw, kind in ((layer_pdf(40), "layer"), (scan_pdf(40), "ocr")):
             a._HITS.clear(); seen.clear(); before = len(rows())
-            r = up(raw, {"scan_free": "1"})
+            r = up(raw, {"scan_free": "1"}, PHONE)
             assert r.status_code == 200, (kind, r.status_code, r.text[:200])
             assert r.headers.get("x-cap") == f"{kind}:40", (kind, r.headers)
             assert seen == [free], (kind, seen)
             z = zipfile.ZipFile(io.BytesIO(r.content))
-            assert "The rest of this book" in "".join(z.read(x).decode() for x in z.namelist() if x.endswith("html"))
+            text = "".join(z.read(x).decode() for x in z.namelist() if x.endswith("html"))
+            # 12-18: the free part's last page said $5 to everyone; it must match the offer on the page, with a link
+            offer, price = ("layer", "$1") if kind == "layer" else ("short", "$3")
+            assert "The rest of this book" in text and f"The whole book is {price}" in text and "$5" not in text, kind
+            assert f'href="https://epub.ftak.net/go/{offer}?why=epub&amp;v=phonereader1"' in text, text[-600:]
             assert sum(x.get("err") == "ocr-wall" for x in rows()[before:]) == 1, "the wall is counted once"
             assert up(raw).status_code == 402, "without the flag the old wall still answers"
             # a paid key still gets the whole book
@@ -113,6 +117,7 @@ def one_upload():
             assert r.status_code == 200 and "x-cap" not in r.headers and seen[0] == 40, (kind, r.status_code, seen)
             # a short scan is not cut
             seen.clear()
+        assert a._rest("ocr", 401)[:2] == ("onebook", "$5") and a._rest("ocr", 400)[:2] == ("short", "$3")
         r = up(layer_pdf(free), {"scan_free": "1"})
         assert r.status_code == 200 and "x-cap" not in r.headers, r.headers
         # text: free whole below the limit, still a hard stop above it

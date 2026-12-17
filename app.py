@@ -4263,7 +4263,7 @@ def _split_big(chapters) -> list:
 
 
 def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes | None = None,
-               italics: list | None = None) -> bytes:
+               italics: list | None = None, buy: tuple | None = None) -> bytes:
     book = epub.EpubBook()
     book.set_title(_clean(title)[:120])
     if cover:
@@ -4350,6 +4350,8 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
             parts.append('<div style="margin-top:2.5em;border-top:1px solid #999;padding-top:.5em;font-size:.85em">'
                          '<p style="font-weight:700">Notes</p>'
                          + "".join(f"<p{note_attrs(i, j)}>{prose(i, j, t)}</p>" for j, t in notes) + "</div>")
+        if buy and i == len(files) - 1:  # the free part's last page: a link to the whole book
+            parts.append(f'<p><a href="{html.escape(buy[0])}">{html.escape(buy[1])}</a></p>')
         c.content = "".join(parts)
         book.add_item(c)
         items.append(c)
@@ -9158,6 +9160,16 @@ def _structure(blocks, doc):
     return chapters
 
 
+def _rest(kind: str, total: int, v: str = "") -> tuple[str, str, tuple]:
+    """The offer for the rest of a scan, the same one the page makes: (offer, price, (link, link text)).
+
+    12-18: the free part's last page said $5 to everyone; 62 of 72 readers had been offered $1 or $3."""
+    offer, price = ("layer", LAYER_PRICE) if kind == "layer" else (
+        ("short", "$3") if total <= SHORT_MAX_PAGES else ("onebook", "$5"))
+    link = f"https://epub.ftak.net/go/{offer}?why=epub" + (f"&v={v}" if v else "")
+    return offer, price, (link, f"Get the whole book - {price}")
+
+
 @app.post("/convert")
 async def convert(request: Request, f: UploadFile = File(...), title: str = Form(""), author: str = Form(""),
                   email: str = Form(""), preview: str = Form(""), free: str = Form(""), ai: str = Form(""),
@@ -9303,10 +9315,12 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                 texts = _place_pics(doc, _exhibits(doc, texts, figs, pics, thumbs), figs, pics)
                 chapters = ocr_chapters(texts, figs, pdf_toc(doc))
                 if cut:
+                    _, price, buy = _rest("layer", total, vid_of(request))
                     chapters.append([("h1", "The rest of this book"),
                         ("p", f"This is the free preview: the first {FREE_OCR_PAGES} of {total} pages. "
-                              "The whole book is $5 at epub.ftak.net, converted on the spot.")])
-                data = build_epub(chapters, safe_title, author[:120], elang, cover, italic_runs(doc))
+                              f"The whole book is {price} at epub.ftak.net, converted on the spot.")])
+                data = build_epub(chapters, safe_title, author[:120], elang, cover, italic_runs(doc),
+                                  buy=buy if cut else None)
                 doc.close()
                 return done(data, len(texts), "layer-preview" if cut else "layer")
             npages = len(doc)  # Drive failed: the old layer, as before (cut to the free part if cut)
@@ -9346,10 +9360,11 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                         chapters.append(check_chapter(weak, len(texts)))
                         event("weak_ocr", request, pages=len(texts), weak=len(weak), paid=paid)
                     if cut:
+                        _, price, buy = _rest("ocr", total, vid_of(request))
                         chapters.append([("h1", "The rest of this book"),
                             ("p", f"This is the free preview: the first {FREE_OCR_PAGES} of {total} pages. "
-                                  "The whole book is $5 at epub.ftak.net, converted on the spot.")])
-                    data = build_epub(chapters, safe_title, author[:120], elang, cover)
+                                  f"The whole book is {price} at epub.ftak.net, converted on the spot.")])
+                    data = build_epub(chapters, safe_title, author[:120], elang, cover, buy=buy if cut else None)
                     doc.close()
                     return done(data, len(texts), "ocr-preview" if cut else ("ocr+fig" if figs else "ocr"))
             # ponytail: calibre still last resort (image-only epub beats error)
