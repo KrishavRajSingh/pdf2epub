@@ -6627,8 +6627,10 @@ def _fix_line(line, ligmap):
     if len(sps) > 1 and sps[0]["text"].strip() == "\u2211" and re.search(r"MT-?Symbol|SymbolMT", sps[0].get("font", "")):
         sps[0]["text"] = "\u2022 "  # (Ali 12-18) the bullet of MT-Symbol reads as a sum sign, 537 times a book
     for sp in sps:
-        if re.search(r"Dingbat|Wingding", sp.get("font", "")) and sp["text"].strip() in ("l", "n"):
-            sp["text"] = "\u2022 "
+        if re.search(r"Dingbat|Wingding|Bullet", sp.get("font", "")) and len(sp["text"].strip()) == 1:
+            # (Ali 12-18) a 23pt "Rich's-Bullets" ornament after a heading read "WHAT TO DO l"; one beside
+            # text is that text's bullet
+            sp["text"] = "" if len(sps) == 1 and sp.get("size", 0) >= 16 else "\u2022 "
     # real ligature chars (U+FB01 "ﬁ") break search and fonts without the glyph: plain letters
     for sp in line["spans"]:
         sp["text"] = sp["text"].translate(PRESENTATION_LIGS)
@@ -7138,6 +7140,12 @@ def _body_chars_in(u, blocks, body, any_size: bool = False) -> int:
 FIG_LABEL = re.compile(r"(?:fig(?:ure)?|diagram|map|plate|chart)\.?\s*[A-Z]?\d{1,3}(?:[.\u2013-]\d{1,3})*[a-z]?\.?", re.I)
 
 
+# (Ali 12-18) the book's ten self-test tracings are labelled "ECG 1".."ECG 10" on the box edge, not "Fig.":
+# all ten were missing. Any short "Word 12" label on a frame's top edge, but a table or chapter is no picture
+BOX_LABEL = re.compile(r"[A-Z][A-Za-z]{1,9}\.?\s?\d{1,3}(?:\.\d{1,3})?[a-z]?")
+NOT_PIC_LABEL = re.compile(r"(?:table|tab|chapter|part|section|page|step|unit|lesson|day|week|level|book|vol)\b", re.I)
+
+
 def _boxed_figs(page, blocks, body) -> list:
     """Figures set in a drawn box with their label ("Fig. 1.1") on the box's top edge.
 
@@ -7146,7 +7154,8 @@ def _boxed_figs(page, blocks, body) -> list:
     the text. A frame that starts at such a label is the figure, whatever is drawn in it. A box of
     running text (a case study) is not a picture."""
     labels = [pymupdf.Rect(b["lines"][0]["bbox"]) for b in blocks if b.get("type") == 0 and b.get("lines")
-              and FIG_LABEL.fullmatch("".join(sp["text"] for sp in b["lines"][0]["spans"]).strip())]
+              and ((lt := "".join(sp["text"] for sp in b["lines"][0]["spans"]).strip()) and FIG_LABEL.fullmatch(lt)
+                   or BOX_LABEL.fullmatch(lt) and not NOT_PIC_LABEL.match(lt))]
     if not labels:
         return []
     area, out = page.rect.width * page.rect.height, []
@@ -7188,7 +7197,7 @@ def _box_notes(page, raw, figs) -> dict:
                 continue
             lines = ["".join(sp["text"] for sp in ln["spans"]).strip() for ln in b.get("lines", [])]
             lines = [t for t in lines if t]
-            if not lines or FIG_LABEL.fullmatch(lines[0]):
+            if not lines or FIG_LABEL.fullmatch(lines[0]) or BOX_LABEL.fullmatch(lines[0]):
                 continue
             words = sum(len(t.split()) for t in lines)
             if lines[0][:1] in "\u2211\u2022" or lines[0] == "Note" or words >= 8 and words >= 3 * len(lines) \
@@ -8229,6 +8238,12 @@ def _blocks(doc):
     if not ocr and toc_pages is not None:
         toc_pages |= getattr(doc, "_printed_contents", set())  # its entries are now the EPUB's contents
     # cached on the doc: a credit key runs _text_blocks once to price the book and once to convert it
+    # (Ali 12-18) a margin logo ("ECG" / "IP" on 22 pages) and the 9pt labels of a trace no box holds
+    # ("V1", "II", "R") came out as one-word paragraphs. A block of a few capitals is a label when it is
+    # smaller than the text or the book prints it alone on 8+ pages
+    lone = Counter() if ocr else Counter(
+        t for pg in doc for b in pg.get_text("dict", flags=pymupdf.TEXTFLAGS_TEXT)["blocks"]
+        if 0 < len(t := " ".join("".join(sp["text"] for sp in ln["spans"]).strip() for ln in b.get("lines", [])).strip()) <= 4)
     word_pics = {} if ocr else getattr(doc, "_word_pics", None)
     if word_pics is None:
         word_pics = _word_pic_texts(doc, body)
@@ -8341,6 +8356,11 @@ def _blocks(doc):
                 if txt:
                     rows.append((txt, _line_size(line), line["bbox"]))
             if not rows:
+                continue
+            label = " ".join(r[0] for r in rows).strip()
+            if not ocr and len(rows) <= 2 and 0 < len(label) <= 4 and not re.search(r"[a-z]", label) \
+                    and not label.isdigit() and re.search(r"[A-Z]", label) \
+                    and (max(r[1] for r in rows) < body * 0.95 or lone[label] >= 8):
                 continue
             edge = b["bbox"][3] < 60 or b["bbox"][1] > page.rect.height - 60  # running head/foot
             if in_refs and not ocr and not edge:

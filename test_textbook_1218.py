@@ -46,6 +46,12 @@ def book():
                 p.draw_line((100, 380 + k * 12), (300, 400 + k * 8), width=1)
             p.insert_textbox((320, 380, 495, 480), "\u2022 Regular P waves at a rate of 75 per minute, "
                              "each one followed by a narrow complex", fontsize=9)
+        if i == 7:  # a tracing in a box labelled "ECG 1", not "Fig."
+            p.draw_rect((90, 330, 500, 470), color=RED, width=1)
+            p.insert_text((96, 341), "ECG 1", fontsize=9)
+            for k in range(6):
+                p.draw_line((100 + k * 60, 400), (130 + k * 60, 360), width=1)
+            p.insert_text((150, 380), "V1", fontsize=9)
     ix = d.new_page(width=584, height=584)  # an index in 8pt with a rule between its columns: text, not a picture
     ix.insert_text((90, 52), "Index", fontsize=13)
     ix.draw_line((292, 90), (292, 520), width=0.5)
@@ -65,7 +71,8 @@ for x in pages:
     minidom.parseString(x.encode())
 t, nav = "".join(pages), z.read(next(n for n in z.namelist() if n.endswith("nav.xhtml"))).decode()
 names = [re.sub("<[^>]+>", "", x).strip() for x in re.findall(r"<a [^>]*>(.*?)</a>", nav.split('role="doc-pagelist"')[0], re.S)]  # chapters, not page numbers
-assert t.count("<img") == 13, ("figures", t.count("<img"))
+assert t.count("<img") == 14, ("figures", t.count("<img"))
+assert "<p>V1</p>" not in t, "a tracing's lead label ran into the text"
 assert "Regular P waves at a rate of 75 per minute" in t, "a note beside the trace must be text too"
 assert t.count("entry number 39 in column 300") == 1, "the index page must stay text"
 assert "Bundle of His" not in t, "a diagram's label ran into the text"
