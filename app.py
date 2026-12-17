@@ -7118,8 +7118,8 @@ def _with_labels(u, blocks):
     return u
 
 
-def _body_chars_in(u, blocks, body) -> int:
-    min_body = min(body * 0.95, 9.0) if body else 9.0
+def _body_chars_in(u, blocks, body, any_size: bool = False) -> int:
+    min_body = 0 if any_size else min(body * 0.95, 9.0) if body else 9.0
     body_chars = 0
     for b in blocks:
         if b.get("type") != 0:
@@ -7172,6 +7172,31 @@ def _boxed_figs(page, blocks, body) -> list:
     return out
 
 
+def _box_notes(page, raw, figs) -> dict:
+    """{block index: figure} for the notes printed inside a boxed figure, beside or under the drawing.
+
+    ponytail (Ali 12-18): "Note: Sinus rhythm, rate 75/min" set beside a trace went out inside the picture,
+    unreadable on a 6-inch screen and not searchable. The picture keeps them (the layout is the book's);
+    the words follow it as text too."""
+    out = {}
+    for f in figs:
+        r = f["page"]
+        if not getattr(f, "get", None) or not f.get("boxed"):
+            continue
+        for bi, b in enumerate(raw):
+            if b.get("type") != 0 or not r.contains(pymupdf.Rect(b["bbox"]).tl + (2, 2)) or b["bbox"][1] < r.y0 + 30:
+                continue
+            lines = ["".join(sp["text"] for sp in ln["spans"]).strip() for ln in b.get("lines", [])]
+            lines = [t for t in lines if t]
+            if not lines or FIG_LABEL.fullmatch(lines[0]):
+                continue
+            words = sum(len(t.split()) for t in lines)
+            if lines[0][:1] in "\u2211\u2022" or lines[0] == "Note" or words >= 8 and words >= 3 * len(lines) \
+                    and sum(c.isalpha() for c in "".join(lines)) >= 40:
+                out[bi] = f
+    return out
+
+
 def _figure_rects(page, blocks, body, small: bool = False) -> list:
     """The page's figures, top first: boxed and labelled ones, then whatever else is drawn or placed."""
     boxed = _boxed_figs(page, blocks, body) if not page.rotation else []  # (also on a page that is only figures)
@@ -7195,6 +7220,10 @@ def _loose_figs(page, blocks, body, small: bool = False) -> list:
     Then each embedded picture is its own figure.
     """
     u = _figure_rect(page, blocks, body)
+    if u and small and _body_chars_in(u, blocks, body, any_size=True) >= 1000:
+        # (Ali 12-18) an index or copyright page in 8pt type under a drawn frame was one picture: 300 words
+        # no reader could search or enlarge. A diagram never holds 1,000 characters of lines
+        u = None
     if u and small:
         u = _grow_fig(page, u, blocks, body)[0] & page.mediabox
         # ponytail: two diagrams on a page (Figures 4.5 and 4.6, Jon 11-23) made one box with the
@@ -7223,7 +7252,8 @@ def _loose_figs(page, blocks, body, small: bool = False) -> list:
         out = [o for o in out if o not in over and not r.contains(o)] + [_with_labels(r, blocks) & page.mediabox]
     if small:
         for g in _art_groups(page, blocks, body):
-            if not any(o.intersects(g) for o in out):
+            # (Ali 12-18) a few rules between an index's columns grouped with its 8pt entries: a whole index page
+            if not any(o.intersects(g) for o in out) and _body_chars_in(g, blocks, body, any_size=True) < 1000:
                 out.append(g)
         return sorted(out, key=lambda r: (r.y0, r.x0))
     return sorted(out, key=lambda r: (r.y0, r.x0)) if len(out) > 1 else []
@@ -8249,13 +8279,15 @@ def _blocks(doc):
         eq_rects = [] if not texty or page.rotation else [e[0] for e in _equations(raw, page.rect.height)]
         tables = _table_rects(page, raw, body, eq_rects) if texty and not page.rotation else []
         frs = [fr for fr in _figure_rects(page, raw, body, small=texty) if not any(t.contains(fr) for t in tables)]
+        boxed = _boxed_figs(page, raw, body) if texty and not page.rotation else []
         taken = [t.box for t in grids]  # the same area as a picture would show the table twice
         for fr in sorted([x for x in frs + tables if not any((x & t).get_area() > 0.3 * min(x.get_area(), t.get_area()) for t in taken)]
                          + taken, key=lambda r: (r.y0, r.x0)):
             fp = _page_rect(page, fr)
             grid = next((t for t in grids if t.box is fr), None)
             cap, cap_page = (grid.caption, None) if grid else _fig_caption(page, raw, fp)
-            figs.append({"r": fr, "page": fp, "cap": cap, "cap_page": cap_page, "done": False, "html": grid.html if grid else ""})
+            figs.append({"r": fr, "page": fp, "cap": cap, "cap_page": cap_page, "done": False, "html": grid.html if grid else "",
+                         "boxed": any(fr == b for b in boxed)})
         fig = figs[0]["r"] if figs else None
         xs = [ln["bbox"][0] for b in raw if b.get("type") == 0 for ln in b.get("lines", [])]
         caps = {bi: c for bi, _, c in _cap_rows(page, raw, xs)} if ocr else {}
@@ -8265,6 +8297,7 @@ def _blocks(doc):
         eqs = [e for e in eqs if not any(e[0].intersects(f["r"]) for f in figs)]  # labels stay in the figure
         eq_blocks = {k for _, ks in eqs for k in ks}
         eq_todo = sorted(eqs, key=lambda e: (e[0].y0, e[0].x0))
+        notes_in = _box_notes(page, raw, figs) if boxed else {}
         for bi, b in enumerate(raw):
             while photos and photos[0].y0 <= b["bbox"][1]:
                 ph = photos.pop(0)
@@ -8285,7 +8318,12 @@ def _blocks(doc):
                     yield i, f["r"].y0, -1.0, (f["html"].encode() or _fig_bytes(page.get_pixmap(
                         matrix=pymupdf.Matrix(FIG_SCALE, FIG_SCALE), clip=f["page"])), f["cap"])
                     f["done"] = True
-            if figs:
+            f = notes_in.get(bi)
+            if f is not None and not f["done"]:  # the picture first, then its notes as text
+                yield i, f["r"].y0, -1.0, (_fig_bytes(page.get_pixmap(
+                    matrix=pymupdf.Matrix(FIG_SCALE, FIG_SCALE), clip=f["page"])), f["cap"])
+                f["done"] = True
+            if figs and f is None:
                 r = pymupdf.Rect(b["bbox"])
                 center = pymupdf.Point((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)
                 center = center * page.rotation_matrix if page.rotation else center

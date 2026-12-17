@@ -39,6 +39,20 @@ def book():
             p.insert_text((110, 400), "Bundle of His", fontsize=9)
             p.insert_textbox((96, 470, 490, 518), "Compare this trace with the one before it, recorded from the same patient "
                              "on the next morning after a night of rest.", fontsize=9)
+        if i == 4:  # a note beside the trace, inside the box: the picture keeps it, and so does the text
+            p.draw_rect((90, 330, 500, 520), color=RED, width=1)
+            p.insert_text((96, 341), "Fig. 9.9", fontsize=8)
+            for k in range(5):
+                p.draw_line((100, 380 + k * 12), (300, 400 + k * 8), width=1)
+            p.insert_textbox((320, 380, 495, 480), "\u2022 Regular P waves at a rate of 75 per minute, "
+                             "each one followed by a narrow complex", fontsize=9)
+    ix = d.new_page(width=584, height=584)  # an index in 8pt with a rule between its columns: text, not a picture
+    ix.insert_text((90, 52), "Index", fontsize=13)
+    ix.draw_line((292, 90), (292, 520), width=0.5)
+    for k in range(40):
+        for x in (90, 300):
+            ix.insert_text((x, 95 + k * 10.5), f"entry number {k} in column {x}, 12, 34, 56", fontsize=8)
+    toc.append([1, "Index", 37])
     d.set_toc(toc)
     return d.tobytes()
 
@@ -51,7 +65,9 @@ for x in pages:
     minidom.parseString(x.encode())
 t, nav = "".join(pages), z.read(next(n for n in z.namelist() if n.endswith("nav.xhtml"))).decode()
 names = [re.sub("<[^>]+>", "", x).strip() for x in re.findall(r"<a [^>]*>(.*?)</a>", nav.split('role="doc-pagelist"')[0], re.S)]  # chapters, not page numbers
-assert t.count("<img") == 12, ("figures", t.count("<img"))
+assert t.count("<img") == 13, ("figures", t.count("<img"))
+assert "Regular P waves at a rate of 75 per minute" in t, "a note beside the trace must be text too"
+assert t.count("entry number 39 in column 300") == 1, "the index page must stay text"
 assert "Bundle of His" not in t, "a diagram's label ran into the text"
 assert t.count("recorded from the same patient") == 12, "the note under the trace must stay text"
 assert len(names) <= 3 + 12 + 12 + 1 and len(set(names)) == len(names), names
