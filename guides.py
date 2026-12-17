@@ -262,7 +262,7 @@ at the result. A library of books you manage yourself, or a file that must stay 
     # 11-11: AI answers to "best free pdf to epub converter" quote comparison pages (pdf2ereader's,
     # DR 3, is cited by ChatGPT and named "for chapters"). Ours leads with the row they skip: scans.
     "pdf-to-epub-converters-compared": (
-        "PDF to EPUB converters compared: scans, chapters and free limits",
+        "11 PDF to EPUB converters compared (December 2026)",
         "Eleven PDF to EPUB converters side by side: which read scanned books with OCR, which keep "
         "chapters, what is free, what it costs, and who keeps your file. Checked 12 December 2026.",
         """

@@ -5402,6 +5402,10 @@ def guide_page(title: str, desc: str, body: str, canonical: str, faq=None, h1=No
         faq_html = "<h2>FAQ</h2>" + "".join(f"<p><b>{html.escape(q)}</b><br>{html.escape(a)}</p>" for q, a in faq)
         faq_ld = '<script type="application/ld+json">' + json.dumps({"@context": "https://schema.org", "@type": "FAQPage",
             "mainEntity": [{"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in faq]}) + "</script>"
+    # ponytail: AI crawlers follow links, not the sitemap, so every guide links to every other one
+    more = "" if canonical == "/guides" else "<h2>More guides</h2><ul>" + "".join(
+        f'<li><a href="/guides/{s}">{html.escape(g[0])}</a></li>'
+        for s, g in GUIDES.items() if canonical != "/guides/" + s) + "</ul>"
     return HTMLResponse(f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/fonts.css">
@@ -5436,6 +5440,7 @@ a{{color:#553bc4}}.cta{{display:inline-block;background:var(--acc);color:#fff;bo
 {faq_html}
 <div class="box"><b>Convert a PDF to EPUB</b><br>Free, no signup, real chapters and a table of contents.
 <a class="cta" href="/">Open the converter</a></div>
+{more}
 <div class="foot">Other guides: <a href="/guides">all guides</a> · <a href="/scan">scan a physical book</a></div>
 </div></body></html>""")
 
@@ -9807,6 +9812,37 @@ class HeadAsGet:
 
 
 app.add_middleware(HeadAsGet)
+
+AI_BOT = re.compile(r"OAI-SearchBot|ChatGPT-User|GPTBot|PerplexityBot|Perplexity-User|Claude-SearchBot|Claude-User|ClaudeBot", re.I)
+
+
+class AiBotLog:
+    """ponytail: which page an AI crawler read and the status it got ("ev": "ai_bot"), on every route.
+    Only the home pages logged a visit, so nobody could see if ChatGPT's crawler reads the guides."""
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    async def __call__(self, scope, receive, send):
+        ua = dict(scope.get("headers") or []).get(b"user-agent", b"").decode("latin-1") if scope["type"] == "http" else ""
+        bot = AI_BOT.search(ua)
+        if not bot:
+            return await self.inner(scope, receive, send)
+        status = 500  # a route that raises never sends a start message
+
+        async def keep_status(msg):
+            nonlocal status
+            if msg["type"] == "http.response.start":
+                status = msg["status"]
+            await send(msg)
+        try:
+            await self.inner(scope, receive, keep_status)
+        finally:
+            _write(json.dumps({"t": datetime.now(timezone.utc).isoformat(), "ev": "ai_bot", "bot": bot.group(0),
+                               "path": scope["path"][:120], "status": status, "ua": ua[:120]}))
+
+
+app.add_middleware(AiBotLog)
 
 if __name__ == "__main__":
     import uvicorn
