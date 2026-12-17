@@ -3630,18 +3630,38 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
     second level, the sections inside them."""
     subs = {i: [[t, _bm_norm(t), False] for t in ts] for i, ts in (subs or {}).items()}
 
+    fold = str.maketrans("\u0391\u0392\u0395\u0396\u0397\u0399\u039a\u039c\u039d\u039f\u03a1\u03a4\u03a5\u03a7\u03bf\u03b9\u03bd",
+                         "ABEZHIKMNOPTYXoiv")  # (Lowe 12-18) the bookmark "42: \u0399\u03bf" is Greek; the page reads "Io"
+
     def sub_title(i, para):
-        """The second-level bookmark this line prints ("9: Lynceus", "Ladon\u00b9" with its note mark), used once."""
-        n = re.sub(r"[\u00b9\u00b2\u00b3\u2070-\u2079]", "", _bm_norm(para))
-        if len(n) < 2 or len(para) > 140:
-            return ""
+        """(title, text before it, text after it) for the second-level bookmark this line prints, used once.
+        The page reader may glue the title to the running head ("64 Palaephatus, Peri Apiston 32: The Amazons"),
+        to a note above it, or to the text it opens ("A. Primary Works: For classical authors ...")."""
+        if len(para) > 600:
+            return None
+        bare = re.sub(r"[\u00b9\u00b2\u00b3\u2070-\u2079]", "", para).translate(fold)
+        n = _bm_norm(bare)
+        if len(n) < 2:
+            return None
         for k in (i, i - 1, i + 1):
             for e in subs.get(k, []):
-                if not e[2] and (n == e[1] or len(n) >= 6 and SequenceMatcher(None, n, e[1]).ratio() >= 0.88
-                                 or len(e[1]) >= 10 and n.startswith(e[1]) and len(n) <= len(e[1]) + 25):
+                if e[2]:
+                    continue
+                key = _bm_norm(e[0].translate(fold))
+                if n == key or len(n) >= 6 and len(para) <= 140 and SequenceMatcher(None, n, key).ratio() >= 0.88:
                     e[2] = True
-                    return e[0]
-        return ""
+                    return e[0].translate(fold) if e[0] != e[0].translate(fold) and n == key else e[0], "", ""
+                if len(key) < 6:
+                    continue
+                # letter by letter, anything else between: "The Horn ofAmalthea" is "The Horn of Amalthea" on the page
+                gap = r"[\W_\u00b9\u00b2\u00b3\u2070-\u2079]*"
+                pat = gap.join(map(re.escape, key))
+                src = para.translate(fold)  # (same length as para: the note marks above the title stay on its note)
+                m = re.search(rf"(?:^|(?<=\s)){pat}{gap}$", src, re.I) or re.match(rf"{pat}\s*[:.]\s+(?=\S)", src, re.I)
+                if m and (m.start() == 0 or m.start() >= 3):
+                    e[2] = True
+                    return e[0].translate(fold), para[:m.start()].strip(), para[m.end():].strip()
+        return None
     # ponytail: paragraphs = tesseract blank-line blocks, headings by keyword/CAPS — no layout model needed for prose
     chapters, cur = [], []
     _HY.seen = Counter()
@@ -3784,7 +3804,12 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                             or any(_squash(bare) == _squash(t) for t in titles):
                         continue
             if subs and (st := sub_title(i, para)):
-                cur.append(("s2", re.sub(r"[\u00b9\u00b2\u00b3\u2070-\u2079]+$", "", para) if len(para) <= len(st) + 4 else st))
+                title, before, after = st
+                if before and not re.fullmatch(r"\d{1,4}\s+\D{3,60}|\D{3,60}?\s+\d{1,4}", before):
+                    cur.append(("p", before))  # a note or sentence above the title (a running head goes)
+                cur.append(("s2", title))
+                if after:
+                    cur.append(("p", after))
                 placed += 1
                 continue
             # a contents entry that opens a new section is never its own running head
@@ -8445,7 +8470,8 @@ def suspect_rebuild(doc, read=None, key: str = ""):
     if not texts or not ocr_ok(texts):
         return None
     figs = _scan_figures(doc, pages, pics)
-    return ocr_chapters(_place_pics(doc, _exhibits(doc, texts, figs, pics, thumbs), figs, pics), figs, pdf_toc(doc))
+    return ocr_chapters(_place_pics(doc, _exhibits(doc, texts, figs, pics, thumbs), figs, pics), figs, pdf_toc(doc),
+                        pdf_subs(doc))
 
 
 def _bm_norm(t: str) -> str:

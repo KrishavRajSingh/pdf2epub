@@ -20,7 +20,11 @@ def pages():
         head = f"{n} Palaephatus, Peri Apiston" if n % 2 == 0 else (
             f"Introduction {n}" if n < 11 else f"Translation {n}" if n < 27 else f"Bibliography {n}")
         body = [PROSE, PROSE]
-        if n in TALES:
+        if n in TALES and n == 19:  # the page reader glued the running head to the title
+            head = f"{head} {TALES[n]}"
+        elif n in TALES and n == 16:  # ... or a note above it
+            body.insert(1, "\u00b9For the bronze wall see Odyssey 10.3. " + TALES[n])
+        elif n in TALES:
             body.insert(1, TALES[n] + ("\u00b9" if n == 22 else ""))
         if n in (4, 11, 27):  # a chapter's first page prints its title, no running head
             head = {4: "Introduction", 11: "Translation", 27: "Bibliography"}[n]
@@ -32,7 +36,7 @@ d = pymupdf.open()
 for _ in pages():
     d.new_page()
 d.set_toc([[1, "Contents", 2], [1, "Introduction", 5], [1, "Translation", 12]]
-          + [[2, t, n + 1] for n, t in TALES.items()] + [[1, "Bibliography", 28]])
+          + [[2, t.replace("Pasiphae", "\u03a1asiphae"), n + 1] for n, t in TALES.items()] + [[1, "Bibliography", 28]])
 toc, subs = a.pdf_toc(d), a.pdf_subs(d)
 assert sum(map(len, subs.values())) == 5, subs
 ch = a.ocr_chapters(pages(), {}, toc, subs)
@@ -43,6 +47,7 @@ assert not any("Peri Apiston" in t and len(t) < 45 for t in allt), [t for t in a
 assert not any(t.startswith(("Introduction ", "Translation ", "Bibliography ")) for t in allt if len(t) < 30), allt
 assert [t for c in ch for k, t in c if k == "s2"] == list(TALES.values()), [t for c in ch for k, t in c if k == "s2"]
 assert sum(t.count("explains what really happened") for t in allt) == 56, "prose lost"
+assert "\u00b9For the bronze wall see Odyssey 10.3." in allt, "the note above a title keeps its mark"
 # no bookmarks: no sections, and the running heads still go
 plain = a.ocr_chapters(pages(), {}, {}, {})
 assert not any("Peri Apiston" in t and len(t) < 45 for c in plain for k, t in c if isinstance(t, str) and k == "h1")
