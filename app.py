@@ -8719,7 +8719,7 @@ def _structure(blocks, doc):
     bm_toc = next((p for p, es in sorted(bms.items()) if p < 25 and any(e[2] in ("contents", "tableofcontents") for e in es)), None)
     if bm_toc is not None:
         bm_first = max(bm_first, min((p for p in bms if p > bm_toc), default=bm_first))
-    title_keys = [re.sub(r"\d", "", e[2]) for es in bms.values() for e in es if len(e[2]) >= 8]
+    title_keys = [re.sub(r"\d", "", e[2]) for es in bms.values() for e in es if len(e[2]) >= 5]
     in_index = [False]  # inside the back-of-book index (its lowercase headwords are entries, Jon 11-26)
     bm_rest = None  # (page, norm) of a bookmark whose printed title came first: its subtitle lines go with it
     if bms:
@@ -8859,8 +8859,9 @@ def _structure(blocks, doc):
             # (Snail 12-17) "25 4 transmission of lethal doses ..." in 12pt small capitals on a 10.5pt body: the
             # running head, in heading size and with its folio, was a section on the first page after each chapter's
             # (only lines without a capital: matched any wider, it ate index entries and "CHAPTER VI." elsewhere)
-            n = re.sub(r"\d", "", _bm_norm(t))
-            if len(n) >= 8 and any(n in key or len(n) >= 12 and SequenceMatcher(None, n, key).ratio() >= 0.9 for key in title_keys):
+            n = re.sub(r"\d", "", _bm_norm(t.replace("&", "and")))
+            if n in title_keys or len(n) >= 8 and any(
+                    n in key or len(n) >= 12 and SequenceMatcher(None, n, key).ratio() >= 0.9 for key in title_keys):
                 continue
         if (y < 60 or y > foot_y) and re.fullmatch(r"[ivxlcdm]{1,7}", t.strip(), re.I) and t.strip().lower() != "i":
             continue  # a roman page number in the front matter ("ix", "xiv")
@@ -8916,6 +8917,12 @@ def _structure(blocks, doc):
             else:
                 cur.append((f"s{bm[0]}", t))
             continue
+        if printed and sz >= h2_cut and len(t) < 120 and cur and cur[-1][0] == "h1":
+            # "PART II. The Origin of Bubonic Plague" / "and the History of Plague" / "before the Black Death": the
+            # title's next lines, already in the heading, were sections of their own
+            n = re.sub(r"[\d\u00b9\u00b2\u00b3\u2070-\u2079]", "", _bm_norm(t))
+            if len(n) >= 8 and any(e[3] and n in e[2] and n != e[2] for e in bms.get(pno, [])) and n in _bm_norm(cur[-1][1]):
+                continue
         if printed and pno < bm_first and len(t) < 120:
             # (Jon 12-15, Manning) the half-title and title pages before the printed contents' first entry
             # ("Always" / "More" / "Than One" / "Erin Manning", twice) were 9 contents entries: plain text
