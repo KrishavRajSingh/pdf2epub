@@ -92,10 +92,22 @@ def _widths(doc, xref, sub):
         return {int(first) + k: float(w) for k, w in enumerate(re.findall(num, arr))}
     if "Identity" not in _val(doc, xref, "Encoding"):
         return {}  # the code is not the glyph's number there, so /W can't be looked up
-    m = re.search(r"(\d+) 0 R", _val(doc, xref, "DescendantFonts"))
+    desc = _val(doc, xref, "DescendantFonts").strip()
+    ref = re.match(r"\[?\s*(\d+) 0 R", desc)
+    # (bench31 fcm200: the descendant font may stand inline, "[<</Type/Font ... /W 76 0 R>>]")
+    desc = doc.xref_object(int(ref.group(1)), compressed=True) if ref else desc
+    m = re.search(r"/W\s*(?:(\d+) 0 R|(?=\[))", desc)
     if not m:
         return {}
-    arr = _val(doc, int(m.group(1)), "W")
+    if m.group(1):
+        arr = doc.xref_object(int(m.group(1)), compressed=True)
+    else:
+        depth, end = 0, m.end()
+        for end in range(m.end(), len(desc)):
+            depth += {"[": 1, "]": -1}.get(desc[end], 0)
+            if not depth:
+                break
+        arr = desc[m.end():end + 1]
     arr = re.sub(r"(\d+) 0 R", lambda r: doc.xref_object(int(r.group(1)), compressed=True), arr)
     toks, out, k = re.findall(rf"\[|\]|{num}", arr.strip()[1:-1]), {}, 0
     while k < len(toks):

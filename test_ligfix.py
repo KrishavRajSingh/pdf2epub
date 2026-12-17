@@ -57,6 +57,16 @@ def two_byte():
         assert p.get_text().split() == " ".join(LINES).split(), p.get_text()
 
 
+def inline_descendant():
+    """The descendant font written inside the font itself (bench31 fcm200)."""
+    doc = broken(LINES)
+    x = xrefs(doc, "ToUnicode")[0][0]
+    d = int(re.search(r"(\d+) 0 R", doc.xref_get_key(x, "DescendantFonts")[1]).group(1))
+    doc.xref_set_key(x, "DescendantFonts", "[" + doc.xref_object(d, compressed=True) + "]")
+    out = fixed(pymupdf.open(stream=doc.tobytes(), filetype="pdf"))
+    assert out[0].get_text().split() == " ".join(LINES).split(), out[0].get_text()
+
+
 def heading_only():
     # a heading font that draws the shape once or twice has few words to go by
     out = fixed(broken(["The Return of the Black Death"]))
@@ -151,6 +161,7 @@ def chain():
 
 if __name__ == "__main__":
     two_byte()
+    inline_descendant()
     heading_only()
     for d, t in ((True, False), (True, True), (False, True)):
         one_byte(d, t)
