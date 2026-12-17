@@ -201,7 +201,7 @@ def _marks(chapters):
     by_ch = defaultdict(list)
     for i, ch in enumerate(chapters):
         for j, (k, t) in enumerate(ch):
-            if k != "p" or not isinstance(t, str):
+            if k not in ("p", "tcap") or not isinstance(t, str):  # (a table's caption carries notes too)
                 continue
             for o, m in enumerate(MARK.finditer(t)):
                 n = int(m.group().translate(DIGIT))

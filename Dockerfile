@@ -3,7 +3,7 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends calibre mupdf-tools tesseract-ocr tesseract-ocr-eng tesseract-ocr-osd tesseract-ocr-tel tesseract-ocr-hin tesseract-ocr-por tesseract-ocr-spa tesseract-ocr-ara && rm -rf /var/lib/apt/lists/*  # ponytail: heavy but gold-standard fallback + OCR, drop if image too big
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY app.py guides.py i18n.py translate.py book_translate.py ligfix.py notelinks.py ligwords.txt .
+COPY app.py guides.py i18n.py translate.py book_translate.py ligfix.py notelinks.py tables.py ligwords.txt .
 COPY fonts ./fonts
 COPY brand ./brand
 COPY scripts/epub_lint.py ./scripts/epub_lint.py

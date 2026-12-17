@@ -4316,6 +4316,9 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
                 continue
             if k == "img":
                 png, cap, em = (t + (0,))[:3] if isinstance(t, tuple) else (t, "", 0)
+                if png[:6] == b"<table":  # (tables.py)
+                    parts.append(png.decode())
+                    continue
                 fig_no += 1
                 jpeg = png[:2] == b"\xff\xd8"
                 fn = f"fig{fig_no}.{'jpg' if jpeg else 'png'}"
@@ -4342,6 +4345,8 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
                 sid = f"s{len(sections) + 1}"
                 parts.append(f'<h{k[1]} id="{sid}">{html.escape(_clean(t))}</h{k[1]}>')
                 sections.append((int(k[1]), _clean(t)[:120], sid))
+            elif k == "tcap":
+                parts.append(f'<p style="text-align:center;font-size:.9em;margin:1.2em 0 .2em"><b>{prose(i, j, t)}</b></p>')
             else:
                 parts.append(f"<p{note_attrs(i, j)}>{prose(i, j, t).replace(VERSE_BREAK, '<br/>')}</p>")
         notes = [(j, t) for j, (k, t) in enumerate(ch) if k == "fn"]
@@ -7992,6 +7997,7 @@ def _blocks(doc):
     # #3..." landed after the next page's first line and "and endless patience." moved into Notes. Such
     # lines wait here until the open entry is out
     after_ref = []
+    open_table = None  # a table that reaches the foot of the page may go on at the top of the next
     # ponytail: a printed contents page ("THE BODY<tab>19") points at page numbers an e-book does not
     # have; with a bookmark outline the EPUB's own contents replaces it (Paramattha 11-21, 4 pages)
     # ponytail: Bloomsbury sets "Filters\u2002 108" with an en space, not a tab: 3 tabs a page, the
@@ -8038,13 +8044,26 @@ def _blocks(doc):
                 _merge_bands(b)
         figs = []
         texty = not ocr and len(page.get_text("text").strip()) > 200  # a real text layer, not a bare scan
+        # ponytail (Snail 12-17): a captioned table goes out as a table (tables.py), its lines out of the prose
+        grids = []
+        if texty and not page.rotation:
+            try:
+                grids = tables_.find(page, body, open_table, MATH_FONT)
+            except Exception as e:  # a table bug never costs the reader the page
+                print(f"tables: {type(e).__name__}: {str(e)[:120]}", flush=True)
+        open_table = next((t for t in grids[::-1] if t.last), None)
+        if grids:
+            raw = tables_.take_lines(raw, grids)
         eq_rects = [] if not texty or page.rotation else [e[0] for e in _equations(raw, page.rect.height)]
         tables = _table_rects(page, raw, body, eq_rects) if texty and not page.rotation else []
         frs = [fr for fr in _figure_rects(page, raw, body, small=texty) if not any(t.contains(fr) for t in tables)]
-        for fr in sorted(frs + tables, key=lambda r: (r.y0, r.x0)):
+        taken = [t.box for t in grids]  # the same area as a picture would show the table twice
+        for fr in sorted([x for x in frs + tables if not any((x & t).get_area() > 0.3 * min(x.get_area(), t.get_area()) for t in taken)]
+                         + taken, key=lambda r: (r.y0, r.x0)):
             fp = _page_rect(page, fr)
-            cap, cap_page = _fig_caption(page, raw, fp)
-            figs.append({"r": fr, "page": fp, "cap": cap, "cap_page": cap_page, "done": False})
+            grid = next((t for t in grids if t.box is fr), None)
+            cap, cap_page = (grid.caption, None) if grid else _fig_caption(page, raw, fp)
+            figs.append({"r": fr, "page": fp, "cap": cap, "cap_page": cap_page, "done": False, "html": grid.html if grid else ""})
         fig = figs[0]["r"] if figs else None
         xs = [ln["bbox"][0] for b in raw if b.get("type") == 0 for ln in b.get("lines", [])]
         caps = {bi: c for bi, _, c in _cap_rows(page, raw, xs)} if ocr else {}
@@ -8071,8 +8090,8 @@ def _blocks(doc):
                 continue  # OCR read the photo itself as letters
             for f in figs:
                 if not f["done"] and b["bbox"][1] > f["r"].y1:
-                    pm = page.get_pixmap(matrix=pymupdf.Matrix(FIG_SCALE, FIG_SCALE), clip=f["page"])
-                    yield i, f["r"].y0, -1.0, (_fig_bytes(pm), f["cap"])
+                    yield i, f["r"].y0, -1.0, (f["html"].encode() or _fig_bytes(page.get_pixmap(
+                        matrix=pymupdf.Matrix(FIG_SCALE, FIG_SCALE), clip=f["page"])), f["cap"])
                     f["done"] = True
             if figs:
                 r = pymupdf.Rect(b["bbox"])
@@ -8132,8 +8151,8 @@ def _blocks(doc):
                 in_refs = True
         for f in figs:
             if not f["done"]:
-                pm = page.get_pixmap(matrix=pymupdf.Matrix(FIG_SCALE, FIG_SCALE), clip=f["page"])
-                yield i, f["r"].y0, -1.0, (_fig_bytes(pm), f["cap"])
+                yield i, f["r"].y0, -1.0, (f["html"].encode() or _fig_bytes(page.get_pixmap(
+                    matrix=pymupdf.Matrix(FIG_SCALE, FIG_SCALE), clip=f["page"])), f["cap"])
         for ph in photos:
             yield i, ph.y0, -1.0, (_fig_bytes(page.get_pixmap(dpi=SCAN_FIG_DPI, clip=ph)), "")
     if ref:
@@ -8845,7 +8864,7 @@ def _structure(blocks, doc):
         ponytail: a photo set mid-paragraph (Ageless Spine, 11-22 corpus: 25 of its 29 page-end
         splits) sits between the two halves, so the half after it became a new paragraph."""
         k = len(cur) - 1
-        while k >= 0 and cur[k][0] == "img" and len(cur) - 1 - k < 3:
+        while k >= 0 and cur[k][0] in ("img", "tcap") and len(cur) - 1 - k < 4:
             k -= 1
         return k if k >= 0 and cur[k][0] == "p" and isinstance(cur[k][1], str) else -1
 
@@ -8893,6 +8912,10 @@ def _structure(blocks, doc):
         last_blk, this_blk = this_blk, (t if isinstance(t, str) else None, sz, pno, y)
         in_notes[0] = bool(cur) and cur[0][0] == "h1" and _bm_norm(cur[0][1]) in ("notes", "endnotes")
         if sz < 0:
+            if isinstance(t, tuple) and t[0][:6] == b"<table" and t[1]:
+                # its caption is a row of its own, so a note's marker in it links; never part of the text around it
+                cur.append(("tcap", t[1]))
+                t = (t[0], "")
             cur.append(("img", t))
             continue
         if BLANK_PAGE.fullmatch(t.strip()):
@@ -9746,6 +9769,7 @@ async def http_err(request: Request, exc: HTTPException):
 import translate  # noqa: E402  ponytail: ftak.net/translate-pdf backend, kept out of this file
 app.include_router(translate.router)
 import notelinks  # noqa: E402  ponytail (12-17): tappable footnotes and endnotes
+import tables as tables_  # noqa: E402  ponytail (12-17): captioned tables as tables
 import ligfix  # noqa: E402  ponytail (12-17): ligatures the text layer cuts to their first letter
 import book_translate  # noqa: E402  ponytail (12-16): "Translate this book" after a conversion
 app.include_router(book_translate.router)
