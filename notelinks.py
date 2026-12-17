@@ -14,7 +14,7 @@ SUP = "⁰¹²³⁴⁵⁶⁷⁸⁹"
 DIGIT = str.maketrans(SUP, "0123456789")
 MARK = re.compile(f"[{SUP}]+")
 UNIT = re.compile(r"(?:^|[^^\W\d_]|[\s\d(/])(?:[kcdmµ]?m|ft|in|mi|yd)$")  # "400 km²" is an area, not note 2
-IT = "\ue010\ue011"  # app.IT_ON / IT_OFF
+IT = "\ue010\ue011\ue012\ue013"  # app.IT_ON / IT_OFF, BO_ON / BO_OFF
 # "12 Smith", "12. Smith", "¹²Smith", "1https://..." ("1st" is no note)
 HEAD = re.compile(rf"^([{IT}\s]*[\[(]?)(\d{{1,4}}|[{SUP}]{{1,4}})([\])]?\.?)(?=[{IT}]*\s+\S|[{IT}]*[A-Z“‘\"]|"
                   r"(?!(?:st|nd|rd|th)\b)[a-z]{3})")

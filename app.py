@@ -3966,23 +3966,76 @@ def pdf_toc(doc) -> dict:
 
 def _clean(t: str) -> str:
     # ponytail: PDF text can carry control chars, lxml refuses them in XML -> 500 on a good file
-    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ue010\ue011]", "", t or "")
+    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ue010-\ue013]", "", t or "")
 
 
 IT_ON, IT_OFF = "\ue010", "\ue011"  # italic marks inside a paragraph's text, <i></i> in the EPUB
+BO_ON, BO_OFF = "\ue012", "\ue013"  # bold marks, <b></b>
 
 
 def _ital(t: str) -> str:
     """A paragraph's text as XHTML: escaped, its italic marks as <i></i>."""
     t = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", t or "")
-    return html.escape(t).replace(IT_ON, "<i>").replace(IT_OFF, "</i>")
+    t = html.escape(t)
+    if BO_ON not in t:
+        return t.replace(IT_ON, "<i>").replace(IT_OFF, "</i>")
+    # bold and italic runs may cross ("<b>a <i>b</b> c</i>" is no XML): close and reopen at every change
+    out, b, i = [], False, False
+    for part in re.split("([\ue010-\ue013])", t):
+        if part and part in IT_ON + IT_OFF + BO_ON + BO_OFF:
+            nb, ni = (part == BO_ON if part in BO_ON + BO_OFF else b), (part == IT_ON if part in IT_ON + IT_OFF else i)
+            out.append(("</i>" if i else "") + ("</b>" if b else "") + ("<b>" if nb else "") + ("<i>" if ni else ""))
+            b, i = nb, ni
+        else:
+            out.append(part)
+    out.append(("</i>" if i else "") + ("</b>" if b else ""))
+    return re.sub(r"<b></b>|<i></i>", "", "".join(out))
 
 
 def _it_core(w: str) -> str:
     return re.sub(r"\W", "", w.lower().replace("\u2019", "'").replace("\u2018", "'"))
 
 
-def italic_runs(doc) -> list:
+def bold_runs(doc) -> list:
+    """The bold words of a born-digital PDF, for _mark_italics (Ali 12-18: "his stuff lost": a textbook's
+    bold terms and labels came out plain)."""
+    return italic_runs(doc, lambda sp: bool(sp.get("flags", 0) & 16) or bool(
+        re.search(r"Bold|Black|Heavy|Semibold|Demi", sp.get("font", ""))))
+
+
+def _contrast(rgb: int, other: float) -> float:
+    c = [((rgb >> k & 255) / 255) for k in (16, 8, 0)]
+    c = [x / 12.92 if x <= .03928 else ((x + .055) / 1.055) ** 2.4 for x in c]
+    lum = .2126 * c[0] + .7152 * c[1] + .0722 * c[2]
+    return (max(lum, other) + .05) / (min(lum, other) + .05)
+
+
+def head_colours(doc) -> dict:
+    """{normalised line: "#ed1849"} for lines printed in a real colour that reads on white and on black
+    (a reader's dark mode); headings look themselves up here. Greys and dark blues stay as they were."""
+    out, uses = {}, Counter()
+    for page in doc:
+        for b in page.get_text("dict", flags=pymupdf.TEXTFLAGS_TEXT).get("blocks", []):
+            rows = []
+            for ln in b.get("lines", []):
+                sps = [sp for sp in ln.get("spans", []) if sp.get("text", "").strip()]
+                if not sps:
+                    continue
+                col = max(sps, key=lambda sp: len(sp["text"])).get("color", 0)
+                rgb = [(col >> k) & 255 for k in (16, 8, 0)]
+                good = max(rgb) - min(rgb) >= 70 and _contrast(col, 1.0) >= 3 and _contrast(col, 0.0) >= 3
+                rows.append(("".join(sp["text"] for sp in sps), col if good else None))
+            if not rows or len(rows) > 4:
+                continue
+            for text, col in rows + [(" ".join(r[0] for r in rows), rows[0][1])]:
+                k = _bm_norm(text)
+                if col is not None and 3 <= len(k) <= 160:
+                    out[k] = f"#{col:06x}"
+                    uses[out[k]] += 1
+    return {k: c for k, c in out.items() if uses[c] >= 5}  # a colour the book uses, not one splash
+
+
+def italic_runs(doc, styled=None) -> list:
     """The italic words of the PDF's own text, page by page: a list of (word, italic) in reading order.
 
     ponytail (anotherlevl 12-16): "typography not reproduced": the EPUB had no italics at all. A text
@@ -3999,7 +4052,8 @@ def italic_runs(doc) -> list:
             for ln in b.get("lines", []):
                 chars, flags = [], []
                 for sp in ln.get("spans", []):
-                    it = bool(sp.get("flags", 0) & 2) or bool(re.search(r"Italic|Oblique", sp.get("font", "")))
+                    it = styled(sp) if styled else \
+                        bool(sp.get("flags", 0) & 2) or bool(re.search(r"Italic|Oblique", sp.get("font", "")))
                     chars.append(sp.get("text", ""))
                     flags += [it] * len(sp.get("text", ""))
                 text = "".join(chars)
@@ -4022,7 +4076,7 @@ def italic_runs(doc) -> list:
     return words
 
 
-def _mark_italics(chapters, words) -> list:
+def _mark_italics(chapters, words, on=IT_ON, off=IT_OFF) -> list:
     """Put the italic marks into the paragraphs: each italic run of the PDF is found in the text by its
     words and the words just before and after it (one context word may be missing at the ends)."""
     if not words:
@@ -4118,7 +4172,7 @@ def _mark_italics(chapters, words) -> list:
             trail = len(w) - len(w.rstrip("\"'\u201d\u2019)].,;:!?"))
             a, b = a + lead, b - trail
             if a < b:
-                t = t[:a] + IT_ON + t[a:b] + IT_OFF + t[b:]
+                t = t[:a] + on + t[a:b] + off + t[b:]
         out[ci][ri] = (k, t)
     return out
 
@@ -4263,7 +4317,8 @@ def _split_big(chapters) -> list:
 
 
 def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes | None = None,
-               italics: list | None = None, buy: tuple | None = None) -> bytes:
+               italics: list | None = None, buy: tuple | None = None,
+               bold: list | None = None, colours: dict | None = None) -> bytes:
     book = epub.EpubBook()
     book.set_title(_clean(title)[:120])
     if cover:
@@ -4280,7 +4335,8 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
     # in one list read as 123 chapters
     top, group = toc, None
     chapters = _rehyphen(chapters)  # text path: hyphens dropped at line ends (the scan path did its own)
-    chapters = _mark_italics(chapters, italics)
+    chapters = _mark_italics(_mark_italics(chapters, bold, BO_ON, BO_OFF), italics)
+    tint = lambda t: f' style="color:{colours[k]}"' if colours and (k := _bm_norm(t)) in colours else ""
     files = _split_big(chapters or [[("p", "empty")]])
     try:
         linked, refs, backs, ends = notelinks.link([ch for ch, _ in files])
@@ -4338,12 +4394,12 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
                 rule = "" if parts and parts[-1].startswith('<p class="note"') else "border-top:1px solid #999;padding-top:.3em;"
                 parts.append(f'<p class="note" style="font-size:.8em;margin:.15em 0;{rule}">{html.escape(_clean(t))}</p>')
             elif k in ("h1", "part"):
-                parts.append(f"<h1>{html.escape(_clean(t))}</h1>")
+                parts.append(f"<h1{tint(t)}>{html.escape(_clean(t))}</h1>")
             elif k == "h2":
-                parts.append(f"<h2>{html.escape(_clean(t))}</h2>")
+                parts.append(f"<h2{tint(t)}>{html.escape(_clean(t))}</h2>")
             elif k in ("s2", "s3"):  # a section from the PDF's own outline: anchored, listed in the contents
                 sid = f"s{len(sections) + 1}"
-                parts.append(f'<h{k[1]} id="{sid}">{html.escape(_clean(t))}</h{k[1]}>')
+                parts.append(f'<h{k[1]} id="{sid}"{tint(t)}>{html.escape(_clean(t))}</h{k[1]}>')
                 sections.append((int(k[1]), _clean(t)[:120], sid))
             elif k == "tcap":
                 parts.append(f'<p style="text-align:center;font-size:.9em;margin:1.2em 0 .2em"><b>{prose(i, j, t)}</b></p>')
@@ -6505,6 +6561,12 @@ SYMBOL_FONT = re.compile(r"Symbol|Wingdings", re.I)
 
 
 def _fix_line(line, ligmap):
+    sps = [sp for sp in line["spans"] if sp["text"].strip()]
+    if len(sps) > 1 and sps[0]["text"].strip() == "\u2211" and re.search(r"MT-?Symbol|SymbolMT", sps[0].get("font", "")):
+        sps[0]["text"] = "\u2022 "  # (Ali 12-18) the bullet of MT-Symbol reads as a sum sign, 537 times a book
+    for sp in sps:
+        if re.search(r"Dingbat|Wingding", sp.get("font", "")) and sp["text"].strip() in ("l", "n"):
+            sp["text"] = "\u2022 "
     # real ligature chars (U+FB01 "ﬁ") break search and fonts without the glyph: plain letters
     for sp in line["spans"]:
         sp["text"] = sp["text"].translate(PRESENTATION_LIGS)
@@ -7011,7 +7073,59 @@ def _body_chars_in(u, blocks, body) -> int:
     return body_chars
 
 
+FIG_LABEL = re.compile(r"(?:fig(?:ure)?|diagram|map|plate|chart)\.?\s*[A-Z]?\d{1,3}(?:[.\u2013-]\d{1,3})*[a-z]?\.?", re.I)
+
+
+def _boxed_figs(page, blocks, body) -> list:
+    """Figures set in a drawn box with their label ("Fig. 1.1") on the box's top edge.
+
+    ponytail (Ali 12-18, The ECG Made Easy): a label inside a box reads as "two figures in one box" to
+    _caption_inside, so 40+ of its 115 diagrams were dropped and their labels ("Bundle of His") ran into
+    the text. A frame that starts at such a label is the figure, whatever is drawn in it. A box of
+    running text (a case study) is not a picture."""
+    labels = [pymupdf.Rect(b["lines"][0]["bbox"]) for b in blocks if b.get("type") == 0 and b.get("lines")
+              and FIG_LABEL.fullmatch("".join(sp["text"] for sp in b["lines"][0]["spans"]).strip())]
+    if not labels:
+        return []
+    area, out = page.rect.width * page.rect.height, []
+    frames = [r for r in _art(page) if r.width >= 90 and r.height >= 40]
+    for c in labels:
+        near = [r for r in frames if r.y0 - 16 <= c.y0 and c.y1 <= r.y0 + 24 and r.x0 - 12 <= c.x0 and c.x1 <= r.x1 + 12]
+        if not near:
+            continue
+        r = pymupdf.Rect(max(near, key=lambda r: r.get_area()))
+        # "Note: Sinus rhythm, rate 75/min ..." under the trace stays text: a picture of words can't be resized
+        notes = [b for b in blocks if b.get("type") == 0 and r.contains(pymupdf.Rect(b["bbox"]).tl + (2, 2))
+                 and b["bbox"][1] >= r.y0 + 45  # (the figure's own title, or a note beside the trace, stays in it)
+                 and sum(len(t) for ln in b.get("lines", [])
+                         if len(t := "".join(sp["text"] for sp in ln["spans"]).strip()) >= 25) >= 50]
+        cut = min((b["bbox"][1] for b in notes), default=r.y1 + 2) - 2
+        if cut < r.y1 and not any(r.contains(x) and x.height < 0.9 * r.height and x.y1 > cut + 6 for x in _art(page)):
+            r.y1 = cut  # (a note beside the drawing, not under it, stays in the picture: Fig. 1.12)
+        if r.height < 40 or not any(x.height < r.height and r.contains(x) for x in _art(page)) \
+                and not any(r.contains(pymupdf.Rect(n["bbox"])) for n in page.get_image_info()):
+            continue
+        if r.get_area() / area < 0.8 and not any(o.intersects(r) and (o & r).get_area() > 0.3 * r.get_area() for o in out):
+            out.append((r | c) + (-2, -2, 2, 2) & page.mediabox)
+    return out
+
+
 def _figure_rects(page, blocks, body, small: bool = False) -> list:
+    """The page's figures, top first: boxed and labelled ones, then whatever else is drawn or placed."""
+    boxed = _boxed_figs(page, blocks, body) if not page.rotation else []  # (also on a page that is only figures)
+    if not boxed:
+        return _loose_figs(page, blocks, body, small)
+    rest = [r for r in _loose_figs(page, blocks, body, small) if not any(r.intersects(b) for b in boxed)]
+    # pictures beside the boxes: the one-box test above may have returned the union of everything
+    for info in page.get_image_info():
+        r = pymupdf.Rect(info["bbox"]) & page.mediabox
+        if r.width >= 20 and r.height >= 20 and not any(r.intersects(b) for b in boxed + rest) \
+                and r.get_area() < 0.8 * page.rect.get_area() and _body_chars_in(r, blocks, body) < 80:
+            rest.append(r)
+    return sorted(boxed + rest, key=lambda r: (r.y0, r.x0))
+
+
+def _loose_figs(page, blocks, body, small: bool = False) -> list:
     """Clip rects of the figures on a page, top first.
 
     ponytail: a journal page with two figures and prose between them (1999 paper, figs 2-5)
@@ -8725,6 +8839,14 @@ def _structure(blocks, doc):
         if sz > 0 and isinstance(t, str) and y < min(ph * 0.12, body_top - 4) and len(t) < 90 and sz < h2_cut:
             head_rows.setdefault(round(y / 2), set()).add(p)
     run_rows = {r for r, ps in head_rows.items() if len(ps) >= max(3, n * 0.3)}
+    # ponytail (Ali 12-18, The ECG Made Easy): running heads set bigger than the section titles (13pt on a
+    # 10.5pt body, y=52 on every page, the section's name on right-hand pages) were 40 chapters. One height
+    # above the text on half the pages, with the book's own outline to say what the titles are: a running head
+    big_rows = {}
+    for p, y, sz, t in blocks:
+        if sz >= h2_cut and isinstance(t, str) and y < min(ph * 0.12, body_top - 4) and len(t) < 90:
+            big_rows.setdefault(round(y / 2), set()).add(p)
+    big_rows = {r for r, ps in big_rows.items() if len(ps) >= max(8, n * 0.5)}
     # ponytail (bench31 11-28, Supreme Court slip opinion): the running heads sit lower, "Cite as: 600 U. S.
     # ____ (2023)" at 14% of the page and "Opinion of the Court" / "SOTOMAYOR, J., dissenting" at 17%, and
     # were glued into paragraphs 34 times. Below the 12% band a place alone is not enough (a section
@@ -8828,6 +8950,21 @@ def _structure(blocks, doc):
     if bm_toc is not None:
         bm_first = max(bm_first, min((p for p in bms if p > bm_toc), default=bm_first))
     title_keys = [re.sub(r"\d", "", e[2]) for es in bms.values() for e in es if len(e[2]) >= 5]
+    # an outline that has the book's sections too: a heading it does not list is a section inside one of them
+    deep = bool(bms) and not printed and sum(e[0] >= 2 for es in bms.values() for e in es) >= 8
+    if bms and big_rows and not ocr:
+        in_row = lambda y: {round(y / 2) - 1, round(y / 2), round(y / 2) + 1} & big_rows
+        lower = {}  # page -> titles printed below the running head
+        for p, y, sz, t in blocks:
+            if sz > 0 and isinstance(t, str) and len(t) < 160 and not in_row(y):
+                lower.setdefault(p, set()).add(_bm_norm(t))
+        def is_run(p, y, sz, t):
+            if not (sz >= h2_cut and isinstance(t, str) and len(t) < 90 and in_row(y)):
+                return False
+            k = re.sub(r"^\d+|\d+$", "", _bm_norm(t))
+            here = [e for e in bms.get(p, []) if k and (k == e[2] or k == e[4])]
+            return not here or k in lower.get(p, ())  # the title itself, when the page prints it nowhere else
+        blocks = [b for b in blocks if not is_run(*b)]
     in_index = [False]  # inside the back-of-book index (its lowercase headwords are entries, Jon 11-26)
     bm_rest = None  # (page, norm) of a bookmark whose printed title came first: its subtitle lines go with it
     if bms:
@@ -9132,7 +9269,8 @@ def _structure(blocks, doc):
             if any(c.isalpha() for c in t) and WORD3.search(t):
                 cur.append(("p", t))  # big but not a heading: a verse, a quoted letter
         elif sz >= h2_cut and not ocr and len(t) < 120 and re.search(r"[A-Za-z]", t) \
-                and not re.search(r"[^\W\d_]{3}", t) and not re.fullmatch(r"[\dIVXLCivxlc.\s]+", t):
+                and not re.search(r"[^\W\d_]{3}", t) and not re.fullmatch(r"[\dIVXLCivxlc.\s]+", t) \
+                or sz >= h2_cut and not ocr and len(t) < 40 and re.search(r"[\u02da\u00b0%]", t) and not re.search(r"[a-z]{3}", t):
             # ponytail: a notation set big ("-o-oo--oo--o oo-oo-", Schizoanalytic Cartographies 11-23)
             # has letters but no word; it came out as a chapter. A heading has a word or a number.
             cur.append(("p", t))
@@ -9140,6 +9278,11 @@ def _structure(blocks, doc):
             # ponytail: the title page before the outline's first entry ("The Political Clinic",
             # "Psychoanalysis and Social Change", "in the Twentieth Century", author) is one entry (Jon 11-26)
             cur.append(("p", t))
+        elif deep and cur and pno >= bm_first and h2_cut <= sz < h1_cut and len(t) < 120 and not OPEN_END.search(t) \
+                and re.search(r"[^\W\d_]{3}", t):
+            # "ECG" of a margin icon on 20 pages is no section of any of them
+            lone = len(t.split()) == 1 and sum(b[3] == t for b in blocks if isinstance(b[3], str)) >= 4
+            cur.append(("p" if lone else "s3", t))  # (Ali 12-18) "THE WIRING DIAGRAM OF THE HEART" under "The electricity of the heart"
         elif sz >= h1_cut and len(t) < 120 and not OPEN_END.search(t):
             if not (ocr and named >= 3):
                 flush()  # ponytail: an OCR scan with its own "Chapter N" lines splits on those only
@@ -9438,7 +9581,8 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                 ("p", f"This is the free preview: the first {max_pages} of {total} pages. "
                       "The whole book is $5 at epub.ftak.net, converted on the spot.")])
 
-        data = build_epub(chapters, safe_title, author[:120], doc_lang(doc), text_cover(doc), italic_runs(doc))
+        data = build_epub(chapters, safe_title, author[:120], doc_lang(doc), text_cover(doc), italic_runs(doc),
+                          bold=bold_runs(doc), colours=head_colours(doc))
         _lint_later(raw, data, ref, npages)
         # ponytail: nothing stored, files die with request — matches their privacy pitch for free
         doc.close()
