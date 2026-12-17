@@ -4707,6 +4707,10 @@ __ALT__
       <button class="ghost-btn" data-want="audio">Listen to this book: audiobook with a voice per character</button>
       <button class="ghost-btn" data-want="telegram">Telegram bot: send it a PDF, get the EPUB back in the chat</button>
       <button class="ghost-btn" data-want="phoneapp">Phone app: open a PDF from your phone and read it as a book</button>
+      <div id="deskq" hidden><p class="next-q">It is not built yet. Would you pay $9 once for it?</p>
+        <button type="button" class="ghost-btn" data-desk="yes">Yes, $9 once is fine</button>
+        <button type="button" class="ghost-btn" data-desk="no">No, not for me</button></div>
+      <p class="next-q" id="deskno" hidden>Thanks, that helps me decide.</p>
       <form id="wantf" hidden>
         <p class="next-q">Not built yet. Leave your email and you will hear first if it ships.</p>
         <div class="row"><input id="wante" type="email" required placeholder="Your email" maxlength="120"></div>
@@ -5088,8 +5092,15 @@ let WANT='';const nx=document.getElementById('next'),wf=document.getElementById(
 function showNext(){if(nx&&nx.hidden){nx.hidden=false;ev('want_view')}}
 nx&&nx.querySelectorAll('[data-want]').forEach(b=>b.onclick=()=>{
  WANT=b.dataset.want;nx.querySelectorAll('[data-want]').forEach(x=>x.classList.toggle('on',x===b));
- ev(WANT+'_click');if(WANT==='translate'){wf.hidden=true;trShow();return}
- document.getElementById('trp').hidden=true;wf.hidden=false;document.getElementById('wante').focus()});
+ ev(WANT+'_click');const dq=document.getElementById('deskq');dq.hidden=true;document.getElementById('deskno').hidden=true;document.getElementById('wantok').hidden=true;
+ if(WANT==='translate'){wf.hidden=true;trShow();return}
+ document.getElementById('trp').hidden=true;
+ // 12-18: clicks and emails are interest, not money. Ask for the $9 first; a buyer with a key is not asked
+ if(WANT==='desktop'&&!K){wf.hidden=true;dq.hidden=false;return}
+ wf.hidden=false;document.getElementById('wante').focus()});
+nx&&nx.querySelectorAll('[data-desk]').forEach(b=>b.onclick=()=>{const y=b.dataset.desk==='yes';
+ ev('desktop_'+b.dataset.desk);document.getElementById('deskq').hidden=true;
+ if(y){wf.hidden=false;document.getElementById('wante').focus()}else document.getElementById('deskno').hidden=false});
 // 12-16 (Esteban, Holiday pass): translation is built. The page sends the EPUB it just made; $5 a book,
 // a pass key's first book free. Back from checkout (?trpaid=) the held book starts by itself
 const TRL=[['en','English'],['es','Spanish'],['de','German'],['fr','French'],['it','Italian'],['pt','Portuguese'],['nl','Dutch'],
@@ -5970,7 +5981,7 @@ def privacy():
             "Page visits are also counted by Cloudflare Web Analytics, which uses no cookies and does not track you across sites. No accounts, no ad trackers, nothing resold.</p><p><a href='/'>back</a></p>")
 
 BEACONS = {"view", "multi_wall", "pick", "submit", "done", "fail", "pitch", "return", "sample", "lead", "faq", "again",
-           "want_view", "translate_click", "desktop_click", "audio_click", "want_email", "djvu_pick", "kindle_click", "nobuy", "bilingual_click", "koreader_click", "telegram_click", "phoneapp_click", "author_lead", "nav_cta", "holiday_view", "holiday_close", "preview_auto", "later_open"}  # ponytail: want_* = fake doors; kindle (11-16): DropKind sells send-to-Kindle, new-Kindle wave from 11-28
+           "want_view", "translate_click", "desktop_click", "audio_click", "want_email", "djvu_pick", "kindle_click", "nobuy", "bilingual_click", "koreader_click", "telegram_click", "phoneapp_click", "author_lead", "nav_cta", "holiday_view", "holiday_close", "preview_auto", "later_open", "desktop_yes", "desktop_no"}  # ponytail: want_* = fake doors; kindle (11-16): DropKind sells send-to-Kindle, new-Kindle wave from 11-28
 
 
 @app.get("/api/holiday")
