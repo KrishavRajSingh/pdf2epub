@@ -3624,9 +3624,24 @@ def _page_notes(paras: list[str], last: int = 0) -> tuple[list[str], list[str]]:
     return body + paras[end:], notes
 
 
-def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None = None):
+def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None = None, subs: dict | None = None):
     """Tesseract text -> same (kind, text) rows the text path emits. toc: {page index: title}
-    from the PDF's own bookmarks, used as chapter breaks when present."""
+    from the PDF's own bookmarks, used as chapter breaks when present; subs: {page index: [title]} its
+    second level, the sections inside them."""
+    subs = {i: [[t, _bm_norm(t), False] for t in ts] for i, ts in (subs or {}).items()}
+
+    def sub_title(i, para):
+        """The second-level bookmark this line prints ("9: Lynceus", "Ladon\u00b9" with its note mark), used once."""
+        n = re.sub(r"[\u00b9\u00b2\u00b3\u2070-\u2079]", "", _bm_norm(para))
+        if len(n) < 2 or len(para) > 140:
+            return ""
+        for k in (i, i - 1, i + 1):
+            for e in subs.get(k, []):
+                if not e[2] and (n == e[1] or len(n) >= 6 and SequenceMatcher(None, n, e[1]).ratio() >= 0.88
+                                 or len(e[1]) >= 10 and n.startswith(e[1]) and len(n) <= len(e[1]) + 25):
+                    e[2] = True
+                    return e[0]
+        return ""
     # ponytail: paragraphs = tesseract blank-line blocks, headings by keyword/CAPS — no layout model needed for prose
     chapters, cur = [], []
     _HY.seen = Counter()
@@ -3757,6 +3772,20 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                 # drops: the title is also the right-page head and was dropped here (11-21)
                 cur[0] = ("h1", cur[0][1] + " " + para)
                 open_title = cur[0][1]
+                continue
+            # (Lowe 12-18, Stern's Palaephatus) "6 Palaephatus, Peri Apiston" heads every left page, and the words are in
+            # the contents too ("D. Palaephatus' Peri Apiston"), so each page's head was a chapter: 40 of 52. With a
+            # page number at one end, words that head many pages or name the open chapter are the running head
+            numbered = re.fullmatch(r"(\d{1,4})\s+(\D{3,60})|(\D{3,60}?)\s+(\d{1,4})", para) if j in edges and latin else None
+            if numbered:
+                bare = (numbered.group(2) or numbered.group(3)).strip()
+                if not HEAD_WORD.match(numbered.group(0)) or not re.match(r"(chapter|part|book|appendix)\b", bare, re.I):
+                    if _head_key(bare) in heads or open_title and _squash(bare) == _squash(open_title) \
+                            or any(_squash(bare) == _squash(t) for t in titles):
+                        continue
+            if subs and (st := sub_title(i, para)):
+                cur.append(("s2", re.sub(r"[\u00b9\u00b2\u00b3\u2070-\u2079]+$", "", para) if len(para) <= len(st) + 4 else st))
+                placed += 1
                 continue
             # a contents entry that opens a new section is never its own running head
             entry = bool(contents) and (len(para) <= 120 or re.match(r"(chapter|part|appendix)\b.{0,8}: ", para, re.I)) and _in_contents(para, contents) \
@@ -3962,6 +3991,20 @@ def pdf_toc(doc) -> dict:
         return {} if toc and all(re.fullmatch(r"(?:page|p\.?)\s*\d+", t, re.I) for t in toc.values()) else toc
     except Exception:
         return {}
+
+
+def pdf_subs(doc) -> dict:
+    """Second-level PDF bookmarks as {page index: [titles]}: a scan's sections, when its level 1 is used."""
+    if not pdf_toc(doc):
+        return {}
+    out = {}
+    try:
+        for lvl, t, p, *_ in doc.get_toc():
+            if lvl == 2 and p >= 1 and len(t := " ".join(_clean(t).split())) >= 3:
+                out.setdefault(p - 1, []).append(t[:140])
+    except Exception:
+        return {}
+    return out if 3 <= sum(map(len, out.values())) <= 4 * len(doc) else {}
 
 
 def _clean(t: str) -> str:
@@ -9531,7 +9574,7 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                 figs = _scan_figures(doc, pages, pics)
                 cover = scan_cover(doc, texts, figs)
                 texts = _place_pics(doc, _exhibits(doc, texts, figs, pics, thumbs), figs, pics)
-                chapters = ocr_chapters(texts, figs, pdf_toc(doc))
+                chapters = ocr_chapters(texts, figs, pdf_toc(doc), pdf_subs(doc))
                 if cut:
                     _, price, buy = _rest("layer", total, vid_of(request))
                     chapters.append([("h1", "The rest of this book"),
@@ -9572,7 +9615,7 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                     figs = _scan_figures(doc, pages, pics)
                     cover = scan_cover(doc, texts, figs)
                     chapters = arabic_chapters(texts, drive_raw, figs) if elang in RTL_LANGS \
-                        else ocr_chapters(texts, figs, pdf_toc(doc))
+                        else ocr_chapters(texts, figs, pdf_toc(doc), pdf_subs(doc))
                     weak = weak_pages(pages, confs)
                     if weak:
                         chapters.append(check_chapter(weak, len(texts)))
