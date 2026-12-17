@@ -74,6 +74,11 @@ def epub_parts(path):
 
 def lint(pdf_path: str, epub_path: str) -> list[str]:
     doc = pymupdf.open(pdf_path)
+    try:  # compare with the text the book was built from, not "Te", "frst"
+        from app import LIG_KEYS, LIG_WORDS, ligfix
+        doc = ligfix.repair(doc, LIG_KEYS, LIG_WORDS)
+    except ImportError:
+        pass
     z, names, heads, paras, stream, nav = epub_parts(epub_path)
     flags = []
 

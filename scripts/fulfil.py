@@ -62,6 +62,7 @@ def convert(raw: bytes, title: str) -> tuple[bytes, bool]:
     import pymupdf
     import app as pdf2epub
     doc = pymupdf.open(stream=raw, filetype="pdf")
+    doc = pdf2epub.ligfix.repair(doc, pdf2epub.LIG_KEYS, pdf2epub.LIG_WORDS)
     blocks = pdf2epub._text_blocks(doc)  # same scan / old-font choice as the site
     lang = "en"
     if blocks:

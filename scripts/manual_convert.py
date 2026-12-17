@@ -47,6 +47,7 @@ def _gdrive_pages(doc, layout, confs, lang):
 def convert(path: str, out: str | None = None, title: str = "", author: str = "", gdrive: bool = False) -> str:
     raw = Path(path).read_bytes()
     doc = pymupdf.open(stream=raw, filetype="pdf")
+    doc = pdf2epub.ligfix.repair(doc, pdf2epub.LIG_KEYS, pdf2epub.LIG_WORDS)
     blocks = pdf2epub._text_blocks(doc)
     lang = "en"
     if not blocks:  # scanned or old-font text: OCR it

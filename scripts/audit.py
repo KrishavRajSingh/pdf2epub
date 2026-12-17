@@ -23,6 +23,7 @@ import app
 
 def audit(path: str) -> list[str]:
     doc = pymupdf.open(path)
+    doc = app.ligfix.repair(doc, app.LIG_KEYS, app.LIG_WORDS)
     blocks = list(app._blocks(doc))
     chapters = app._structure(blocks, doc)
     text = [b for b in blocks if b[2] > 0 and isinstance(b[3], str)]

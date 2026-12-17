@@ -6206,6 +6206,18 @@ def _rehyphen(chapters):
     if not seen or not chapters:
         return chapters
     if chain:
+        # ponytail (Snail 12-17, Black Death): one "south-east-" / "ern" turned every "-eastern" in the book
+        # into "-east-ern" (230), "-infected" into "-in-fected". A piece the book also writes joined
+        # ("eastern", "infected") is a word cut at the line end, not a link of the chain
+        flat = "\n".join(t for ch in chapters for _, t in ch if isinstance(t, str))
+        whole = Counter(w.lower() for w in re.findall(r"[^\W\d_]+", flat))
+        links = Counter(m.group(1).lower() for m in re.finditer(r"(?=(?<![^\W\d_])([^\W\d_]+-[^\W\d_]+)(?![^\W\d_]))", flat))
+        cut = Counter()
+        for h, n in seen.items():
+            cut[h.replace("-", "").lower()] += n
+        chain = {h for h in chain
+                 if whole[h.replace("-", "").lower()] - cut[h.replace("-", "").lower()] <= links[h.lower()]}
+    if chain:
         # (Jon 12-15, Always More Than One) "fly-asspecies", "still-inmovement", "ten-yearold": a chain of
         # compounds broken at a line end keeps the hyphen there too
         cfix = {h.replace("-", ""): h for h in chain}
@@ -8996,6 +9008,8 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                 if not paid else f"{n0} pages is over the {max_pages}-page limit of this purchase. Email {SHELF_MAIL} "
                 f"with your checkout ID and we will raise the limit for your book, no extra charge")
 
+        doc = ligfix.repair(doc, LIG_KEYS, LIG_WORDS)  # "Te", "frst": joined letters the text layer cuts to one
+
         def done(data: bytes, pages: int, kind: str):
             log(True, pages, kb_in, len(data) // 1024, kind, ref, email.strip()[:120], request=request)
             if pack:
@@ -9115,6 +9129,8 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                                 f"{SHELF_MAIL} and we will raise the limit for your file"
                 if big else "scanned PDF — OCR found no readable text (photo of handwriting?)")
         chapters = _structure(blocks, doc)
+        if ligfix.lost_letters("\n".join(t for ch in chapters for _, t in ch if isinstance(t, str))):
+            event("suspect", request, why="lost-letters", pages=len(doc), ch=len(chapters), ocr_layer=_ocr_layer(doc))
         why = _suspect(chapters, len(doc))
         if why:
             event("suspect", request, why=why, pages=len(doc), ch=len(chapters), ocr_layer=_ocr_layer(doc))
@@ -9467,6 +9483,7 @@ async def http_err(request: Request, exc: HTTPException):
 
 import translate  # noqa: E402  ponytail: ftak.net/translate-pdf backend, kept out of this file
 app.include_router(translate.router)
+import ligfix  # noqa: E402  ponytail (12-17): ligatures the text layer cuts to their first letter
 import book_translate  # noqa: E402  ponytail (12-16): "Translate this book" after a conversion
 app.include_router(book_translate.router)
 

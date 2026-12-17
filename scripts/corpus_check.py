@@ -59,6 +59,7 @@ def run_one(path: str) -> tuple[str, dict]:
     name = Path(path).parent.name + "/" + Path(path).stem
     try:
         doc = pymupdf.open(path)
+        doc = app.ligfix.repair(doc, app.LIG_KEYS, app.LIG_WORDS)
         with contextlib.redirect_stdout(io.StringIO()):
             if app._ocr_layer(doc) and (app.DRIVE_REFRESH or (Path(path).parent.parent / "cache" / (Path(path).parent.name + "-" + Path(path).stem + ".json")).exists()):
                 # ponytail (11-22): live /convert re-reads a scan with an old OCR layer (Drive, then
