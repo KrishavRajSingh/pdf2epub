@@ -6627,7 +6627,8 @@ def _fix_line(line, ligmap):
     if len(sps) > 1 and sps[0]["text"].strip() == "\u2211" and re.search(r"MT-?Symbol|SymbolMT", sps[0].get("font", "")):
         sps[0]["text"] = "\u2022 "  # (Ali 12-18) the bullet of MT-Symbol reads as a sum sign, 537 times a book
     for sp in sps:
-        if re.search(r"Dingbat|Wingding|Bullet", sp.get("font", "")) and len(sp["text"].strip()) == 1:
+        if re.search(r"Dingbat|Wingding|Bullet", sp.get("font", "")) and len(sp["text"].strip()) == 1 \
+                and sp["text"].strip() in ("l", "n", "u"):  # ZapfDingbats' dot, square, diamond (others are art)
             # (Ali 12-18) a 23pt "Rich's-Bullets" ornament after a heading read "WHAT TO DO l"; one beside
             # text is that text's bullet
             sp["text"] = "" if len(sps) == 1 and sp.get("size", 0) >= 16 else "\u2022 "
