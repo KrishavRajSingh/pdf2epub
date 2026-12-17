@@ -75,6 +75,70 @@ def _pair(notes, refs):
     return keep
 
 
+def _title(t: str) -> str:
+    """"5. Shackleton", "CHAPTER 5: SHACKLETON" -> "shackleton"."""
+    t = re.sub(rf"^[{IT}\s]*(?:(?:chapter|part)\s+)?(?:\d{{1,3}}|[IVXL]{{1,6}})\s*[.:)\u2014\u2013-]+\s*(?=\S)", "", t, flags=re.I)
+    return re.sub(r"[\W_]", "", t).lower()
+
+
+def _back_groups(chapters, by_ch):
+    """Endnotes that stand under their chapter's name in the back: [((first, last file), [(number, (chapter, row))])].
+
+    (Snail 12-17, Falklands) "SHACKLETON" / "3 This led to ..." in the Notes is chapter "5. Shackleton". The name
+    and the number together are certain, so a note missing in between costs only itself. A paragraph can hold a
+    whole chapter's notes, its name too ("COMMUNICATIONS AND CONDOMINIUMS 1 Official Record ... 2 Official"):
+    such a one is cut into its notes first."""
+    start = next((i for i, ch in enumerate(chapters) if i > len(chapters) * 0.3 and ch and ch[0][0] in ("h1", "h2", "part")
+                  and isinstance(ch[0][1], str) and BACK.match(ch[0][1].strip(" .:" + IT))), None)
+    if start is None:
+        return []
+    heads = [(i, _title(ch[0][1])) for i, ch in enumerate(chapters[:start])
+             if ch and ch[0][0] == "h1" and isinstance(ch[0][1], str)]
+    span = {}
+    for q, (i, name) in enumerate(heads):
+        if len(name) >= 5:
+            # two chapters of one name ("Italy" twice) can't be told apart by it
+            span[name] = None if name in span else (i, heads[q + 1][0] - 1 if q + 1 < len(heads) else start - 1)
+    groups, at = [], None
+    for i in range(start, len(chapters)):
+        rows = []
+        for j, (k, t) in enumerate(chapters[i]):
+            if not isinstance(t, str) or i == start and j == 0:
+                rows.append((k, t))
+                continue
+            if k in ("h1", "h2", "part", "s2", "s3"):
+                if BACK_END.match(t.strip(" .:" + IT)):
+                    if rows or i > start:
+                        chapters[i] = rows + chapters[i][j:] if rows else chapters[i]
+                    return [g for g in groups if g[1]]
+                at = span.get(_title(t))
+                if at:
+                    groups.append((at, []))
+                rows.append((k, t))
+                continue
+            m = re.match(rf"([^\da-z]{{5,90}}?)\s+(?=1[{IT}]*\s)", t)  # the chapter's name run into its notes
+            if m and span.get(_title(m.group(1))):
+                at = span[_title(m.group(1))]
+                groups.append((at, []))
+                rows.append(("h2", m.group(1)))
+                t = t[m.end():]
+            if k != "p" or not at:
+                rows.append((k, t))
+                continue
+            marks = {x for c in range(at[0], at[1] + 1) for x, _ in by_ch.get(c, ())}
+            have = {x for x, _ in groups[-1][1]}
+            for q, x in chapters[i][j + 1:]:  # the notes still to come, up to the next chapter's name
+                if q != "p" or not isinstance(x, str) or number(x) is None:
+                    break
+                have.add(number(x))
+            for _, piece in _split_merged([("fn", t)], marks, have):
+                if (x := number(piece)) is not None:
+                    groups[-1][1].append((x, (i, len(rows))))
+                rows.append(("p", piece))
+        chapters[i] = rows
+    return [g for g in groups if g[1]]
+
+
 def _back_runs(chapters):
     """Endnotes at the back of the book: [[(number, (chapter, row))]], one run per "1, 2, 3 ..."."""
     runs, inside = [], False
@@ -154,7 +218,16 @@ def _tidy(chapters):
     around it skip exactly its number and its marker stands in the text just above."""
     by_ch = _marks(chapters)
     noted = {i: {number(t) for k, t in ch if k == "fn" and isinstance(t, str)} - {None} for i, ch in enumerate(chapters)}
-    near = lambda table, i, lo=4, hi=1: [x for c in range(i - lo, i + hi + 1) for x in table.get(c, ())]
+    # numbering that starts again at 1 is another chapter's: its "note 5" says nothing about this one's
+    # (the marker of note 1 may stand in the chapter's title, so a note 1 of its own opens one too)
+    opens = {i for i, ms in by_ch.items() if ms and ms[0][0] == 1} | {i for i, ns in noted.items() if 1 in ns}
+
+    def scope(i):
+        lo = next((c for c in range(i, max(i - 5, -1), -1) if c in opens), max(i - 4, 0))
+        return range(lo, i + 1 if i + 1 in opens else i + 2)
+
+    def near(table, i):
+        return [x for c in scope(i) for x in table.get(c, ())]
     for i, ch in enumerate(chapters):
         if not near(noted, i):
             continue
@@ -164,7 +237,7 @@ def _tidy(chapters):
             if n and not re.match(rf"[{IT}\s]*\d+[\])]?\.", t):  # ("1. Introduction" is a list or a heading)
                 have = set(near(noted, i)) | {number(x) for _, x in moved}
                 above = any(m == n and (c < i or r[1] < j) for c in range(i - 1, i + 1) for m, r in by_ch.get(c, ()))
-                if n not in have and above and (n - 1 in have or n == 1) and (n == 1 and 2 in have or n > 1):
+                if n not in have and above and (n - 1 in have or n - 2 in have or n == 1) and (n == 1 and 2 in have or n > 1):
                     moved.append(("fn", t))
                     continue
             rows.append((k, t))
@@ -187,7 +260,9 @@ def _tidy(chapters):
 def link(chapters):
     """(chapters, refs, notes): refs[(chapter, row)] = {k-th marker: link number}, with notes merged on one
     line set apart; notes[(chapter, row)] = link number; plus where each link's two ends are."""
-    chapters = _tidy([list(ch) for ch in chapters])
+    # twice: "119" cut off the end of note 118 is what lets the stray "120" join the notes
+    chapters = _tidy(_tidy([list(ch) for ch in chapters]))
+    groups = _back_groups(chapters, _marks(chapters))
     by_ch = _marks(chapters)
     marks = [r for i in sorted(by_ch) for r in by_ch[i]]
     pairs, prev, left = [], -1, []
@@ -210,7 +285,11 @@ def link(chapters):
         if len(near) == 1 and len(twins) == 1:
             pairs.append((at, near[0]))
             used.add(near[0])
-    free = [r for r in marks if r[1] not in used]
+    for (a, b), notes in groups:
+        got = _pair(notes, [r for c in range(a, b + 1) for r in by_ch[c] if r[1] not in used])
+        pairs += got
+        used |= {r for _, r in got}
+    free = [] if groups else [r for r in marks if r[1] not in used]
     if len(free) >= 3:
         pairs += _pair_back(_back_runs(chapters), free)
     refs, notes, ends = defaultdict(dict), {}, {}

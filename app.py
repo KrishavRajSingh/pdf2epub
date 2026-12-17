@@ -7450,6 +7450,26 @@ CODE_LINE = re.compile(r"^\s*(?:\$|>>>|#|//)\s|[{}=<>|\\_]|\w\(|\.\w+\(|--\w")
 VERSE_BREAK = "\u2028"  # a line break kept inside one paragraph (verse); <br/> in the EPUB
 
 
+def _head_cut(rows, bbox) -> int:
+    """How many lines at the top of a block are a heading set over its paragraph, 0 when none.
+
+    ponytail (Snail 12-17, Black Death): "3. Contemporary notions of contagion and epidemic causation" at 12pt
+    and the 10.5pt paragraph under it are one PDF block, so the heading opened the paragraph and the contents
+    jumped from section 2 to 5 (some 90 of them in the book)."""
+    small = min(r[1] for r in rows)
+    k = 0
+    while k < len(rows) and 1.1 * small <= rows[k][1] <= 2.2 * small:
+        k += 1
+    if not 0 < k <= 4 or k == len(rows) or any(r[1] >= 1.1 * small for r in rows[k:]):
+        return 0
+    head, under = " ".join(r[0].strip() for r in rows[:k]), " ".join(r[0] for r in rows[k:])
+    short = bbox[2] - rows[k - 1][2][2] > 0.08 * max(bbox[2] - bbox[0], 1)
+    # (a first line set larger than the rest, or one holding a drop cap, runs to the edge and on into the next)
+    return k if len(head) <= 200 and len(under) >= 60 and re.search(r"[^\W\d_]{3}", head) \
+        and (short or re.match(r"\d{1,2}(?:\.\d{1,2})*[.)]?\s", head)) and not re.search(r"[-,;]$", head) \
+        and not re.match(r"\s*[a-z]", under) else 0
+
+
 def _paragraphs(rows, bbox, ocr=False):
     """Split one PDF block's lines into paragraphs: [(y0, size, [line, ...]), ...].
 
@@ -7478,6 +7498,8 @@ def _paragraphs(rows, bbox, ocr=False):
     rows = [r for r in rows if not PAGE_NO.fullmatch(r[0])] or rows
     if not rows:
         return []
+    if not ocr and (k := _head_cut(rows, bbox)):
+        return _paragraphs(rows[:k], bbox) + _paragraphs(rows[k:], bbox)
     bx0, bx1 = bbox[0], bbox[2]
     bw = max(bx1 - bx0, 1)
     # ponytail (Jon 11-26, Dark Continents): a quoted poem is one block whose lines mostly stop short
@@ -8116,6 +8138,93 @@ NUM_WORD = re.compile(r"(?:chapter|part)?(?:\d{1,2}|[ivxl]{1,6}|one|two|three|fo
                       r"eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)")
 
 
+ROW_PAGE = re.compile(r"^(.*?[^\s.\u00b7\u2026])[\s.\u00b7\u2026\u2002\u2003]+(\d{1,4}|[ivxlc]{1,7})$")
+ROW_NUM = re.compile(r"^(\d{1,3})[.)]?\s+(?=\S*[^\W\d_])")
+ROW_PART = re.compile(r"^(part|book|section)\s+([ivxl]{1,6}|\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)\b[.:]?\s*(.*)$", re.I)
+ROW_LIST = re.compile(r"^(?:(?:list\s+of\s+)?(?:maps|figures|tables|plates|illustrations)(?:[\s,]+(?:and\s+)?)?)+$", re.I)
+
+
+def _paged_outline(doc, cpages: set) -> list:
+    """[(1, title, page index)] from a printed contents page by its page numbers.
+
+    ponytail (Snail 12-17, The Complete History of the Black Death, 1,058 pages): looking each title up in
+    order found nothing, so 397 headings lay flat in the contents. Two chapters are both called "Italy",
+    the lists of maps and tables that follow looked like 24 chapters more, and long titles go on in the row
+    under their page number. The numbers say it all: printed page + a constant = PDF page. The constant is
+    the one most titles agree on, each read at the top of its own page."""
+    rows = [r for i in sorted(cpages) for r in _rows(doc[i])]
+    items, last = [], 0  # [number, title, folio, rows after it, part label]
+    for r in rows:
+        r = re.sub(r"\s+", " ", r).strip()
+        if _contents_head(r) or re.fullmatch(r"\d{1,4}|[ivxlc]{1,7}", r) or not any(c.isalpha() for c in r):
+            continue
+        if ROW_LIST.match(r) and items:
+            break  # the lists of maps, figures, tables after the chapters
+        m, part = ROW_PAGE.match(r), ROW_PART.match(r)
+        body, folio = (m.group(1), m.group(2)) if m else (r, "")
+        if folio.isdigit():
+            if int(folio) < last:
+                break  # the numbering starts again: another list
+            last = int(folio)
+        n = ROW_NUM.match(body)
+        if part:
+            items.append(["", ROW_PART.match(body).group(3), folio, [], f"{part.group(1).capitalize()} {part.group(2)}"])
+        elif folio:
+            items.append([n.group(1) if n else "", body[n.end():] if n else body, folio, [], ""])
+        elif items:
+            items[-1][3].append(r)
+    paged = [x for x in items if x[2].isdigit()]
+    if len(paged) < 5:
+        return []
+    n, tops = len(doc), {}
+
+    def top(q):
+        if q not in tops:
+            tops[q] = _squash(" ".join(_rows(doc[q])[:9])) if 0 <= q < n else ""
+        return tops[q]
+
+    after = max(cpages) + 1
+    long = [(int(x[2]), _squash(x[1])) for x in paged if len(_squash(x[1])) >= 8]
+    votes = Counter(q - f for f, key in long for q in range(max(after, f - 5), min(n, f + 80)) if key in top(q))
+    if not votes:
+        return []
+    off, hits = votes.most_common(1)[0]
+    if hits < 4 or hits < 0.6 * len(long):
+        return []
+    out, floor = [], after
+    first = next(int(x[2]) for x in paged) + off
+    for k, (num, title, folio, tail, part) in enumerate(items):
+        if tail and not part:  # the rows under it finish its title, or open the next one's
+            whole = " ".join([title] + tail)
+            nxt = items[k + 1] if k + 1 < len(items) else None
+            q = int(folio) + off if folio.isdigit() else -1
+            if _squash(whole) not in top(q) and nxt and nxt[2].isdigit() \
+                    and _squash(" ".join(tail + [nxt[1]])) in top(int(nxt[2]) + off):
+                nxt[1] = " ".join(tail + [nxt[1]])
+            else:
+                title = whole
+        title = re.sub(r"(\w)- (?=[a-z])", r"\1", title).strip()
+        m = None if num or part else ROW_NUM.match(title)
+        if m:
+            num, title = m.group(1), title[m.end():]
+        if folio.isdigit():
+            q = int(folio) + off
+        elif part:
+            title = " ".join([title] + tail).strip()
+            nxt = next((int(x[2]) + off for x in items[k + 1:] if x[2].isdigit()), n)
+            label = _squash(part)
+            q = next((p for p in range(min(nxt, n - 1), floor - 1, -1) if label in {_squash(x) for x in _rows(doc[p])[:3]}), None)
+        else:
+            q = next((p for p in range(floor, max(floor, first)) if _squash(title) in
+                      {_squash(" ".join(_rows(doc[p])[:c])) for c in (1, 2, 3)}), None)
+        if q is None or not floor <= q < n:
+            continue
+        name = f"{part}. {title}" if part and title else part or (f"{num}. {title}" if num else title)
+        out.append((1, name, q))
+        floor = q
+    return out if len(out) >= 5 and len(out) >= 0.7 * len(items) else []
+
+
 def _printed_outline(doc) -> list:
     """[(1, title, page index)] read off the book's printed contents page, for a PDF with no outline.
 
@@ -8201,6 +8310,11 @@ def _printed_outline(doc) -> list:
         # half the entries found, in order, or it is not this book's contents (an index, a list of plates)
         if len(out) < 3 or len(out) * 2 < len(entries):
             out = []
+    if not out and cpages:
+        try:
+            out = _paged_outline(doc, cpages)
+        except Exception as e:
+            print(f"_paged_outline: {type(e).__name__}: {str(e)[:120]}", flush=True)
     try:
         doc._printed_toc = out
         doc._printed_contents = cpages if out else set()
@@ -8217,7 +8331,7 @@ def _bookmarks(doc) -> dict:
     paragraphs and the contents listed 12 of 110 entries. The outline says which lines are headings.
     """
     try:
-        toc = [(lvl, _clean(t).strip(), p - 1) for lvl, t, p, *_ in doc.get_toc() if t.strip() and p >= 1]
+        toc = [(lvl, " ".join(_clean(t).split()), p - 1) for lvl, t, p, *_ in doc.get_toc() if t.strip() and p >= 1]
     except Exception:
         toc = []
     # ponytail (Jon 12-11, In the Break): the index's letters "A" ... "W" are 23 of 43 bookmarks, and the rule
@@ -8600,6 +8714,12 @@ def _structure(blocks, doc):
     # "Book Cover", "Title", "Contents" bookmarks (Routledge e-library) are not where the book starts
     bm_first = min((p for p, es in bms.items() if not all(BM_FRONT.fullmatch(e[2]) for e in es)),
                    default=min(bms)) if bms else 0
+    # (Snail 12-17, Falklands) the outline names the title page too ("The Official History of ..."), so its lines
+    # were 9 chapters; nothing before the bookmarked contents page is one unless the outline says so
+    bm_toc = next((p for p, es in sorted(bms.items()) if p < 25 and any(e[2] in ("contents", "tableofcontents") for e in es)), None)
+    if bm_toc is not None:
+        bm_first = max(bm_first, min((p for p in bms if p > bm_toc), default=bm_first))
+    title_keys = [re.sub(r"\d", "", e[2]) for es in bms.values() for e in es if len(e[2]) >= 8]
     in_index = [False]  # inside the back-of-book index (its lowercase headwords are entries, Jon 11-26)
     bm_rest = None  # (page, norm) of a bookmark whose printed title came first: its subtitle lines go with it
     if bms:
@@ -8734,6 +8854,14 @@ def _structure(blocks, doc):
             continue  # (a heading word in small type at the foot is the foot of a 2-page preface)
         if pno in contents_pg:
             continue
+        if printed and (y < 60 or y > foot_y) and sz >= h2_cut and pno not in bms and len(t) < 160 \
+                and not any(c.isupper() for c in t):
+            # (Snail 12-17) "25 4 transmission of lethal doses ..." in 12pt small capitals on a 10.5pt body: the
+            # running head, in heading size and with its folio, was a section on the first page after each chapter's
+            # (only lines without a capital: matched any wider, it ate index entries and "CHAPTER VI." elsewhere)
+            n = re.sub(r"\d", "", _bm_norm(t))
+            if len(n) >= 8 and any(n in key or len(n) >= 12 and SequenceMatcher(None, n, key).ratio() >= 0.9 for key in title_keys):
+                continue
         if (y < 60 or y > foot_y) and re.fullmatch(r"[ivxlcdm]{1,7}", t.strip(), re.I) and t.strip().lower() != "i":
             continue  # a roman page number in the front matter ("ix", "xiv")
         if not re.sub(r"[\s\ue000-\uf8ff\x00-\x1f\x7f]", "", t):
@@ -8762,7 +8890,7 @@ def _structure(blocks, doc):
             if bm_rest[0] == pno and sz >= h2_cut and len(n) >= 3 and n in bm_rest[1]:
                 continue  # the subtitle under it: the bookmark title already holds it
             bm_rest = None
-        bm = _bm_match(bms, pno, t) if bms and len(t) < 160 else None
+        bm = _bm_match(bms, pno, t) if bms and len(t) < 260 else None
         if bm:
             # the author's outline: level 1 starts a chapter, levels 2-3 are its sections ("s2", "s3",
             # headings that also get a contents entry)
@@ -8798,7 +8926,9 @@ def _structure(blocks, doc):
         # / superscript-marker check if that shows up in real books.
         # ponytail (Jon 12-01, Adorno): a long note fills half the page and starts above the middle
         # (y 208 of 612); small type under the page's last body paragraph is the foot all the same
-        foot = sz < fn_cut and (body_pages[pno] >= 3 or pno in body_low) and (y > doc[pno].rect.height * 0.55 or y > body_low.get(pno, 1e9))
+        # (Snail 12-17, Falklands) inside the back-of-book Notes every line is small: "4 'In brief, ..." low on
+        # the page was taken for a footnote of the Notes and went to their end
+        foot = not in_notes[0] and sz < fn_cut and (body_pages[pno] >= 3 or pno in body_low) and (y > doc[pno].rect.height * 0.55 or y > body_low.get(pno, 1e9))
         if foot and fn_more.match(t):
             # ponytail: Springer carries a long note onto the next page under "Footnote 1
             # (continued)", the label and the text as separate blocks. The text starts lowercase,
@@ -8847,11 +8977,15 @@ def _structure(blocks, doc):
             # (Jon 12-15) "Chapter 1. For a Pragmatics..." over its notes in the back, "Part 1: Choreographic
             # Ensembles" inside chapter 5: the printed contents lists neither, so a section, not a chapter
             cur.append(("s2", t))
+        elif bms and pno < 25 and len(t) < 120 and sz >= h2_cut and re.search(r"\w\s+[ivxlc]{1,7}$", t):
+            cur.append(("p", t))  # "The South Atlantic xii": a row of the list of maps, not a chapter
+        elif bm_toc is not None and pno < bm_first and len(t) < 120 and (sz >= h2_cut or head_word.match(t)):
+            cur.append(("p", t))
         elif (head_word.match(t) or ch_title.match(t)) and len(t) < 120:
             in_index[0] = t.strip().lower() == "index" and pno >= len(doc) * 0.6
             flush()
             cur.append(("h1", re.sub(r"^(chapter|part)\s+\|", r"\1 1", t, flags=re.I)))
-        elif printed and cur and len(t) < 120 and not OPEN_END.search(t) and re.search(r"[A-Za-z]{3}", t) \
+        elif printed and cur and len(t) < (200 if re.match(r"\d{1,2}\.\s", t) else 120) and not OPEN_END.search(t) and re.search(r"[A-Za-z]{3}", t) \
                 and (title_sz and abs(sz - title_sz) < 0.06 or sz >= h2_cut):
             # ponytail (anotherlevl 12-12, Thinking, Fast and Slow): the printed contents names the chapters;
             # a heading it does not list ("Origins", "Speaking of Anchors") is a section of the chapter, not
@@ -8937,7 +9071,6 @@ def _structure(blocks, doc):
     # while the same title as a plain running head reads clean ("LIFE BEGINS AT NANSI"). Running
     # heads are dropped above, but they still spell the title, so a heading close to one takes it.
     if ocr and top_heads:
-        from difflib import SequenceMatcher
         for ch in chapters:
             for k, (kind, t) in enumerate(ch):
                 if kind in ("h1", "h2") and isinstance(t, str) and t not in top_heads and len(t) >= 8:

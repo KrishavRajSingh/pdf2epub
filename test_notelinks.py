@@ -78,6 +78,18 @@ def endnotes():
         assert all(src in ch[where[x][0]][where[x][1]][1] for x in d.values()), (src, ch[i][j][1])
 
 
+def endnotes_by_name():
+    """(Falklands 12-17) notes under their chapter's name; a whole chapter's notes, name and all, in one paragraph."""
+    body = [[("h1", "1. Origins of the Dispute"), ("p", "Aa.¹ Bb.² Cc.³")], [("h1", "2. Shackleton"), ("p", "Dd.¹ Ee.²")],
+            [("h2", "A table"), ("p", "Ff.³")], [("h1", "3. Alarm Bells"), ("p", "Gg.¹ Hh.²")]]
+    back = [[("h1", "NOTES"), ("s2", "ORIGINS OF THE DISPUTE"), ("p", "1 Hunt, p. 131."), ("p", "3 ‘In brief."),
+             ("p", "SHACKLETON 1 Record, cols. 424–434. 2 Official Record. 3 Phipps 1977."),
+             ("s2", "ALARM BELLS"), ("p", "1 Lewin 1983. 2 Letter 1984.")], [("h1", "Bibliography"), ("p", "1 Not a note.")]]
+    assert pairs(body + back) == [("Aa.", "1 Hunt, p. 131."), ("Cc.", "3 ‘In brief."), ("Dd.", "1 Record, cols. 424–434."),
+                                  ("Ee.", "2 Official Record."), ("Ff.", "3 Phipps 1977."), ("Gg.", "1 Lewin 1983."),
+                                  ("Hh.", "2 Letter 1984.")], pairs(body + back)
+
+
 def check_epub(data):
     """Every page parses and every link inside the book lands on something; returns the note links."""
     z = zipfile.ZipFile(io.BytesIO(data))
@@ -123,5 +135,5 @@ def epub_and_translation():
 
 
 if __name__ == "__main__":
-    foot(); glued(); per_page(); stray(); endnotes(); epub_and_translation()
+    foot(); glued(); per_page(); stray(); endnotes(); endnotes_by_name(); epub_and_translation()
     print("ok: notes link both ways, unclear ones stay text")
