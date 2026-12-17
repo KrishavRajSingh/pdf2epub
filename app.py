@@ -4440,7 +4440,7 @@ async function pollJob(j,tick){
   const secs=Math.round((Date.now()-t0)/1000);if(secs>21600)throw fail(504,'took too long');
   let s;try{const q=await fetch('/job/'+j,{cache:'no-store'});if(q.status===404){end();throw fail(502,'job lost')}s=await q.json()}
   catch(e){if(e.status)throw e;continue}
-  if(tick)tick(secs);
+  if(tick)tick(secs,s);
   if(s.state==='done'){end();window.lastCap=s.cap||'';return '/job/'+j+'/epub'}
   if(s.state==='taken'){end();throw fail('taken','This book is done and was already downloaded, from the email link or another tab. Check your Downloads folder.')}
   if(s.state==='error'){end();throw fail(s.status,JSON.stringify({detail:s.detail}).slice(0,200))}
@@ -4465,7 +4465,12 @@ PAGE_CSS = """
 .hol{background:#1f3d2b;color:#f3efe4;font-size:15px;line-height:1.45;position:relative;padding:10px 46px;text-align:center}
 .hol p{margin:0}.hol a{color:#ffd98a;font-weight:600}
 .holtag{display:inline-block;background:#b8322a;color:#fff;border-radius:99px;padding:1px 9px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;margin-right:6px;vertical-align:2px}
-.hol button{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:0;color:#f3efe4;font-size:22px;line-height:1;cursor:pointer;padding:6px}
+.hol #holx{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:0;color:#f3efe4;font-size:22px;line-height:1;cursor:pointer;padding:6px}
+.laterslot .lateropen{background:none;border:0;padding:8px 0;font:inherit;font-size:14px;color:inherit;text-decoration:underline;cursor:pointer;text-align:inherit}
+.laterform{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 2px;max-width:380px}
+.laterform input{flex:1;min-width:170px;background:#fff;color:#1b1916;border:1px solid #d3ccbe;border-radius:4px;padding:10px 12px;font:inherit;font-size:16px}
+.laterform button{background:#6b4ce6;color:#fff;border:0;border-radius:4px;padding:10px 16px;font:inherit;font-weight:650;cursor:pointer}
+.hol .laterform{margin:6px auto 2px}.laternote{font-size:14px;margin:4px 0 0}
 .snow{position:fixed;inset:0;pointer-events:none;z-index:50;overflow:hidden}
 .snow i{position:absolute;top:-12px;border-radius:50%;background:#c9d3df;opacity:.85;animation:fall linear infinite}
 @keyframes fall{to{transform:translate3d(var(--dx),105vh,0)}}
@@ -4652,7 +4657,7 @@ PAGE_HEAD = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 __ALT__
 <script type="application/ld+json">__FAQLD__</script>
 <style>__CSS__</style>__CFB__</head><body>
-<aside class="hol" id="hol" hidden><p><span class="holtag">Christmas</span> <span id="holmsg">12 months of Shelf, paid once.</span> <a href="/go/holiday?why=banner">Get the pass</a></p><button type="button" id="holx" aria-label="Close">&times;</button></aside>
+<aside class="hol" id="hol" hidden><p><span class="holtag">Christmas</span> <span id="holmsg">12 months of Shelf, paid once.</span> <a href="/go/holiday?why=banner">Get the pass</a></p><div class="laterslot" data-later="holiday"></div><button type="button" id="holx" aria-label="Close">&times;</button></aside>
 <div class="wrap">
 <header class="top">
   <a class="mark" href="#top"><span class="dot"></span>ftak EPUB</a>
@@ -4763,6 +4768,7 @@ __ALT__
     <p>No monthly limit. Any number of books, each up to 2,000 pages, scans included.</p>
     <p>Or $10 once for 30 days, no renewal.</p>
     <p id="holline" hidden><b>Christmas:</b> <span id="holline2">12 months, paid once.</span> <a href="/go/holiday?why=prices">Get the pass</a></p>
+    <div class="laterslot" id="holslot" data-later="holiday" hidden></div>
     <a href="/shelf">See Shelf</a></div>
 </div>
 <p class="refund" style="font-size:14px;color:#5b564d;margin-top:10px">Not happy with the book? Full refund within 30 days, no questions asked.</p>
@@ -4867,21 +4873,39 @@ const BIG=BTN+';font-size:17px;padding:14px 22px';
 function holLine(why){const h=window._hol;return h&&h.on
  ?'<a style="display:inline-block;margin-top:12px;font-size:15px" href="/go/holiday?why='+why+'&v='+V+'">or every book for a year - $'+h.price+' (Christmas)</a>'
  :'<a style="display:inline-block;margin-top:12px;font-size:15px" href="/go/shelf?why='+why+'&v='+V+'">or every book - $10/month</a>'}
+// 12-17 (P-phone-later): on a phone, under each buy link: mail me the checkout link for the computer.
+// Desktop shows nothing. The checkout link stays first
+const PHONE=/iPhone|iPod|Android.*Mobile|Mobile.*Android/i.test(navigator.userAgent)&&!K;
+function laterBtn(){return '<button type="button" class="lateropen">On your phone? Email me this link for later</button>'}
+function laterBox(o){return PHONE?'<div class="laterslot" data-later="'+o+'">'+laterBtn()+'</div>':''}
+if(PHONE)document.querySelectorAll('.laterslot').forEach(d=>d.innerHTML=laterBtn());
+document.addEventListener('click',e=>{const b=e.target;if(!b.classList||!b.classList.contains('lateropen'))return;
+ const d=b.closest('.laterslot');ev('later_open',{why:d.dataset.later});
+ d.innerHTML='<form class="laterform" novalidate><input type="email" autocomplete="email" aria-label="Email" placeholder="you@email.com"><button type="submit">Send it</button></form><p class="laternote" role="status" hidden></p>';
+ d.querySelector('input').focus()});
+document.addEventListener('submit',async e=>{const f=e.target;if(!f.classList.contains('laterform'))return;e.preventDefault();
+ const d=f.closest('.laterslot'),i=f.querySelector('input'),b=f.querySelector('button'),n=d.querySelector('.laternote');
+ if(!i.value.trim()){i.focus();return}
+ b.disabled=true;const fd=new FormData();fd.append('email',i.value);fd.append('offer',d.dataset.later);let ok=false;
+ try{ok=(await fetch('/sendlater'+location.search,{method:'POST',body:fd,headers:{'X-V':V}})).ok}catch(x){}
+ n.hidden=false;b.disabled=false;
+ if(ok){f.remove();n.textContent='Sent. Open the email on the computer that has your PDF.'}
+ else n.textContent='That did not work. Check the address and try again.'});
 function refundNote(x){return '<div style="margin-top:8px;font-size:13px;color:#5b564d">Refund if it’s not right.'+(x||'')+'</div>'}
 function wallHead(t){return '<div style="font-size:15px;color:#5b564d;margin-bottom:4px">'+t+'</div>'}
 function pitchPages(n){multi();const s=short(n),w=window.previewDone?'pages-seen':'pages';
  return seen()+wallHead((n||'Over 2,000')+' pages · the free converter stops at 2,000')
  +'<a style="'+BIG+'" href="'+(s?buy3(w):buy(w))+'">Get the full book - $'+(s?3:5)+'</a><br>'
- +holLine('pages')+refundNote()+nobuy()}
+ +holLine('pages')+laterBox(s?'short':'onebook')+refundNote()+nobuy()}
 // 11-25 test b: a scan that already has a text layer gets the whole book for $1 (rival ~$0.35)
 function pitchLayer(n){multi();
  return seen()+wallHead('Scanned book, '+(n||'many')+' pages · free reads the first __FREEOCR__')
  +'<a style="'+BIG+'" href="/go/layer?why='+(window.previewDone?'layer-seen':'layer')+'&v='+V+'">Get the full book - $1</a><br>'
- +holLine('layer')+refundNote()+nobuy()}
+ +holLine('layer')+laterBox('layer')+refundNote()+nobuy()}
 function pitchOcr(n){multi();const s=short(n),w=window.previewDone?'ocr-seen':'ocr';
  return seen()+wallHead('Scanned book, '+(n||'many')+' pages · free OCR covers __FREEOCR__')
  +'<a style="'+BIG+'" href="'+(s?buy3(w):buy(w))+'">Get the full book - $'+(s?3:5)+'</a><br>'
- +holLine('ocr')+refundNote(' Hard-to-read pages are listed at the end of your book.')+nobuy()}
+ +holLine('ocr')+laterBox(s?'short':'onebook')+refundNote(' Hard-to-read pages are listed at the end of your book.')+nobuy()}
 document.addEventListener('click',async(e)=>{
  if(e.target.dataset&&e.target.dataset.nobuy){ev('nobuy',{why:e.target.dataset.nobuy});
   const b=document.getElementById('nobuy');if(b)b.textContent='Thanks, that helps.';return}
@@ -4994,12 +5018,14 @@ async function convert(preview){
  fd.append('author',document.getElementById('author').value);
  fd.append('email',document.getElementById('email').value);
  // ponytail: always ask for the free part, so an over-limit book uploads once (not refused, then re-sent)
- if(preview)fd.append('preview','1');window.lastCap='';if(window.AI)fd.append('ai','1');
+ // 12-17: a long scan used to be refused and sent again; now the first upload comes back with the free pages
+ if(preview)fd.append('preview','1');else if(!K&&!window.FREE)fd.append('scan_free','1');window.lastCap='';if(window.AI)fd.append('ai','1');
  if(window.FREE)fd.append('free',window.FREE);
  try{
-  const u=await runJob('/convert'+location.search,fd,{'X-V':V,'X-K':K},n=>{
+  const u=await runJob('/convert'+location.search,fd,{'X-V':V,'X-K':K},(n,s)=>{
+   if(s&&s.scan&&!preview)msg.textContent='This is a scanned book. Reading your free __FREEOCR__ pages ('+clock(n)+')...';else
    if(K&&n>=5){msg.textContent='Converting your book ('+clock(n)+'). Big books take a few minutes. You can close this tab: we will email the book to the address you paid with as soon as it is ready.';return}
-   if(n>=20)msg.textContent='Still converting ('+clock(n)
+   else if(n>=20)msg.textContent='Still converting ('+clock(n)
    +'). Big books and scans take a few minutes. If you close this tab, open epub.ftak.net again within the hour and it picks up'
    +(document.getElementById('email').value?', or use the link I email you.':'.');
    if(n>=60&&!K)mailAsk(true)});
@@ -5114,7 +5140,7 @@ document.getElementById('again').onclick=()=>{ev('again');drop.scrollIntoView({b
   document.getElementById('holmsg').innerHTML='12 months of Shelf for <b>$'+h.price+'</b>, paid once (Shelf is $10 a month).'+step+' Until 2 January.';
   document.getElementById('holline2').innerHTML='12 months for $'+h.price+' once.'+(h.left==null?'':' '+h.left+' left at this price, then $'+h.next+'.');
   document.querySelectorAll('a[href^="/go/holiday"]').forEach(a=>a.href+='&v='+V);
-  const l=document.getElementById('holline'),b=document.getElementById('hol');if(l)l.hidden=false;
+  const l=document.getElementById('holline'),b=document.getElementById('hol');if(l){l.hidden=false;document.getElementById('holslot').hidden=!PHONE}
   let closed=false;try{closed=localStorage.getItem('holx')==='1'}catch(e){}
   if(!b||closed)return;b.hidden=false;ev('holiday_view');snow();
   document.getElementById('holx').onclick=()=>{b.hidden=true;const s=document.querySelector('.snow');if(s)s.remove();
@@ -5631,6 +5657,51 @@ async def lead(request: Request, email: str = Form(""), pages: int = Form(0), re
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
 
+# ponytail (12-17, P-phone-later): 12-08..12-15 phones made 17 Holiday checkout clicks and 1 sale, desktops 14
+# and 4-5. The book and the card are on the computer, so a phone reader can mail the checkout link there.
+# The mail holds only our own words and links, and the caps keep it from being aimed at strangers.
+LATER = {"holiday": "Christmas pass: every book for 12 months, scans included, paid once",
+         "shelf": "Shelf: any number of books, scans included, monthly",
+         "onebook": "Your whole book, up to 2,000 pages, scans included, paid once",
+         "short": "Your whole book, up to 400 pages, scans included, paid once",
+         "layer": "Your whole scanned book, paid once"}
+_LATER: Counter = Counter()  # per uvicorn worker: (day, ip), (day, email), (day, "all")
+
+
+@app.post("/sendlater")
+def sendlater(request: Request, email: str = Form(""), offer: str = Form("")):
+    to = email.strip().lower()
+    if (offer not in LATER or is_bot(ua_of(request))
+            or not re.fullmatch(r"[^@\s]{1,64}@[^@\s]{1,190}\.[a-z]{2,24}", to)):
+        raise HTTPException(400, "that email does not look right")
+    ip = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip() or (
+        request.client.host if request.client else "?")
+    day = datetime.now(timezone.utc).date().isoformat()
+    for k in [k for k in _LATER if k[0] != day]:
+        _LATER.pop(k, None)
+    caps = {(day, "ip " + ip): 5, (day, to): 2, (day, "all"): 200}
+    if any(_LATER[k] >= n for k, n in caps.items()):
+        raise HTTPException(429, "we already sent that link today, check your inbox and spam")
+    _LATER.update(caps.keys())
+    if offer == "holiday" and not holiday_state()["on"]:
+        offer = "shelf"
+    v = vid_of(request)
+    link = f"https://epub.ftak.net/go/{offer}?why=mail-later" + (f"&v={v}" if v else "")
+    after = ("After you pay, you get a key on the page and by email. Open the key link, then drop in your PDF."
+             if offer in ("holiday", "shelf") else
+             "After you pay, the page asks for your PDF and converts it on the spot.")
+    body = (f"Here is the link you asked for on your phone. Open it on the computer that has your PDF.\n\n"
+            f"{LATER[offer]}:\n{link}\n\n{after}\n\n"
+            "Want to try a book first? The free converter is at https://epub.ftak.net\n\n"
+            "Questions? Reply to this email.\n\nKrishav, ftak EPUB")
+    ok, err = _send_mail(to, "Your ftak EPUB link, for your computer", body) if RESEND_KEY else ("", "no resend key")
+    _write(json.dumps({"t": datetime.now(timezone.utc).isoformat(), "ok": False, "pages": 0, "in": 0, "out": 0,
+                       "err": "lead:sendlater", "ref": ref_of(request), "email": to, "ua": ua_of(request)[:120]}))
+    event("sendlater", request, offer=offer, ok=bool(ok), err=err)
+    if not ok:
+        raise HTTPException(502, "the mail did not go out, try again in a minute")
+    return {"ok": True}
+
 
 @app.post("/freebook")
 async def freebook(request: Request, email: str = Form(""), pages: int = Form(0)):
@@ -5881,13 +5952,13 @@ def brand_file(request: Request):
 @app.get("/privacy", response_class=HTMLResponse)
 def privacy():
     return ("<h1>Privacy</h1><p>PDFs are never saved. The finished EPUB waits on the server until you download it (an hour at most), then it is deleted. Counts (pages, bytes) and your country (looked up from your IP address, which is not stored; IP geolocation by DB-IP.com) logged to conversions.log. "
-            "If you type an email we keep it in the same log, used only to contact you about the paid tier and to email you a file "
+            "If you type an email we keep it in the same log, used only to contact you about the paid tier, to send you a link you asked for, and to email you a file "
             "if a conversion needs a queue. The page keeps a random id in your browser's localStorage so we can count "
             "how many people get from upload to download; it is not a cookie and is never linked to your name. "
             "Page visits are also counted by Cloudflare Web Analytics, which uses no cookies and does not track you across sites. No accounts, no ad trackers, nothing resold.</p><p><a href='/'>back</a></p>")
 
 BEACONS = {"view", "multi_wall", "pick", "submit", "done", "fail", "pitch", "return", "sample", "lead", "faq", "again",
-           "want_view", "translate_click", "desktop_click", "audio_click", "want_email", "djvu_pick", "kindle_click", "nobuy", "bilingual_click", "koreader_click", "telegram_click", "phoneapp_click", "author_lead", "nav_cta", "holiday_view", "holiday_close"}  # ponytail: want_* = fake doors; kindle (11-16): DropKind sells send-to-Kindle, new-Kindle wave from 11-28
+           "want_view", "translate_click", "desktop_click", "audio_click", "want_email", "djvu_pick", "kindle_click", "nobuy", "bilingual_click", "koreader_click", "telegram_click", "phoneapp_click", "author_lead", "nav_cta", "holiday_view", "holiday_close", "preview_auto", "later_open"}  # ponytail: want_* = fake doors; kindle (11-16): DropKind sells send-to-Kindle, new-Kindle wave from 11-28
 
 
 @app.get("/api/holiday")
@@ -9089,7 +9160,8 @@ def _structure(blocks, doc):
 
 @app.post("/convert")
 async def convert(request: Request, f: UploadFile = File(...), title: str = Form(""), author: str = Form(""),
-                  email: str = Form(""), preview: str = Form(""), free: str = Form(""), ai: str = Form("")):
+                  email: str = Form(""), preview: str = Form(""), free: str = Form(""), ai: str = Form(""),
+                  scan_free: str = Form("")):
     throttle(request)
     ref = ref_of(request)
     key = shelf_key(request)  # ponytail: a paying subscriber gets a bigger ceiling, no account needed
@@ -9206,14 +9278,15 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
             # ponytail (11-21): a scan with someone else's OCR layer is a scan, so it is read again
             # (layer_scan_pages) under the scan limits: 20 free pages, the whole book paid. Its old
             # layer was the book before, 150 free pages of misreads and handwriting.
-            cut = preview == "1" and not paid and npages > FREE_OCR_PAGES
+            cut = "1" in (preview, scan_free) and not paid and npages > FREE_OCR_PAGES
             if npages > FREE_OCR_PAGES and not paid and not cut:
                 doc.close()
                 log(False, npages, kb_in, 0, "ocr-wall", ref, email.strip()[:120], request=request)
                 raise HTTPException(402, f"scanned PDF with a text layer ({npages} here) - free reads the first "
                                     f"{FREE_OCR_PAGES} pages, the whole book is {LAYER_PRICE}")
             if cut:
-                cap = f"layer:{total}"
+                cap = f"layer:{total}"  # scan_free (12-17): the first upload gives the free part, no second one
+                _job_note(scan=cap)
                 if not cut_pages:
                     log(False, total, kb_in, 0, "ocr-wall", ref, email.strip()[:120], request=request)
                 doc.select(range(FREE_OCR_PAGES))
@@ -9240,7 +9313,7 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
         blocks = _text_blocks(doc)
         if not blocks:
             # scanned PDF: OCR is the only thing that helps before falling back
-            cut = preview == "1" and not paid and npages > FREE_OCR_PAGES
+            cut = "1" in (preview, scan_free) and not paid and npages > FREE_OCR_PAGES
             if npages > FREE_OCR_PAGES and not paid and not cut:
                 doc.close()
                 log(False, npages, kb_in, 0, "ocr-wall", ref, email.strip()[:120], request=request)
@@ -9248,6 +9321,7 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                                     f"{FREE_OCR_PAGES} pages, the whole book is $5")
             if cut:
                 cap = f"ocr:{total}"
+                _job_note(scan=cap)
                 if not cut_pages:
                     log(False, total, kb_in, 0, "ocr-wall", ref, email.strip()[:120], request=request)
                 doc.select(range(FREE_OCR_PAGES))  # ponytail: the free taste of a long scan, then the wall
@@ -9375,6 +9449,16 @@ def _job_write(jid: str, **state):
     tmp.replace(JOB_DIR / f"{jid}.json")
 
 
+_JOB_NOW = threading.local()  # the job this runner thread is working on, for _job_note
+
+
+def _job_note(**note):
+    """Tell the polling page something while its book is still converting (12-17: "this is a scan")."""
+    jid = getattr(_JOB_NOW, "jid", "")
+    if jid:
+        _job_write(jid, state="running", paid=_JOB_NOW.paid, **note)
+
+
 def _job_sweep():
     now = time.time()
     try:
@@ -9447,6 +9531,7 @@ def _job_run(jid: str, work, email: str = "", name: str = "book", cid: str = "")
     except (OSError, ValueError):
         was = False
     _job_write(jid, state="running", paid=bool(cid) or was)
+    _JOB_NOW.jid, _JOB_NOW.paid = jid, bool(cid) or was
     try:
         resp = work()
         (JOB_DIR / f"{jid}.epub").write_bytes(resp.body)
@@ -9464,6 +9549,8 @@ def _job_run(jid: str, work, email: str = "", name: str = "book", cid: str = "")
         traceback.print_exc()
         _job_write(jid, state="error", status=500, detail="the converter failed on this file. Email it to "
                    f"{SHELF_MAIL} so we can fix the converter for it and rerun it")
+    finally:
+        _JOB_NOW.jid = ""
 
 
 def _job_start(work, email: str = "", name: str = "book", cid: str = "", owner: str = "") -> str:

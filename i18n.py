@@ -770,10 +770,34 @@ _WALL_TR = {
            "Geld terug als het niet goed is.", "'Gescand boek, '", "' pagina’s · gratis de eerste __FREEOCR__'",
            "' pagina’s · gratis OCR voor __FREEOCR__'", "Niet kopen? Vertel me waarom</summary>", "' Slecht leesbare pagina’s staan achteraan in het boek.'"],
 }
+_LATER_EN = ["On your phone? Email me this link for later", ">Send it</button>",
+             "Sent. Open the email on the computer that has your PDF.",
+             "That did not work. Check the address and try again.",
+             "'This is a scanned book. Reading your free __FREEOCR__ pages ('"]
+_LATER_TR = {
+    "pt": ["Está no celular? Receba este link por e-mail", ">Enviar</button>",
+           "Enviado. Abra o e-mail no computador onde está o seu PDF.", "Não funcionou. Confira o endereço e tente de novo.",
+           "'Este livro é escaneado. Lendo as suas __FREEOCR__ páginas grátis ('"],
+    "es": ["¿Estás en el móvil? Recibe este enlace por correo", ">Enviar</button>",
+           "Enviado. Abre el correo en el ordenador donde tienes el PDF.", "No funcionó. Revisa la dirección e inténtalo de nuevo.",
+           "'Es un libro escaneado. Leyendo tus __FREEOCR__ páginas gratis ('"],
+    "fr": ["Sur votre téléphone ? Recevez ce lien par e-mail", ">Envoyer</button>",
+           "Envoyé. Ouvrez l’e-mail sur l’ordinateur où se trouve votre PDF.", "Échec de l’envoi. Vérifiez l’adresse et réessayez.",
+           "'C’est un livre scanné. Lecture de vos __FREEOCR__ pages gratuites ('"],
+    "de": ["Am Handy? Schick mir den Link per E-Mail", ">Senden</button>",
+           "Gesendet. Öffne die E-Mail auf dem Computer, auf dem dein PDF liegt.", "Das hat nicht geklappt. Prüf die Adresse und versuch es noch einmal.",
+           "'Das ist ein gescanntes Buch. Deine __FREEOCR__ kostenlosen Seiten werden gelesen ('"],
+    "it": ["Sei al telefono? Ricevi questo link via email", ">Invia</button>",
+           "Inviato. Apri l’email sul computer dove hai il PDF.", "Non ha funzionato. Controlla l’indirizzo e riprova.",
+           "'È un libro scansionato. Lettura delle tue __FREEOCR__ pagine gratis ('"],
+    "nl": ["Op je telefoon? Mail me deze link voor later", ">Versturen</button>",
+           "Verstuurd. Open de e-mail op de computer waar je PDF staat.", "Dat lukte niet. Controleer het adres en probeer het opnieuw.",
+           "'Dit is een gescand boek. Je __FREEOCR__ gratis pagina’s worden gelezen ('"],
+}
 for _code in LANGS:
     assert len(_WALL_TR[_code]) == len(_WALL_EN), _code
     LANGS[_code]["pairs"] = ([p for p in LANGS[_code]["pairs"] if p[0] not in _RETIRED_1209]
-                             + list(zip(_WALL_EN, _WALL_TR[_code])))
+                             + list(zip(_WALL_EN, _WALL_TR[_code])) + list(zip(_LATER_EN, _LATER_TR[_code], strict=True)))
 
 
 FAQS["fr"] = [
