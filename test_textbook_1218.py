@@ -50,7 +50,7 @@ pages = [z.read(n).decode() for n in z.namelist() if re.search(r"ch\d+\.xhtml$",
 for x in pages:
     minidom.parseString(x.encode())
 t, nav = "".join(pages), z.read(next(n for n in z.namelist() if n.endswith("nav.xhtml"))).decode()
-names = [re.sub("<[^>]+>", "", x).strip() for x in re.findall(r"<a [^>]*>(.*?)</a>", nav, re.S)]
+names = [re.sub("<[^>]+>", "", x).strip() for x in re.findall(r"<a [^>]*>(.*?)</a>", nav.split('role="doc-pagelist"')[0], re.S)]  # chapters, not page numbers
 assert t.count("<img") == 12, ("figures", t.count("<img"))
 assert "Bundle of His" not in t, "a diagram's label ran into the text"
 assert t.count("recorded from the same patient") == 12, "the note under the trace must stay text"

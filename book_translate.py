@@ -19,6 +19,8 @@ import time
 import xml.etree.ElementTree as ET
 import zipfile
 
+import pagelist
+
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 
@@ -50,6 +52,7 @@ _POOL = ThreadPoolExecutor(max_workers=2)
 # the text of a heading, paragraph, list item, caption, table cell, nav entry, NCX label or page title
 BLOCK = re.compile(r"(<(h[1-6]|p|li|figcaption|td|th|text|title)\b[^>]*>)(.*?)(</\2>)", re.S)
 TAG = re.compile(r"<[^>]+>")
+PAGES = "<!--pages-->"
 NOTE_A = re.compile(r'(<a\b[^>]*role="doc-(?:noteref|backlink)"[^>]*>)')
 PROMPT = ("Translate each item of this JSON list into {lang}. The items are pieces of a book, in order. "
           "Some hold HTML tags (<i>, <b>, <sup>, <a href=...>, <span ...>): keep every tag exactly as it is, "
@@ -170,6 +173,13 @@ def translate_epub(epub: bytes, lang: str, ask=None, progress=None) -> bytes:
     z = zipfile.ZipFile(BytesIO(epub))
     names = z.namelist()
     docs = {n: z.read(n).decode("utf-8") for n in names if n.endswith((".xhtml", ".html", ".ncx"))}
+    # page marks and the page list hold no words to translate ("xii" would be sent as one)
+    lists: dict[str, str] = {}
+    for n, s in docs.items():
+        if m := pagelist.LISTS.search(s):
+            lists[n] = m.group()
+            s = s[:m.start()] + PAGES + s[m.end():]
+        docs[n] = pagelist.out_of_text(s)
     # ponytail (12-17): a tappable note's link has five attributes; the model sees <a n="12">, they come back after
     full: list[str] = []
 
@@ -210,6 +220,8 @@ def translate_epub(epub: bytes, lang: str, ask=None, progress=None) -> bytes:
             s = re.sub(r"<html\b[^>]*>", lambda m: re.sub(r'\s(?:xml:)?lang="[^"]*"', "", m.group()), docs[n], count=1)
             s = s.replace("<html", f'<html lang="{code}" xml:lang="{code}"' + (' dir="rtl"' if lang in RTL else ""), 1)
             docs[n] = s
+    for n, s in lists.items():
+        docs[n] = docs[n].replace(PAGES, s, 1)
     buf = BytesIO()
     with zipfile.ZipFile(buf, "w") as out:
         out.writestr(zipfile.ZipInfo("mimetype"), z.read("mimetype"), compress_type=zipfile.ZIP_STORED)

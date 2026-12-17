@@ -3966,7 +3966,7 @@ def pdf_toc(doc) -> dict:
 
 def _clean(t: str) -> str:
     # ponytail: PDF text can carry control chars, lxml refuses them in XML -> 500 on a good file
-    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ue010-\ue013]", "", t or "")
+    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ue010-\ue013\ue016]", "", t or "")
 
 
 IT_ON, IT_OFF = "\ue010", "\ue011"  # italic marks inside a paragraph's text, <i></i> in the EPUB
@@ -4318,7 +4318,8 @@ def _split_big(chapters) -> list:
 
 def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes | None = None,
                italics: list | None = None, buy: tuple | None = None,
-               bold: list | None = None, colours: dict | None = None) -> bytes:
+               bold: list | None = None, colours: dict | None = None,
+               pages: list | None = None) -> bytes:
     book = epub.EpubBook()
     book.set_title(_clean(title)[:120])
     if cover:
@@ -4344,9 +4345,24 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
     except Exception as e:  # a book without tappable notes beats no book
         print(f"notelinks: {type(e).__name__}: {str(e)[:120]}", flush=True)
         refs, backs, ends = {}, {}, {}
+    # ponytail (AClockworkLobster 12-17): the printed page numbers, for the reader's "go to page"
+    starts, page_marks = {}, []
+    try:
+        starts = pagelist.find([ch for ch, _ in files], pages) if pages else {}
+    except Exception as e:  # a book without page numbers beats no book
+        print(f"pagelist: {type(e).__name__}: {str(e)[:120]}", flush=True)
+
+    def page_tag(i, label):
+        page_marks.append((f"ch{i+1}.xhtml#pg{len(page_marks) + 1}", label))
+        return pagelist.tag(len(page_marks), label)
 
     def prose(i, j, t):
+        inside = [x for x in starts.get((i, j), ()) if x[0]] if (i, j) not in backs else []
+        for off, _ in reversed(inside):
+            t = t[:off] + pagelist.MARK + t[off:]
         h = _ital(t)
+        for _, lab in inside:
+            h = h.replace(pagelist.MARK, page_tag(i, lab), 1)
         if (i, j) in refs:
             h = notelinks.mark_html(h, refs[i, j], ends)
         if (i, j) in backs:
@@ -4370,6 +4386,9 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
         for j, (k, t) in enumerate(ch):
             if k == "fn":
                 continue
+            for off, lab in starts.get((i, j), ()):
+                if not off or k != "p" or (i, j) in backs:  # before the block: a heading, a note, a paragraph's start
+                    parts.append(page_tag(i, lab))
             if k == "img":
                 png, cap, em = (t + (0,))[:3] if isinstance(t, tuple) else (t, "", 0)
                 if png[:6] == b"<table":  # (tables.py)
@@ -4439,7 +4458,7 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
     buf = BytesIO()
     # epub3_pages: ebooklib takes every element with epub:type and an id for a printed page ("page ¹" per note)
     epub.write_epub(buf, book, {"epub3_pages": False})
-    return buf.getvalue()
+    return pagelist.add_list(buf.getvalue(), page_marks)
 
 HEAD_B = 'PDF a mess on your Kindle or Kobo? Get it as a <span class="em">real book</span>.'
 
@@ -8895,6 +8914,21 @@ def _structure(blocks, doc):
             if k and "." not in k and re.search(r"[a-z]{3}", k):
                 foot_rows.setdefault((k, round(y)), set()).add(p)
     run_feet = {k for (k, _), ps in foot_rows.items() if len(ps) >= 3}
+    # ponytail (IulianXD 12-18): a book page set on a bigger sheet has its foot far above foot_y, so the series
+    # name beside the folio ("12 fiction connection") stood between two paragraphs on every left page. There the
+    # place is told by the page itself: small type under all of its text, the same words at one height on a
+    # tenth of the pages.
+    page_low = {}
+    for p, y, sz, t in blocks:
+        if sz >= fn_cut and isinstance(t, str) and not PAGE_NO.fullmatch(t):
+            page_low[p] = max(y, page_low.get(p, 0))
+    low_rows = {}
+    for p, y, sz, t in blocks:
+        if 0 < sz < fn_cut and isinstance(t, str) and len(t) < 80 and ph * 0.6 < y <= foot_y and y > page_low.get(p, ph):
+            k = foot_word(t)
+            if k and "." not in k and re.search(r"[^\W\d_]{3}", k):
+                low_rows.setdefault((k, round(y / 2)), set()).add((p, y))
+    low_feet = {at + (k,) for (k, _), ats in low_rows.items() if len(ats) >= max(4, n * 0.1) for at in ats}
 
     chapters, cur, cur_notes = [], [], []
     drop = None  # (letter, page) of a drop cap waiting for the paragraph it starts
@@ -9101,6 +9135,8 @@ def _structure(blocks, doc):
             continue
         if y > foot_y and sz < fn_cut and len(t) < 80 and (foot_word(t) in run_feet or head_word.match(t)):
             continue  # (a heading word in small type at the foot is the foot of a 2-page preface)
+        if low_feet and (pno, y, foot_word(t)) in low_feet:
+            continue
         if pno in contents_pg:
             continue
         if printed and (y < 60 or y > foot_y) and sz >= h2_cut and pno not in bms and len(t) < 160 \
@@ -9502,7 +9538,7 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                         ("p", f"This is the free preview: the first {FREE_OCR_PAGES} of {total} pages. "
                               f"The whole book is {price} at epub.ftak.net, converted on the spot.")])
                 data = build_epub(chapters, safe_title, author[:120], elang, cover, italic_runs(doc),
-                                  buy=buy if cut else None)
+                                  buy=buy if cut else None, pages=pagelist.of_doc(doc, texts))
                 doc.close()
                 return done(data, len(texts), "layer-preview" if cut else "layer")
             npages = len(doc)  # Drive failed: the old layer, as before (cut to the free part if cut)
@@ -9546,7 +9582,8 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                         chapters.append([("h1", "The rest of this book"),
                             ("p", f"This is the free preview: the first {FREE_OCR_PAGES} of {total} pages. "
                                   f"The whole book is {price} at epub.ftak.net, converted on the spot.")])
-                    data = build_epub(chapters, safe_title, author[:120], elang, cover, buy=buy if cut else None)
+                    data = build_epub(chapters, safe_title, author[:120], elang, cover, buy=buy if cut else None,
+                                      pages=pagelist.of_doc(doc, texts))
                     doc.close()
                     return done(data, len(texts), "ocr-preview" if cut else ("ocr+fig" if figs else "ocr"))
             # ponytail: calibre still last resort (image-only epub beats error)
@@ -9582,7 +9619,8 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                       "The whole book is $5 at epub.ftak.net, converted on the spot.")])
 
         data = build_epub(chapters, safe_title, author[:120], doc_lang(doc), text_cover(doc), italic_runs(doc),
-                          bold=bold_runs(doc), colours=head_colours(doc))
+                          bold=bold_runs(doc), colours=head_colours(doc),
+                          pages=pagelist.of_doc(doc))
         _lint_later(raw, data, ref, npages)
         # ponytail: nothing stored, files die with request — matches their privacy pitch for free
         doc.close()
@@ -9930,6 +9968,7 @@ import translate  # noqa: E402  ponytail: ftak.net/translate-pdf backend, kept o
 app.include_router(translate.router)
 import notelinks  # noqa: E402  ponytail (12-17): tappable footnotes and endnotes
 import tables as tables_  # noqa: E402  ponytail (12-17): captioned tables as tables
+import pagelist  # noqa: E402  ponytail (12-18): the printed page numbers
 import ligfix  # noqa: E402  ponytail (12-17): ligatures the text layer cuts to their first letter
 import book_translate  # noqa: E402  ponytail (12-16): "Translate this book" after a conversion
 app.include_router(book_translate.router)
