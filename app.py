@@ -4281,7 +4281,26 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
     top, group = toc, None
     chapters = _rehyphen(chapters)  # text path: hyphens dropped at line ends (the scan path did its own)
     chapters = _mark_italics(chapters, italics)
-    for i, (ch, label) in enumerate(_split_big(chapters or [[("p", "empty")]])):
+    files = _split_big(chapters or [[("p", "empty")]])
+    try:
+        linked, refs, backs, ends = notelinks.link([ch for ch, _ in files])
+        files = [(ch, label) for ch, (_, label) in zip(linked, files)]
+    except Exception as e:  # a book without tappable notes beats no book
+        print(f"notelinks: {type(e).__name__}: {str(e)[:120]}", flush=True)
+        refs, backs, ends = {}, {}, {}
+
+    def prose(i, j, t):
+        h = _ital(t)
+        if (i, j) in refs:
+            h = notelinks.mark_html(h, refs[i, j], ends)
+        if (i, j) in backs:
+            h = notelinks.note_html(h, backs[i, j], ends)
+        return h
+
+    def note_attrs(i, j):
+        # not <aside>: Apple Books hides those from the page, and the Notes list is wanted there too
+        return f' epub:type="footnote" role="doc-footnote" id="n{backs[i, j]}"' if (i, j) in backs else ""
+    for i, (ch, label) in enumerate(files):
         if ch and ch[0][0] == "part" and label == "":
             group = []
             toc = group
@@ -4292,7 +4311,7 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
         c = epub.EpubHtml(title=_clean(name)[:160], file_name=f"ch{i+1}.xhtml", lang=lang,
                           direction="rtl" if rtl else None)
         parts, sections = [], []
-        for k, t in ch:
+        for j, (k, t) in enumerate(ch):
             if k == "fn":
                 continue
             if k == "img":
@@ -4324,13 +4343,13 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
                 parts.append(f'<h{k[1]} id="{sid}">{html.escape(_clean(t))}</h{k[1]}>')
                 sections.append((int(k[1]), _clean(t)[:120], sid))
             else:
-                parts.append(f"<p>{_ital(t).replace(VERSE_BREAK, '<br/>')}</p>")
-        notes = [t for k, t in ch if k == "fn"]
+                parts.append(f"<p{note_attrs(i, j)}>{prose(i, j, t).replace(VERSE_BREAK, '<br/>')}</p>")
+        notes = [(j, t) for j, (k, t) in enumerate(ch) if k == "fn"]
         if notes:
-            # ponytail: notes stay out of the prose and keep their page order; no back-links yet
+            # ponytail: notes stay out of the prose and keep their page order, tappable both ways (12-17)
             parts.append('<div style="margin-top:2.5em;border-top:1px solid #999;padding-top:.5em;font-size:.85em">'
                          '<p style="font-weight:700">Notes</p>'
-                         + "".join(f"<p>{_ital(t)}</p>" for t in notes) + "</div>")
+                         + "".join(f"<p{note_attrs(i, j)}>{prose(i, j, t)}</p>" for j, t in notes) + "</div>")
         c.content = "".join(parts)
         book.add_item(c)
         items.append(c)
@@ -4355,7 +4374,8 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
     book.add_item(epub.EpubNav())
     book.spine = ["nav"] + items
     buf = BytesIO()
-    epub.write_epub(buf, book)
+    # epub3_pages: ebooklib takes every element with epub:type and an id for a printed page ("page ¹" per note)
+    epub.write_epub(buf, book, {"epub3_pages": False})
     return buf.getvalue()
 
 HEAD_B = 'PDF a mess on your Kindle or Kobo? Get it as a <span class="em">real book</span>.'
@@ -9483,6 +9503,7 @@ async def http_err(request: Request, exc: HTTPException):
 
 import translate  # noqa: E402  ponytail: ftak.net/translate-pdf backend, kept out of this file
 app.include_router(translate.router)
+import notelinks  # noqa: E402  ponytail (12-17): tappable footnotes and endnotes
 import ligfix  # noqa: E402  ponytail (12-17): ligatures the text layer cuts to their first letter
 import book_translate  # noqa: E402  ponytail (12-16): "Translate this book" after a conversion
 app.include_router(book_translate.router)

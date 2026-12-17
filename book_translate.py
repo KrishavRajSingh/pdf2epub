@@ -50,6 +50,7 @@ _POOL = ThreadPoolExecutor(max_workers=2)
 # the text of a heading, paragraph, list item, caption, table cell, nav entry, NCX label or page title
 BLOCK = re.compile(r"(<(h[1-6]|p|li|figcaption|td|th|text|title)\b[^>]*>)(.*?)(</\2>)", re.S)
 TAG = re.compile(r"<[^>]+>")
+NOTE_A = re.compile(r'(<a\b[^>]*role="doc-(?:noteref|backlink)"[^>]*>)')
 PROMPT = ("Translate each item of this JSON list into {lang}. The items are pieces of a book, in order. "
           "Some hold HTML tags (<i>, <b>, <sup>, <a href=...>, <span ...>): keep every tag exactly as it is, "
           "in the same order, and translate only the words around them. Keep names, numbers and note "
@@ -169,14 +170,21 @@ def translate_epub(epub: bytes, lang: str, ask=None, progress=None) -> bytes:
     z = zipfile.ZipFile(BytesIO(epub))
     names = z.namelist()
     docs = {n: z.read(n).decode("utf-8") for n in names if n.endswith((".xhtml", ".html", ".ncx"))}
+    # ponytail (12-17): a tappable note's link has five attributes; the model sees <a n="12">, they come back after
+    full: list[str] = []
+
+    def short(m):
+        full.append(m.group(1))
+        return f'<a n="{len(full) - 1}">'
     spots, items = [], []  # (file, match start, match end, open tag, close tag)
     for n, s in docs.items():
         for m in BLOCK.finditer(s):
             if re.search(r"[^\W\d_]", TAG.sub("", m.group(3))):
                 spots.append((n, m.start(), m.end(), m.group(1), m.group(4)))
-                items.append(m.group(3))
+                items.append(NOTE_A.sub(short, m.group(3)))
     failed = []
     done = translate_items(items, lang, ask, progress, failed)
+    done = [re.sub(r'<a n="(\d+)">', lambda m: full[int(m.group(1))], t) for t in done]
     # (12-16, OpenRouter down to $2.92) a run out of credits returns pieces untranslated; past 2% the book would
     # read as two languages, so it fails and the buyer can run it again
     if len(failed) > max(2, 0.02 * len(items)):
@@ -190,9 +198,16 @@ def translate_epub(epub: bytes, lang: str, ask=None, progress=None) -> bytes:
         for a, b, new in sorted(subs, reverse=True):
             s = s[:a] + new + s[b:]
         docs[n] = s
+    # a piece that came back as plain text lost its note link: the link at the other end goes too, not dead
+    ids = {i for s in docs.values() for i in re.findall(r'\bid="([nr]\d+)"', s)}
+    for n in docs:
+        docs[n] = re.sub(r'<a\b[^>]*role="doc-(?:noteref|backlink)"[^>]*href="[^"#]*#([^"]+)"[^>]*>(.*?)</a>',
+                         lambda m: m.group() if m.group(1) in ids else m.group(2), docs[n])
     for n in list(docs):
         if n.endswith((".xhtml", ".html")):
-            s = re.sub(r'(<html\b[^>]*?)\s(xml:)?lang="[^"]*"', r"\1", docs[n], count=2)
+            # (12-17: one sub from "<html" only ever took the first of lang / xml:lang, so every page carried
+            # xml:lang twice, which is not XML: strict readers showed an error instead of the page)
+            s = re.sub(r"<html\b[^>]*>", lambda m: re.sub(r'\s(?:xml:)?lang="[^"]*"', "", m.group()), docs[n], count=1)
             s = s.replace("<html", f'<html lang="{code}" xml:lang="{code}"' + (' dir="rtl"' if lang in RTL else ""), 1)
             docs[n] = s
     buf = BytesIO()

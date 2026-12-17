@@ -3,7 +3,8 @@
 Esteban 12-16 (Holiday pass) asked for it; the model here is a stand-in, so the test spends nothing.
 Run: python3 test_book_translate.py
 """
-import io, json, os, sys, tempfile, zipfile
+import io, json, os, re, sys, tempfile, zipfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 os.environ["LOG_DIR"] = tempfile.mkdtemp()
@@ -18,7 +19,9 @@ WORDS = {"Chapter": "Capítulo", "The": "El", "sound": "sonido", "of": "del", "o
 def fake_ask(prompt, lang):
     items = json.loads(prompt[prompt.index("["):])
     tr = lambda w: WORDS.get(w.rstrip(".,¹"), w.rstrip(".,¹")) + w[len(w.rstrip(".,¹")):]
-    return json.dumps([" ".join(tr(w) for w in s.split(" ")) for s in items], ensure_ascii=False)
+    words = lambda s: " ".join(tr(w) for w in s.split(" "))
+    return json.dumps(["".join(x if x[:1] == "<" else words(x) for x in re.split(r"(<[^>]+>)", s)) for s in items],
+                      ensure_ascii=False)
 
 
 def main():
@@ -33,6 +36,9 @@ def main():
     text = "".join(z.read(n).decode() for n in z.namelist() if n.endswith(".xhtml"))
     assert "Capítulo" in text and "El sonido del origen." in text, text[:2000]
     assert "lo primero" in text and "Véase página 4." in text  # body and the chapter's notes
+    for n in z.namelist():  # (12-17: xml:lang stood twice in every page, so strict readers refused the book)
+        if n.endswith((".xhtml", ".ncx", ".opf")):
+            ET.fromstring(z.read(n))
     assert 'lang="es"' in text and 'xml:lang="es"' in text
     opf = next(z.read(n).decode() for n in z.namelist() if n.endswith(".opf"))
     assert "<dc:language>es</dc:language>" in opf and "(Spanish)" in opf
