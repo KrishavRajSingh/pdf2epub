@@ -52,3 +52,11 @@ assert "\u00b9For the bronze wall see Odyssey 10.3." in allt, "the note above a 
 plain = a.ocr_chapters(pages(), {}, {}, {})
 assert not any("Peri Apiston" in t and len(t) < 45 for c in plain for k, t in c if isinstance(t, str) and k == "h1")
 print("ok — scan: numbered running heads dropped, second-level bookmarks are sections")
+
+# a note marker the page reader wrote as plain digits ("excess rain.30 Like") pairs with note 30 at the foot
+pg = ["Chapter One\n\n" + PROSE + " The river was flooding from excess rain.30 Likewise the poets told it.\n\n" + PROSE
+      + "\n\n29 See Wipprecht, 24.\n\n30 Pearson, 184."] + [PROSE + "\n\n" + PROSE] * 3
+rows = [r for c in a.ocr_chapters(pg, {}, {}, {}) for r in c]
+assert any(k == "p" and "rain.\u00b3\u2070 Likewise" in t for k, t in rows), [t[:90] for k, t in rows if "rain" in t]
+assert ("fn", "30 Pearson, 184.") in rows, [r for r in rows if r[0] == "fn"]
+print("ok — scan notes: plain-digit marker raised when its note is at the foot")

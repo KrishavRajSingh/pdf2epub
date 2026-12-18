@@ -3756,6 +3756,24 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
         if page_figs and latin:
             paras = _drop_pic_labels(paras)
         if latin:
+            # (Lowe 12-18) the page reader wrote some markers as plain digits ("excess rain.30 Like"): note 30 at
+            # the foot stayed unlinked text. A numbered line in the page's foot whose number is found once, plain,
+            # right after a word or stop above it, gets its marker raised first
+            tail = []
+            for q in reversed(paras):
+                m = re.match(r"(\d{1,3})\s+\S", q)
+                if not m or len(tail) >= 12:
+                    break
+                tail.append(m.group(1))
+            body_n = len(paras) - len(tail)
+            for n in tail:
+                if any(n.translate(SUP) in q for q in paras[:body_n]):
+                    continue
+                pat = re.compile(rf"(?<=[^\W\d_][.,;:)\u201d\u2019]|[^\W\d_]{{2}}){n}(?=[\s\u2014]|$)")
+                hits = [(k, m) for k, q in enumerate(paras[:body_n]) for m in pat.finditer(q)]
+                if len(hits) == 1:
+                    k, m = hits[0]
+                    paras[k] = paras[k][:m.start()] + n.translate(SUP) + paras[k][m.end():]
             paras, foot = _page_notes(paras, note_last)
             page_notes.extend(foot)
             if foot:
