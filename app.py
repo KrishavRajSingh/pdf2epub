@@ -3627,12 +3627,8 @@ def _page_notes(paras: list[str], last: int = 0) -> tuple[list[str], list[str]]:
 NUM_HEAD = re.compile(r"(\d{1,4})\s+(\D{3,60}?)|(\D{3,60}?)\s+(\d{1,4})")
 
 
-def _split_spreads(pages: list[str]):
-    """A book scanned open, read as one text per shot: (page texts, index of the shot each came from).
-
-    ponytail (Lowe 12-18, Stern's Palaephatus): each 2-page shot read as the left page, then the right one whose
-    running head ("Introduction 11") sat mid-text. The left page's notes were mid-text too, so 3 of ~200 notes
-    linked. Where a numbered running head that heads many shots opens a later paragraph, the right page starts"""
+def _spread_heads(pages: list[str]):
+    """Keys (and printed words) of numbered running heads that head many pages: "6 Palaephatus, Peri Apiston"."""
     seen, shape = Counter(), {}
     for txt in pages:
         for q in set(_page_paras(txt)):
@@ -3642,7 +3638,16 @@ def _split_spreads(pages: list[str]):
                 if len(k) >= 6:
                     seen[k] += 1
                     shape[k] = (m.group(2) or m.group(3)).strip()
-    keys = {k for k, c in seen.items() if c >= max(5, len(pages) // 5)}
+    return {k for k, c in seen.items() if c >= max(5, len(pages) // 5)}, shape
+
+
+def _split_spreads(pages: list[str]):
+    """A book scanned open, read as one text per shot: (page texts, index of the shot each came from).
+
+    ponytail (Lowe 12-18, Stern's Palaephatus): each 2-page shot read as the left page, then the right one whose
+    running head ("Introduction 11") sat mid-text. The left page's notes were mid-text too, so 3 of ~200 notes
+    linked. Where a numbered running head that heads many shots opens a later paragraph, the right page starts"""
+    keys, shape = _spread_heads(pages)
     if not keys:
         return pages, list(range(len(pages)))
     lead = re.compile(r"(?:\d{1,4}\s+)?(" + "|".join(re.escape(shape[k]) for k in keys) + r")(?:\s+\d{1,4})?\s+(?=\S)")
@@ -3702,6 +3707,7 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                     e[2] = True
                     return e[0].translate(fold), para[:m.start()].strip(), para[m.end():].strip()
         return None
+    spread_heads = _spread_heads(pages)[0]
     pages, owner = _split_spreads(pages)
     if len(owner) != len(set(owner)):  # page indices are now halves: the shot's toc, sections and pictures go on its first
         first = {}
@@ -3965,7 +3971,7 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                 # the back-cover series ads were (Jon, Unpayable Debt, 11-21)
                 # ponytail: a sequel's pages carry the first story's title as running head ("THE WOMAN
                 # WITH THE 'OILY EYES' 43" over "THE STORY OF ANNETTE"); a book never repeats a chapter
-                caps_entry = text.upper() == text and len(_squash(text)) >= 8 and (
+                caps_entry = text.upper() == text and len(_squash(text)) >= 8 and i > min(contents_pages, default=len(pages)) and (
                     _squash(text) in contents or any(c.startswith(_squash(text)) for c in contents))
                 head = (_in_contents(text, contents) or caps_entry) and (all(len(q) <= 50 for q in paras[:j]) or caps_entry) \
                     and not any(_same_title(text, t) for t in titles + [open_title])
@@ -3978,7 +3984,7 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                     cur.append(("s2", text))
                     placed += 1
                     continue
-                if head and _head_key(text) in heads and not HEAD_WORD.match(text) and not caps_entry:
+                if head and _head_key(text) in spread_heads and not HEAD_WORD.match(text) and not caps_entry:
                     head = False  # "Palaephatus, Peri Apiston": the running head's words alone
             if groups and not head and cur and cur[-1][0] == "p" or groups and head:
                 # ponytail (davehasl19 12-01): OCR misreads a running head ("B. F. BENSON", "LAWRENCE",
