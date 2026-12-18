@@ -2485,6 +2485,13 @@ def _same_title(para: str, title: str) -> bool:
     a, b = _squash(para), _squash(title)
     if len(a) < 5 or not b:
         return False
+    # ponytail (Snail 12-18, Germany and the Second World War IV): "1. Land Warfare" heads every right page of
+    # section 1. The page line lost its "1" above, the open title kept it ("1landwarfare"), so each page opened
+    # the section again: 46 "1. Land Warfare" and 115 "1. The Army and Navy" chapters, 1,684 contents entries
+    sec = r"^\s*[\dIVXL]{1,4}[.)]\s+"
+    if re.match(sec, title) and not HEAD_WORD.match(title.strip()):
+        b = _squash(re.sub(sec, "", title))
+        a = _squash(re.sub(sec, "", para)) or a  # "III. Published Sources" over each bibliography page
     return b.startswith(a) or b.startswith(a[1:]) and len(a) > 6
 
 
@@ -3795,7 +3802,7 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
         # a "CHAPTER 1" running head under the page number is no chapter title either (Jon, 11-23)
         paras = _drop_caps(_page_paras(txt), lambda q: _head_key(q) in heads or _head_first(q) in heads
                            or bool(chapter_heads) and bool(HEAD_WORD.match(q)))
-        if i in openers:
+        if i in openers and not isinstance(toc, DeepToc):  # (Snail 12-18) not "PART I was translated by ..."
             # (K L 12-13, Essentials of Treasury Management) each chapter opens on "CHAPTER 14" / "Cash Flow
             # Forecasting" over its own list of sections, which made a chapter of every section line while the
             # 21 chapters never opened. The chapter is a contents entry, its sections nest under it
@@ -4012,7 +4019,7 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
             if head and groups and cur and cur[0][0] == "part" and head_page == i:
                 head = False  # the author's page lists its stories ("The Snow", "The Tarn"): text, not chapters
             lead = _group_lead(text, groups, titles) if groups and not head and all(len(q) <= 50 for q in paras[:j]) else None
-            if lead:
+            if lead and not isinstance(toc, DeepToc):
                 # "J. M. BARRIE Shall we Join the Ladies?": the author's page read as one line
                 flush()
                 cur += [("part", lead[0]), ("p", lead[1])]
@@ -4020,7 +4027,7 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                 titles = [t for t in titles if _squash(t) in groups] + [lead[0]]
                 placed += 1
                 continue
-            if head and groups and _in_contents(text, groups):
+            if head and groups and _in_contents(text, groups) and not isinstance(toc, DeepToc):
                 # an anthology author: a part of its own, its stories nest under it. Each author's
                 # stories are new titles: Bierce's and Blackwood's "THE STRANGER" are two stories
                 flush()
@@ -4068,6 +4075,9 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                     continue
                 if pos is not None:
                     last_pos[0] = pos
+                if isinstance(toc, DeepToc):
+                    cur.append(("p", text))  # (Snail 12-18) the outline names the chapters: map labels, heads stay text
+                    continue
                 flush()
                 cur.append(("h1", text))
                 head_page, open_title = i, text
@@ -4106,19 +4116,51 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                     continue
                 cur.append(("h2" if sub else "p", text))
     flush()
+    # (Snail 12-18) Drive joins a line that ends in a compound's hyphen with a space: "Major- General", "BA- MA",
+    # "German- Soviet" (360 in one book). A capital after it is the compound's next half, never a cut word
+    cap = re.compile(r"(?<=[^\W\d_]-) (?=[A-ZÀ-Þ][^\W\d_])")
+    chapters = [[(k, cap.sub("", t) if isinstance(t, str) and k in ("p", "fn") else t) for k, t in ch] for ch in chapters]
     return _rehyphen(chapters)
+
+def _toc_depth(doc) -> int:
+    """How many bookmark levels are chapters: 1, unless the top levels hold too few entries for the book.
+
+    ponytail (Snail 12-18, Germany and the Second World War IV, 1,379 p): level 1 is "Front Cover" .. "Contents",
+    level 2 the parts under "Contents", level 3 the 17 chapters, level 4 their sections. Level 1 alone gave 6
+    chapters for the whole book, so the page text made up its own (49, half of them map labels and heads)."""
+    toc = doc.get_toc()
+    need = max(8, len(doc) // 60)
+    for depth in (1, 2, 3):
+        at = [p for lvl, _, p, *_ in toc if lvl <= depth]
+        spans = bool(at) and max(at) >= len(doc) / 2
+        if depth == 1 and spans or spans and len(at) >= need:
+            return depth  # level 1 that reaches the back half is the book's own chapters (Lowe's 4 + 52 tales)
+    return 1
+
+
+class DeepToc(dict):
+    """pdf_toc's answer when chapters sit under wrapper bookmarks (_toc_depth > 1): a hand-made outline
+    that names every chapter, so the page text opens none of its own."""
+
 
 def pdf_toc(doc) -> dict:
     """Top-level PDF bookmarks as {page index: title}; empty when the PDF has none."""
     try:
+        depth = _toc_depth(doc)
         # "38CaliberStoriesPart2.pdf": merged PDFs keep the file name as the bookmark
-        toc = {p - 1: re.sub(r"\.pdf$", "", _clean(t).strip(), flags=re.I)[:120]
-               for lvl, t, p, *_ in doc.get_toc() if lvl == 1 and p >= 1 and t.strip()}
+        toc = {}
+        for lvl, t, p, *_ in doc.get_toc():
+            if lvl <= depth and p >= 1 and t.strip():
+                if depth > 1:  # the outline maker's "1.1 " numbers, not the book's
+                    t = re.sub(r"^\d+(?:\.\d+)+[a-z]?(?:\([ivx]+\))?\s+", "", _clean(t).strip())
+                toc.setdefault(p - 1, re.sub(r"\.pdf$", "", _clean(t).strip(), flags=re.I)[:120])
         # a bookmark on nearly every page ("Cinema Rangam_1958_02_001", "1", "2") is a page list, not chapters
         if len(toc) > max(30, len(doc) // 3):
             return {}
         # PDFsam's "Page 4", "Page 5" (u/Needo76 12-14): page numbers, not chapters, at any length
-        return {} if toc and all(re.fullmatch(r"(?:page|p\.?)\s*\d+", t, re.I) for t in toc.values()) else toc
+        if toc and all(re.fullmatch(r"(?:page|p\.?)\s*\d+", t, re.I) for t in toc.values()):
+            return {}
+        return DeepToc(toc) if depth > 1 else toc
     except Exception:
         return {}
 
@@ -4129,8 +4171,11 @@ def pdf_subs(doc) -> dict:
         return {}
     out = {}
     try:
+        depth = _toc_depth(doc)
         for lvl, t, p, *_ in doc.get_toc():
-            if lvl == 2 and p >= 1 and len(t := " ".join(_clean(t).split())) >= 3:
+            if lvl == depth + 1 and p >= 1 and len(t := " ".join(_clean(t).split())) >= 3:
+                if depth > 1:  # "1.4.1 Land Warfare": the outline's own numbers; the page prints "1. LAND WARFARE"
+                    t = re.sub(r"^\d+(?:\.\d+)+[a-z]?(?:\([ivx]+\))?\s+", "", t)
                 out.setdefault(p - 1, []).append(t[:140])
     except Exception:
         return {}
