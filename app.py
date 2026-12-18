@@ -1048,6 +1048,10 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid:
     ~100 more words right ("fled" not "fed"), 15/15 stories, ~$0.40. Drive's words were 99.9%
     right; its page order (a word lifted out of its line) was what readers wrote in about."""
     ai_used = set()
+    layer_n = {}  # page -> 4+ letter words in its old layer, counted outside the reader threads
+    # (Lowe 12-18) a scan with no text layer at all has nothing to judge an AI page by: all 38 AI pages of a
+    # 50-shot scan were blanked against the empty layer
+    has_layer = sum(len(doc[k].get_text().strip()) > 100 for k in range(0, len(doc), max(1, len(doc) // 20))) >= 2
     if drive is None:
         if not (OPENROUTER_KEY or DRIVE_REFRESH) or not len(doc):
             return None
@@ -1057,9 +1061,11 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid:
         def read_page(i, img):
             if i in first:
                 t = _sharp_page(img, lang)
-                if t == "":
+                if t == "" and layer_n.get(i, 0) < 40:
                     ai_used.add(i)
                     return ""  # nothing printed here; Drive would read the portrait as letters
+                if t == "":  # the model saw no text where the old layer has a page of words: Drive reads it
+                    return _drive_page(img, lang) if DRIVE_REFRESH else None
                 if t:
                     ai_used.add(i)
                     return _sharp_norm(t)
@@ -1068,7 +1074,7 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid:
         read_page = lambda i, img: drive(img, lang)
     if not len(doc):
         return None
-    pages, confs, inked, failed, drove = [], {}, set(), 0, set()
+    pages, confs, inked, failed, drove, redo = [], {}, set(), 0, set(), []
     try:
         colour = _colour_book(doc)
     except Exception:
@@ -1078,6 +1084,7 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid:
         part = list(range(a, min(a + step, len(doc))))
         win = {}
         for i in part:  # pymupdf is not thread-safe: render here, upload in threads
+            layer_n[i] = len(re.findall(r"[A-Za-z]{4,}", doc[i].get_text()))
             try:
                 win[i] = _strip_pen(doc[i], colour)
             except Exception:
@@ -1098,8 +1105,13 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid:
         for i, text in zip(part, got):
             if IA_NOTICE.search(doc[i].get_text()):
                 text = ""  # the archive's own "Digitized by" page, not the book
-            elif i in ai_used and text and _made_up(text, doc[i].get_text()):
-                text = ""  # a blank or picture page the AI wrote a page for
+            elif i in ai_used and text and has_layer and _made_up(text, doc[i].get_text()):
+                # ponytail (George 12-18): the AI's page shared under 10% of its words with a garbled old layer and
+                # was blanked: 216 AI pages of 218, the paid book came out at 6.8k words of ~38k. A page the old
+                # layer says has words is read by Drive instead; only a page with no layer words stays empty
+                ai_used.discard(i)
+                redo.append(i)
+                text = (_drive_page(win[i][0], lang) if DRIVE_REFRESH else None) if layer_n.get(i, 0) >= 40 else ""
             if text is None:
                 failed += 1
             elif text:
@@ -1133,7 +1145,8 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid:
         except Exception:
             pass
     print(json.dumps({"t": datetime.now(timezone.utc).isoformat(), "layer_scan": len(doc), "drive_failed": failed,
-                      "inked": len(inked), "colour": colour, "sharp": sharp, "ai": len(ai_used)}), flush=True)
+                      "inked": len(inked), "colour": colour, "sharp": sharp, "ai": len(ai_used),
+                      "ai_doubted": len(redo)}), flush=True)
     return pages
 
 
