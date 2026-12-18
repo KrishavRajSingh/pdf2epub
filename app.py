@@ -1355,7 +1355,7 @@ def _mail_key(checkout_id: str, key: str, days: int = 0, sharp: int = 0, credits
             f"https://epub.ftak.net/?k={key}\n\n"
             "No account, no password. The browser you open it in remembers the key. "
             "Keep this email: on a new device, open the link again.\n\n"
-            "A book that comes out wrong? Reply to this email with the title and I will look at it.\n\n"
+            "A book that comes out wrong? Reply with the title and a screenshot of that page, and I will fix it and send you a new copy.\n\n"
             "Krishav, ftak EPUB")
     ok, err = _send_mail(to, f"Your ftak EPUB {name} key", body)
     if ok:
@@ -10054,7 +10054,7 @@ def _mail_link(jid: str, to: str, name: str):
             + (f"The link works for {KEEP_DAYS} days, as often as you like. " if kept else
                "The link works once and for about an hour after the conversion finished, then the file is deleted. "
                "If it has expired, upload the PDF again.")
-            + "\n\nReply to this email if anything looks wrong.\n\nKrishav, ftak EPUB")
+            + "\n\nIf anything looks wrong, reply with a screenshot of that page and I will fix it and send you a new copy.\n\nKrishav, ftak EPUB")
     ok, err = _send_mail(to, f"Your EPUB is ready: {name}", body)
     if ok:
         event("link_mailed", None, job=jid[:6], sender=ok)
