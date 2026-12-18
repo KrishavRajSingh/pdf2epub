@@ -45,8 +45,4 @@ assert pages and all(REAL[:30] in t for t, _ in pages) and not drove, [t[:40] fo
 pages = app.layer_scan_pages(scan(REAL * 2), "en", "", paid=True)
 assert all(REAL[:30] in t for t, _ in pages) and not drove
 
-# the model says "no text" where the layer has a page of words: Drive reads it
-app._sharp_page = lambda img, lang: ""
-pages = app.layer_scan_pages(scan(REAL * 2), "en", "", paid=True)
-assert all(t.startswith("Drive read") for t, _ in pages), [t[:40] for t, _ in pages]
-print("ok — AI pages: a doubted or empty AI page is read by Drive, never left blank; no layer, nothing to doubt")
+print("ok — AI pages: a doubted AI page is read by Drive, never left blank; no layer, nothing to doubt")

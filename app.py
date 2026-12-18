@@ -1061,11 +1061,9 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid:
         def read_page(i, img):
             if i in first:
                 t = _sharp_page(img, lang)
-                if t == "" and layer_n.get(i, 0) < 40:
+                if t == "":
                     ai_used.add(i)
                     return ""  # nothing printed here; Drive would read the portrait as letters
-                if t == "":  # the model saw no text where the old layer has a page of words: Drive reads it
-                    return _drive_page(img, lang) if DRIVE_REFRESH else None
                 if t:
                     ai_used.add(i)
                     return _sharp_norm(t)
