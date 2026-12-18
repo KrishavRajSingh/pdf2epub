@@ -4994,8 +4994,8 @@ __ALT__
 <h2>From readers</h2>
 <div class="said">
   <div class="qs">
-  <figure><blockquote>&ldquo;The footnotes look great.&rdquo;</blockquote>
-    <figcaption>A reader, after converting a 497-page book</figcaption></figure>
+  <figure><blockquote>&ldquo;Much better than the native Calibre conversion, and better than any other PDF to EPUB converter websites I&rsquo;ve seen.&rdquo;</blockquote>
+    <figcaption>u/Unidentified_Snail on Reddit, after a 1,058-page history book with 2,800 notes</figcaption></figure>
   <figure class="q2"><blockquote>&ldquo;My 320-page book with 150+ pictures came out at 23&nbsp;MB with no embedded fonts and went straight into Draft2Digital.&rdquo;</blockquote>
     <figcaption>A self-published author, whose own Pages export was over 100&nbsp;MB</figcaption></figure>
   <figure class="q2"><blockquote>&ldquo;So far I&rsquo;ve been really impressed. I have a huge collection of old PDFs that are clamouring to make the transition to the age of the tiny e-reader.&rdquo;</blockquote>
