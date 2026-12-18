@@ -12,6 +12,7 @@ import html
 import json
 import os
 import re
+import zipfile
 import secrets
 import shutil
 import subprocess
@@ -4629,6 +4630,48 @@ def _split_big(chapters) -> list:
     return out
 
 
+# ponytail (Mike Jackson 12-18): a stylesheet, so a book reads like a bought one and is easy to edit in Calibre.
+# Indented paragraphs with no gap only for long prose (novels); textbooks, magazines, joke books and
+# note-heavy books keep the gap between paragraphs, which reads better for short blocks (sampled 12-19).
+BOOK_CSS = """/* ftak EPUB */
+.notes p, p.note, p.tcap { text-indent: 0; }
+"""
+PROSE_CSS = """/* ftak EPUB: long prose, indented paragraphs */
+p { margin: 0; line-height: 1.3; }
+p + p, p + span + p { text-indent: 1.2em; }
+h1 + p, h2 + p, h3 + p, figure + p, div + p { text-indent: 0; }
+.notes p, p.note, p.tcap { text-indent: 0; }
+.notes p { margin: .3em 0; }
+"""
+_PLAIN = re.compile("[\ue010-\ue013\u2028]")
+
+
+def _is_prose(chapters) -> bool:
+    """Long running prose: most paragraphs are full sentences of some length, with few pictures and headings."""
+    ps = [_PLAIN.sub("", t).strip() for ch in chapters for k, t in ch if k == "p" and isinstance(t, str)]
+    ps = [t for t in ps if t]
+    if len(ps) < 100:
+        return False
+    figs = sum(1 for ch in chapters for k, _ in ch if k == "img")
+    heads = sum(1 for ch in chapters for k, _ in ch if k in ("h1", "h2", "part", "s2", "s3"))
+    lens = sorted(len(t) for t in ps)
+    ends = sum(1 for t in ps if re.search("[.?!:;\"'\u201d\u2019)\u0964\u0965]$", t)) / len(ps)
+    return (lens[len(lens) // 2] >= 90 and ends >= 0.75
+            and figs * 100 < 3 * len(ps) and heads * 100 < 5 * len(ps))
+
+
+def _opf_lang(data: bytes, lang: str) -> bytes:
+    """xml:lang on the <package> tag too (ebooklib sets dc:language only); Calibre's checks ask for it."""
+    src, buf = zipfile.ZipFile(BytesIO(data)), BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for it in src.infolist():
+            d = src.read(it)
+            if it.filename.endswith(".opf") and b"xml:lang" not in d.split(b">", 2)[1]:
+                d = d.replace(b"<package ", f'<package xml:lang="{html.escape(lang)}" '.encode(), 1)
+            z.writestr(it, d, compress_type=it.compress_type)
+    return buf.getvalue()
+
+
 def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes | None = None,
                italics: list | None = None, buy: tuple | None = None,
                bold: list | None = None, colours: dict | None = None,
@@ -4652,6 +4695,9 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
     chapters = _mark_italics(_mark_italics(chapters, bold, BO_ON, BO_OFF), italics)
     tint = lambda t: f' style="color:{colours[k]}"' if colours and (k := _bm_norm(t)) in colours else ""
     files = _split_big(chapters or [[("p", "empty")]])
+    css = epub.EpubItem(uid="style", file_name="style.css", media_type="text/css",
+                        content=(PROSE_CSS if _is_prose(chapters) else BOOK_CSS).encode())
+    book.add_item(css)
     try:
         linked, refs, backs, ends = notelinks.link([ch for ch, _ in files])
         files = [(ch, label) for ch, (_, label) in zip(linked, files)]
@@ -4695,6 +4741,7 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
                              title if i == 0 and title.strip() else f"Part {i+1}")
         c = epub.EpubHtml(title=_clean(name)[:160], file_name=f"ch{i+1}.xhtml", lang=lang,
                           direction="rtl" if rtl else None)
+        c.add_link(href="style.css", rel="stylesheet", type="text/css")
         parts, sections = [], []
         for j, (k, t) in enumerate(ch):
             if k == "fn":
@@ -4734,13 +4781,13 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
                 parts.append(f'<h{k[1]} id="{sid}"{tint(t)}>{html.escape(_clean(t))}</h{k[1]}>')
                 sections.append((int(k[1]), _clean(t)[:120], sid))
             elif k == "tcap":
-                parts.append(f'<p style="text-align:center;font-size:.9em;margin:1.2em 0 .2em"><b>{prose(i, j, t)}</b></p>')
+                parts.append(f'<p class="tcap" style="text-align:center;font-size:.9em;margin:1.2em 0 .2em"><b>{prose(i, j, t)}</b></p>')
             else:
                 parts.append(f"<p{note_attrs(i, j)}>{prose(i, j, t).replace(VERSE_BREAK, '<br/>')}</p>")
         notes = [(j, t) for j, (k, t) in enumerate(ch) if k == "fn"]
         if notes:
             # ponytail: notes stay out of the prose and keep their page order, tappable both ways (12-17)
-            parts.append('<div style="margin-top:2.5em;border-top:1px solid #999;padding-top:.5em;font-size:.85em">'
+            parts.append('<div class="notes" style="margin-top:2.5em;border-top:1px solid #999;padding-top:.5em;font-size:.85em">'
                          '<p style="font-weight:700">Notes</p>'
                          + "".join(f"<p{note_attrs(i, j)}>{prose(i, j, t)}</p>" for j, t in notes) + "</div>")
         if buy and i == len(files) - 1:  # the free part's last page: a link to the whole book
@@ -4771,7 +4818,7 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
     buf = BytesIO()
     # epub3_pages: ebooklib takes every element with epub:type and an id for a printed page ("page ¹" per note)
     epub.write_epub(buf, book, {"epub3_pages": False})
-    return pagelist.add_list(buf.getvalue(), page_marks)
+    return _opf_lang(pagelist.add_list(buf.getvalue(), page_marks), lang)
 
 HEAD_B = 'PDF a mess on your Kindle or Kobo? Get it as a <span class="em">real book</span>.'
 
