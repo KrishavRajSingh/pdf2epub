@@ -60,3 +60,20 @@ rows = [r for c in a.ocr_chapters(pg, {}, {}, {}) for r in c]
 assert any(k == "p" and "rain.\u00b3\u2070 Likewise" in t for k, t in rows), [t[:90] for k, t in rows if "rain" in t]
 assert ("fn", "30 Pearson, 184.") in rows, [r for r in rows if r[0] == "fn"]
 print("ok — scan notes: plain-digit marker raised when its note is at the foot")
+
+# a book shot open: each text is a left page then a right page whose running head sits mid-text; the left
+# page's notes belong to the left page (Lowe 12-18, the two-page Palaephatus)
+spreads = []
+for n in range(2, 22, 2):
+    left = [f"{n} Palaephatus, Peri Apiston", PROSE + f" The story is false.{n * 2 - 1} " + PROSE,
+            f"{n * 2 - 1} Wipprecht, {n}."]
+    right = [f"Translation and Commentary {n + 1}", f"{n // 2}: Tale number {n // 2}",
+             PROSE + f" And this is the truth.{n * 2} " + PROSE, f"{n * 2} Grant, {n}."]
+    spreads.append("\n\n".join(left + right))
+halves, owner = a._split_spreads(spreads)
+assert len(halves) == 20 and owner[:4] == [0, 0, 1, 1], (len(halves), owner[:4])
+rows = [r for c in a.ocr_chapters(spreads, {}, {}, {}) for r in c]
+assert [t for k, t in rows if k == "s2"] == [f"{k}: Tale number {k}" for k in range(1, 11)], [t for k, t in rows if k == "s2"]
+assert not any("Peri Apiston" in t or "Translation and Commentary" in t for k, t in rows if len(t) < 50), rows[:6]
+assert sum(k == "fn" for k, _ in rows) == 20 and "\u00b3" in "".join(t for k, t in rows if k == "p"), [r for r in rows if r[0] == "fn"][:3]
+print("ok — scan spreads: split at the right page's head, notes stay with their page")

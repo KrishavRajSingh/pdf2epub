@@ -3624,6 +3624,46 @@ def _page_notes(paras: list[str], last: int = 0) -> tuple[list[str], list[str]]:
     return body + paras[end:], notes
 
 
+NUM_HEAD = re.compile(r"(\d{1,4})\s+(\D{3,60}?)|(\D{3,60}?)\s+(\d{1,4})")
+
+
+def _split_spreads(pages: list[str]):
+    """A book scanned open, read as one text per shot: (page texts, index of the shot each came from).
+
+    ponytail (Lowe 12-18, Stern's Palaephatus): each 2-page shot read as the left page, then the right one whose
+    running head ("Introduction 11") sat mid-text. The left page's notes were mid-text too, so 3 of ~200 notes
+    linked. Where a numbered running head that heads many shots opens a later paragraph, the right page starts"""
+    seen, shape = Counter(), {}
+    for txt in pages:
+        for q in set(_page_paras(txt)):
+            m = NUM_HEAD.fullmatch(q)
+            if m:
+                k = _head_key(m.group(2) or m.group(3))
+                if len(k) >= 6:
+                    seen[k] += 1
+                    shape[k] = (m.group(2) or m.group(3)).strip()
+    keys = {k for k, c in seen.items() if c >= max(5, len(pages) // 5)}
+    if not keys:
+        return pages, list(range(len(pages)))
+    lead = re.compile(r"(?:\d{1,4}\s+)?(" + "|".join(re.escape(shape[k]) for k in keys) + r")(?:\s+\d{1,4})?\s+(?=\S)")
+    out, owner, cut = [], [], 0
+    for i, txt in enumerate(pages):
+        paras = []
+        for q in _page_paras(txt):
+            m = lead.match(q)  # "52 Palaephatus, Peri Apiston 21: Daedalus": the head, then a title
+            paras += [q[:m.end()].strip(), q[m.end():].strip()] if m and len(q) - m.end() >= 3 else [q]
+        js = [j for j, q in enumerate(paras) if 2 <= j <= len(paras) - 2 and (m := NUM_HEAD.fullmatch(q))
+              and _head_key(m.group(2) or m.group(3)) in keys]
+        if len(js) == 1:
+            cut += 1
+            out += ["\n\n".join(paras[:js[0]]), "\n\n".join(paras[js[0]:])]
+            owner += [i, i]
+        else:
+            out.append("\n\n".join(paras))
+            owner.append(i)
+    return (out, owner) if cut >= max(3, len(pages) // 3) else (pages, list(range(len(pages))))
+
+
 def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None = None, subs: dict | None = None):
     """Tesseract text -> same (kind, text) rows the text path emits. toc: {page index: title}
     from the PDF's own bookmarks, used as chapter breaks when present; subs: {page index: [title]} its
@@ -3662,6 +3702,19 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                     e[2] = True
                     return e[0].translate(fold), para[:m.start()].strip(), para[m.end():].strip()
         return None
+    pages, owner = _split_spreads(pages)
+    if len(owner) != len(set(owner)):  # page indices are now halves: the shot's toc, sections and pictures go on its first
+        first = {}
+        for k, o in enumerate(owner):
+            first.setdefault(o, k)
+        toc = {first[o]: t for o, t in (toc or {}).items() if o in first}
+        subs = {first[o]: t for o, t in subs.items() if o in first}
+        figures = {first[o]: f for o, f in (figures or {}).items() if o in first} or figures and {}
+    # (Lowe 12-18) "21: Daedalus", "Pseudo-Palaephatus 46: Hyacinthus": numbered tales inside a chapter. With no
+    # bookmarks to name them, three or more such lines with different numbers are the book's sections
+    TALE = re.compile(r"(?:[A-Z][\w-]{2,20} )?(\d{1,3}): [A-Z\u0391-\u03a9][^.!?]{1,58}[.]?")
+    tales = Counter(m.group(1) for txt in pages for q in _page_paras(txt) if (m := TALE.fullmatch(q)))
+    tales = len(tales) >= 3 and not subs
     # ponytail: paragraphs = tesseract blank-line blocks, headings by keyword/CAPS — no layout model needed for prose
     chapters, cur = [], []
     _HY.seen = Counter()
@@ -3814,13 +3867,18 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
             # (Lowe 12-18, Stern's Palaephatus) "6 Palaephatus, Peri Apiston" heads every left page, and the words are in
             # the contents too ("D. Palaephatus' Peri Apiston"), so each page's head was a chapter: 40 of 52. With a
             # page number at one end, words that head many pages or name the open chapter are the running head
-            numbered = re.fullmatch(r"(\d{1,4})\s+(\D{3,60})|(\D{3,60}?)\s+(\d{1,4})", para) if j in edges and latin else None
+            numbered = re.fullmatch(r"(\d{1,4})\s+(\D{3,60})|(\D{3,60}?)\s+(\d{1,4})", para) if latin and (
+                j in edges or len(para) <= 40) else None  # (Lowe 12-18) "Bibliography 165" mid-spread
             if numbered:
                 bare = (numbered.group(2) or numbered.group(3)).strip()
                 if not HEAD_WORD.match(numbered.group(0)) or not re.match(r"(chapter|part|book|appendix)\b", bare, re.I):
                     if _head_key(bare) in heads or open_title and _squash(bare) == _squash(open_title) \
                             or any(_squash(bare) == _squash(t) for t in titles):
                         continue
+            if tales and latin and TALE.fullmatch(para) and not re.search(r"\d\s*[-\u2013,]\s*\d", para):
+                cur.append(("s2", para.rstrip(".")))
+                placed += 1
+                continue
             if subs and (st := sub_title(i, para)):
                 title, before, after = st
                 if before and not re.fullmatch(r"\d{1,4}\s+\D{3,60}|\D{3,60}?\s+\d{1,4}", before):
@@ -3907,9 +3965,21 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                 # the back-cover series ads were (Jon, Unpayable Debt, 11-21)
                 # ponytail: a sequel's pages carry the first story's title as running head ("THE WOMAN
                 # WITH THE 'OILY EYES' 43" over "THE STORY OF ANNETTE"); a book never repeats a chapter
-                head = _in_contents(text, contents) and all(len(q) <= 50 for q in paras[:j]) \
+                caps_entry = text.upper() == text and len(_squash(text)) >= 8 and (
+                    _squash(text) in contents or any(c.startswith(_squash(text)) for c in contents))
+                head = (_in_contents(text, contents) or caps_entry) and (all(len(q) <= 50 for q in paras[:j]) or caps_entry) \
                     and not any(_same_title(text, t) for t in titles + [open_title])
                 head = head and not entries  # those open by the entry order above
+                # (Lowe 12-18) a page shot open on two pages put "GREEK TEXT" mid-text: an entry set in capitals,
+                # the contents' own words, opens wherever it sits. "A. Palaephatus" .. "E. Heraclitus" are the
+                # sections of the chapter above them, anywhere on the page
+                if latin and re.match(r"[A-H]\.\s+\S", text) and len(text) <= 80 and _in_contents(text, contents) \
+                        and cur and any(k == "h1" for k, _ in cur):
+                    cur.append(("s2", text))
+                    placed += 1
+                    continue
+                if head and _head_key(text) in heads and not HEAD_WORD.match(text) and not caps_entry:
+                    head = False  # "Palaephatus, Peri Apiston": the running head's words alone
             if groups and not head and cur and cur[-1][0] == "p" or groups and head:
                 # ponytail (davehasl19 12-01): OCR misreads a running head ("B. F. BENSON", "LAWRENCE",
                 # "MAT SINCLAIR") or glues it to the text ("'GOD GRANTE ...' 467 have often told you");
