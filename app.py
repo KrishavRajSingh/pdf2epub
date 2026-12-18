@@ -3004,6 +3004,7 @@ def _running_heads(pages: list[str]) -> set:
     stripped before comparing, so the page number does not make each one unique."""
     seen = Counter()
     tops = {}  # CAPS first paragraph -> pages it opens
+    edge_at = {}  # any short page-edge line -> the pages it sits on
     for i, txt in enumerate(pages):
         paras = _page_paras(txt)
         for para in {paras[j] for j in _edges(paras)}:
@@ -3011,19 +3012,24 @@ def _running_heads(pages: list[str]) -> set:
                 for k in {_head_key(para), _head_first(para)}:
                     if len(k) >= 3:
                         seen[k] += 1
+                edge_at.setdefault(_head_key(para), []).append(i)
         if paras and len(paras[0]) <= 60 and paras[0].upper() == paras[0] and sum(c.isalpha() for c in paras[0]) >= 8:
             tops.setdefault(_head_key(paras[0]), []).append(i)
     # ponytail (anotherlevl 12-16, Greenblatt): a 20-page preview holds only 2 left-page heads ("YOU CAN BE A
     # STOCK MARKET GENIUS" on 16 and 18), under the 3 needed, so one stayed in, glued to a paragraph.
     # The same CAPS line opening two pages two apart is a left- or right-page head
     two = {k for k, ps in tops.items() if len(k) >= 8 and any(b - a == 2 for a, b in zip(ps, ps[1:]))}
+    # ponytail (Snail 12-18, Germany and the Second World War IV, 1,379 p): each section has its own right-page head in
+    # plain case ("4. The Food-supply Issue" on 1141, 1143, 1145 ...), on 10-60 pages, never the tenth of the book the
+    # count above needs, so 231 were glued into sentences. Back at a page edge every other page, 3 times: a head
+    alt = {k for k, ps in edge_at.items() if len(k) >= 8 and sum(b - a == 2 for a, b in zip(ps, ps[1:])) >= 3}
     # ponytail (ysvsr 11-25, Villain): on a two-page spread the right page's head ("విలన్") sits mid-text,
     # never first or last. A bare short line (no quote, no sentence end) on a quarter of all pages is one
     mid = Counter()
     for txt in pages:
         mid.update({_head_key(p) for p in _page_paras(txt) if len(p) <= 30 and not SENT_END.search(p)
                     and not re.search(r"[\"“”‘’']", p) and not HEAD_WORD.match(p)})
-    return {k for k, c in seen.items() if c >= max(3, len(pages) // 10)} | two | \
+    return {k for k, c in seen.items() if c >= max(3, len(pages) // 10)} | two | alt | \
         {k for k, c in mid.items() if len(k) >= 3 and c >= max(5, len(pages) // 4)}
 
 
@@ -3619,7 +3625,22 @@ def _page_notes(paras: list[str], last: int = 0) -> tuple[list[str], list[str]]:
         run -= 1
     seq = [int(_NOTE_START.match(q).group(1).translate(str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")))
            for q in paras[run:end]]
-    if last and seq and seq[0] in (last + 1, last + 2) and all(b == a + 1 for a, b in zip(seq, seq[1:])):
+    # (Snail 12-18) Drive dropped a digit of one note number ("26" for 268 after 266, 267): a number the next one in the
+    # run starts with is that number, so the page's notes are not all left in the prose for it
+    for x in range(1, len(seq)):
+        # ... or a number between N and N+2 ("33", "14", "35": 34), or its last digit lost at the foot ("47", "4": 48)
+        mid = x + 1 < len(seq) and seq[x + 1] == seq[x - 1] + 2
+        if seq[x] != seq[x - 1] + 1 and (mid or str(seq[x - 1] + 1).startswith(str(seq[x])) and seq[x - 1] >= 9):
+            seq[x] = seq[x - 1] + 1
+            paras = paras[:run + x] + [f"{seq[x]} " + paras[run + x][_NOTE_START.match(paras[run + x]).end():]] + paras[run + x + 1:]
+    above_all = " ".join(paras[:run])
+    marked = sum(bool(re.search(r"(?<=[^\s\d⁰¹²³⁴⁵⁶⁷⁸⁹])(?:%d|%s)(?![0-9⁰¹²³⁴⁵⁶⁷⁸⁹])" % (n, str(n).translate(_SUP)), above_all))
+                 for n in seq)
+    if last and seq and seq[0] in (last + 1, last + 2, last + 3) and all(b == a + 1 for a, b in zip(seq, seq[1:])):
+        k, nums = run, [str(n) for n in reversed(seq)]
+    elif len(seq) >= 2 and all(0 < b - a <= 2 for a, b in zip(seq, seq[1:])) and 2 * marked >= len(seq):
+        # (Snail 12-18) a run of notes numbered on (one number misread or glued into the note above), half or more
+        # of their markers found in the text: the page's notes, even where Drive lost one marker
         k, nums = run, [str(n) for n in reversed(seq)]
     else:
         while k > 1:
@@ -3628,12 +3649,16 @@ def _page_notes(paras: list[str], last: int = 0) -> tuple[list[str], list[str]]:
                 break
             n = m.group(1).translate(str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789"))
             above = " ".join(paras[:k - 1])
-            if not re.search(r"(?<=[^\s\d⁰¹²³⁴⁵⁶⁷⁸⁹])(?:%s|%s)(?![0-9⁰¹²³⁴⁵⁶⁷⁸⁹])" % (n, n.translate(_SUP)), above):
+            if not re.search(r"(?<=[^\s\d⁰¹²³⁴⁵⁶⁷⁸⁹])(?:%s|%s)(?![0-9⁰¹²³⁴⁵⁶⁷⁸⁹])" % (n, n.translate(_SUP)), above) \
+                    and not (nums and int(n) == int(nums[-1]) - 1 and k - 2 >= 0 and _NOTE_START.match(paras[k - 2])):
+                # (Snail 12-18) one marker Drive dropped, between notes whose markers it read: still a note
                 break
             nums.append(n)
             k -= 1
     body = paras[:k]
-    if k == end or len(" ".join(body).split()) < 20:
+    # (Snail 12-18) a page of notes only, numbered on from the last page's: notes, though no text sits above them
+    numbered_on = bool(last) and k == run and bool(seq) and seq[0] in (last + 1, last + 2, last + 3)
+    if k == end or len(" ".join(body).split()) < 20 and not numbered_on:
         return paras, []
     notes = [p[_NOTE_START.match(p).end():] for p in paras[k:end]]
     notes = [f"{n} {t}" for n, t in zip(reversed(nums), notes)]
@@ -3866,6 +3891,19 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
             # (Lowe 12-18) the page reader wrote some markers as plain digits ("excess rain.30 Like"): note 30 at
             # the foot stayed unlinked text. A numbered line in the page's foot whose number is found once, plain,
             # right after a word or stop above it, gets its marker raised first
+            # (Snail 12-18) Drive set two notes as one paragraph: "15 KTB OKW i. 423 (...). 16 Halder, Diaries, 987-8"
+            split = []
+            for q in paras:
+                m = re.match(r"(\d{1,3})\s+\S", q)
+                while m:
+                    nxt = re.search(r"(?<=[.)\]])\s+(%d)\s+(?=[A-Z\u00c0-\u00de])" % (int(m.group(1)) + 1), q)
+                    if not nxt or nxt.start() < 8:
+                        break
+                    split.append(q[:nxt.start()])
+                    q = q[nxt.start():].strip()
+                    m = re.match(r"(\d{1,3})\s+\S", q)
+                split.append(q)
+            paras = split
             tail = []
             for q in reversed(paras):
                 m = re.match(r"(\d{1,3})\s+\S", q)
@@ -3876,12 +3914,31 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
             for n in tail:
                 if any(n.translate(SUP) in q for q in paras[:body_n]):
                     continue
-                pat = re.compile(rf"(?<=[^\W\d_][.,;:)\u201d\u2019]|[^\W\d_]{{2}}){n}(?=[\s\u2014]|$)")
+                # (Snail 12-18) also a marker set off by a space ("encirclement. 14 As Halder", "Hitler. 16" at the end)
+                # and a raised 1 read as a quote ("possible.'5" for 15)
+                odd = rf"|(?<=[^\W\d_][.,;:)])['\u2019]{n[1:]}(?=[\s\u2014]|$)" if len(n) == 2 and n[0] == "1" else ""
+                # quote marks too: "Bolshevism'117", "propaganda'. 120"
+                before = r"(?<=[^\W\d_][.,;:)\u201d\u2019'\"])|(?<=[.,;:][\u201d\u2019'\"])|(?<=[\u201d\u2019'\"][.,;:])"
+                pat = re.compile(rf"(?:{before}|(?<=[^\W\d_]{{2}})){n}(?=[\s\u2014]|$)"
+                                 rf"|(?:{before}) {n}(?=\s+[A-Z\u201c\u2018(]|\s*$)" + odd)
                 hits = [(k, m) for k, q in enumerate(paras[:body_n]) for m in pat.finditer(q)]
                 if len(hits) == 1:
                     k, m = hits[0]
                     paras[k] = paras[k][:m.start()] + n.translate(SUP) + paras[k][m.end():]
             paras, foot = _page_notes(paras, note_last)
+            if foot and page_notes:
+                # (Snail 12-18) the last page's last note runs on above this page's notes: "factors played a role, ...
+                # (Tagebuch (1, 7 July 1941), BA-MA N 22/9); Halder, Diaries, 983" sat in the prose. Lowercase start,
+                # right over the notes, citations in it: that note's end
+                k = len(paras)
+                while k and FOLIO.fullmatch(paras[k - 1]):
+                    k -= 1
+                q = paras[k - 1] if k > 1 else ""
+                cites = len(re.findall(r"\bibid\b|\bBA-MA\b|\bDiar(?:y|ies)\b|\bpp?\. \d|\bn\. \d|\(\d{1,2} \w+\.? \d{4}\)|\bKTB\b"
+                                       r"|\b(?:RH|RW|RM|RL) \d", q, re.I))
+                if q[:1].islower() and cites >= 2:
+                    page_notes[-1] = page_notes[-1] + " " + q
+                    paras = paras[:k - 1] + paras[k:]
             page_notes.extend(foot)
             if foot:
                 note_last = int(foot[-1].split()[0])
@@ -4106,7 +4163,10 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                 if pos is not None:
                     last_pos[0] = pos
                 if isinstance(toc, DeepToc):
-                    cur.append(("p", text))  # (Snail 12-18) the outline names the chapters: map labels, heads stay text
+                    # (Snail 12-18) the outline names the chapters. A heading-like line at the top of a page is that
+                    # page's running head ("1. Land Warfare", 524 glued into sentences when kept); elsewhere text
+                    if not (len(text) <= 90 and all(len(q) <= 90 for q in paras[:j]) and j <= 3):
+                        cur.append(("p", text))
                     continue
                 flush()
                 cur.append(("h1", text))

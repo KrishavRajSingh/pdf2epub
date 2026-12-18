@@ -62,3 +62,29 @@ assert ("s2", "Economic Preparations For The War Against The Soviet Union") in r
 assert ("s2", "The Repulse Of The German Attack On Moscow") in rows, rows
 assert any(k == "p" and t.startswith("Since the battle") for k, t in rows), rows
 print("ok sections")
+
+# scan notes Drive read badly: a spaced marker, a quote for a raised 1, two notes in one paragraph, a lost digit
+BODY = ("The army advanced to the river and the generals argued about the plan for many weeks before the attack. " * 2)
+pg = ["Chapter One\n\n" + BODY + "He was prevented by Hitler's belief. 14 As Halder had been convinced, the line was"
+      " to be secured as quickly as possible.'5 The decision was defended against the doubts of Hitler. 16\n\n"
+      + BODY + "\n\n14 Halder, Diaries, 181-2 (29 June 1941).\n\n"
+      "15 KTB OKW i. 423 (30 June 1941), operations order (n. 13 above). 16 Halder, Diaries, 987-8."]
+rows = [r for c in app.ocr_chapters(pg + [BODY] * 2, {}, {}, {}) for r in c]
+fns = [t for k, t in rows if k == "fn"]
+assert len(fns) == 3 and fns[2].startswith("16 Halder"), fns
+text = " ".join(t for k, t in rows if k == "p")
+assert "belief.\u00b9\u2074 As" in text and "possible.\u00b9\u2075 The" in text and "Hitler.\u00b9\u2076" in text, text
+seq = ["Chapter One\n\n" + BODY + " firms.29 More.30 And.31 Then.33 End.34\n\n29 See letter A.\n\n30 Letter B.\n\n"
+       "31 See C.\n\n14 See D.\n\n33 Note E.\n\n3 Note F."]
+fns = [t for k, t in (r for c in app.ocr_chapters(seq + [BODY] * 2, {}, {}, {}) for r in c) if k == "fn"]
+assert [f.split()[0] for f in fns] == ["29", "30", "31", "32", "33", "34"], fns
+print("ok scan notes")
+
+run = ["Chapter One\n\n" + BODY + " The army stood.13\n\n13 Bock objected to the plan; other",
+       BODY + " To give the attack\n\nfactors played a role (Tagebuch (1, 7 July 1941), BA-MA N 22/9); Halder, Diaries, 983.\n\n"
+       "14 Halder, Diaries, 181-2.", BODY + " the necessary momentum.14 And so on."]
+rows = [r for c in app.ocr_chapters(run, {}, {}, {}) for r in c]
+fns = [t for k, t in rows if k == "fn"]
+assert any(f.startswith("13 Bock") and "BA-MA N 22/9" in f for f in fns), fns
+assert not any(k == "p" and "factors played" in t for k, t in rows), rows
+print("ok note run-on")
