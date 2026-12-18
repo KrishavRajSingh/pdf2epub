@@ -3706,11 +3706,28 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
         n = _bm_norm(bare)
         if len(n) < 2:
             return None
+        # (Snail 12-18) the page prints "2. THE RED ARMY UNTIL ...", the outline "1.2.2 The Red Army Until ..." (its
+        # number dropped in pdf_subs): the section's own number on the page is no part of the title
+        num = re.match(r"\s*(?:[\dIVXl]{1,4}|\([a-z]{1,4}\))[.)]?\s+(?=\S)", bare)
+        n2 = _bm_norm(bare[num.end():]) if num else n
         for k in (i, i - 1, i + 1):
             for e in subs.get(k, []):
                 if e[2]:
                     continue
                 key = _bm_norm(e[0].translate(fold))
+                if num and len(key) >= 8 and (n2 == key or len(para) <= 140 and SequenceMatcher(None, n2, key).ratio() >= 0.88):
+                    e[2] = True
+                    return e[0], "", ""
+                if num and len(key) >= 15 and len(n2) > len(key) \
+                        and SequenceMatcher(None, n2[:len(key)], key).ratio() >= 0.9:
+                    # the heading glued to the words it opens: "9. THE REPULSE OF ... ON Moscow Since the ...";
+                    # it ends at the word boundary whose text reads most like the bookmark (its typos too)
+                    rest = bare[num.end():]
+                    cuts = [m.start() for m in re.finditer(r"\s", rest)] + [len(rest)]
+                    best = max(cuts, key=lambda c: SequenceMatcher(None, _bm_norm(rest[:c]), key).ratio())
+                    if SequenceMatcher(None, _bm_norm(rest[:best]), key).ratio() >= 0.9:
+                        e[2] = True
+                        return e[0], "", rest[best:].strip()
                 if n == key or len(n) >= 6 and len(para) <= 140 and SequenceMatcher(None, n, key).ratio() >= 0.88:
                     e[2] = True
                     return e[0].translate(fold) if e[0] != e[0].translate(fold) and n == key else e[0], "", ""
@@ -3802,6 +3819,19 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
         # a "CHAPTER 1" running head under the page number is no chapter title either (Jon, 11-23)
         paras = _drop_caps(_page_paras(txt), lambda q: _head_key(q) in heads or _head_first(q) in heads
                            or bool(chapter_heads) and bool(HEAD_WORD.match(q)))
+        if subs:
+            # (Snail 12-18) "2. ECONOMIC PREPARATIONS FOR THE WAR" / "AGAINST THE SOVIET UNION": a section title set
+            # over two lines is one bookmark; join the lines so sub_title sees it whole
+            keys = [_bm_norm(e[0]) for k in (i - 1, i, i + 1) for e in subs.get(k, []) if not e[2]]
+            j = 0
+            while keys and j < len(paras) - 1:
+                a, b = paras[j], paras[j + 1]
+                if len(a) <= 70 and len(b) <= 90 and a.upper() == a:
+                    head = _bm_norm(re.sub(r"^\s*(?:[\dIVXl]{1,4}|\([a-z]{1,4}\))[.)]?\s+", "", a))
+                    both = _bm_norm(re.sub(r"^\s*(?:[\dIVXl]{1,4}|\([a-z]{1,4}\))[.)]?\s+", "", a + " " + b))
+                    if len(head) >= 8 and any(k.startswith(head) and k != head and both.startswith(k[:len(k) - 2]) for k in keys):
+                        paras[j:j + 2] = [a + " " + b]
+                j += 1
         if i in openers and not isinstance(toc, DeepToc):  # (Snail 12-18) not "PART I was translated by ..."
             # (K L 12-13, Essentials of Treasury Management) each chapter opens on "CHAPTER 14" / "Cash Flow
             # Forecasting" over its own list of sections, which made a chapter of every section line while the
@@ -4118,8 +4148,13 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
     flush()
     # (Snail 12-18) Drive joins a line that ends in a compound's hyphen with a space: "Major- General", "BA- MA",
     # "German- Soviet" (360 in one book). A capital after it is the compound's next half, never a cut word
-    cap = re.compile(r"(?<=[^\W\d_]-) (?=[A-ZÀ-Þ][^\W\d_])")
+    # "1941- 1945", "83- 124" (a range split at the line end) and "U- boats", "à- vis" go the same way
+    cap = re.compile(r"(?<=[^\W\d_]-) (?=[A-ZÀ-Þ][^\W\d_])|(?<=\d-) (?=\d)|(?<=\b[A-Z]-) (?=[a-z]{3,}\b)"
+                     r"|(?<=\bà-) (?=vis\b)|(?<=\bvis-) (?=à\b)")
     chapters = [[(k, cap.sub("", t) if isinstance(t, str) and k in ("p", "fn") else t) for k, t in ch] for ch in chapters]
+    # (Snail 12-18) and a word cut at a line end that the page joins missed, "conse- quence" (150 in one book, notes
+    # and page breaks): glued, and _rehyphen puts the hyphen back where this book writes the word hyphenated
+    chapters = [[(k, _hy_glue(t) if isinstance(t, str) and k in ("p", "fn") else t) for k, t in ch] for ch in chapters]
     return _rehyphen(chapters)
 
 def _toc_depth(doc) -> int:
@@ -6595,7 +6630,8 @@ def _hy_glue(text: str) -> str:
     def one(m):
         _hy_note(m.group(1), m.group(2))
         return m.group(1) + m.group(2)
-    return re.sub(r"([^\W\d_]*[a-z])- (?=[a-z])([^\W\d_]+)", one, text)
+    # (Snail 12-18) "Wehr- und Rassenpolitik", "pro- and anti-British": the hyphen stands for a word, the gap stays
+    return re.sub(r"([^\W\d_]*[a-z])- (?=[a-z])(?!(?:und|oder|bzw|and|or|to|nor)\b)([^\W\d_]+)", one, text)
 
 
 def _rehyphen(chapters):
