@@ -624,6 +624,51 @@ def _made_up(text: str, layer: str) -> bool:
     return sum(w in seen for w in said) < 0.1 * len(said)
 
 
+_AI_TLS = threading.local()  # the italic words of the page this thread's _sharp_page read last
+AI_ITALIC = re.compile(r"(?<![\w*])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?![\w*])")
+
+
+def _ai_italics(text: str) -> tuple[str, list]:
+    """The AI's page text with its *italic* marks taken out, and its words as (word, italic) for
+    _mark_italics. ponytail (Mike 12-19, Manila Galleon): "your tool ignored italics ... the italicized
+    names of all the ships": text PDFs kept italics from their fonts, AI-read scans had none. A lone
+    asterisk (a footnote mark, "* * *") is no mark and stays."""
+    flags, out, k = [], [], 0
+    for m in AI_ITALIC.finditer(text):
+        out.append(text[k:m.start()])
+        flags += [False] * (m.start() - k)
+        out.append(m.group(1))
+        flags += [True] * len(m.group(1))
+        k = m.end()
+    out.append(text[k:])
+    flags += [False] * (len(text) - k)
+    plain = "".join(out)
+    words = []
+    for m in re.finditer(r"\S+", plain):
+        lets = [flags[i] for i in range(m.start(), m.end()) if plain[i].isalnum()]
+        if lets:
+            words.append((m.group(), sum(lets) * 2 > len(lets)))
+    return plain, words if any(it for _, it in words) else []
+
+
+def _read_ital(read, img, lang):
+    """read(img, lang) and the italic words it saw (from the same thread), as (text, words)."""
+    _AI_TLS.italics = []
+    t = read(img, lang)
+    return t, getattr(_AI_TLS, "italics", [])
+
+
+def scan_italics(doc, ai: dict | None) -> list:
+    """The book's italic words for build_epub: an AI-read page's own, else the page's text layer's."""
+    if not ai:
+        return italic_runs(doc)
+    out = []
+    for i in range(len(doc)):
+        out += ai[i] if i in ai else italic_runs([doc[i]])
+    n = sum(it for _, it in out)
+    return out if n and n * 2 <= len(out) else []
+
+
 def _sharp_page(img: bytes, lang: str) -> str | None:
     """One page image read by the vision model; None on any failure (the Tesseract text stays)."""
     import base64
@@ -632,7 +677,10 @@ def _sharp_page(img: bytes, lang: str) -> str | None:
               "top to bottom. Keep spelling exactly as printed; do not correct, modernize, translate, "
               "summarize or add anything. Write [?] for a word you cannot read. Ignore handwriting, pen marks, "
               "underlining and margin notes. Write each paragraph as one line, with a blank line between "
-              "paragraphs. If the page has no printed text, output nothing. Output only the text.")
+              "paragraphs. Italic type matters: look for slanted letters, often ship names, book titles, foreign "
+              "words and stressed words, and wrap each italic word or phrase in asterisks, like *Centurion*'s. "
+              "If the page has no printed text, output nothing. Output only the text.")
+    # ponytail (Mike 12-19): "put an asterisk around italics" alone marked Wager in 1 of 2 runs; this wording 3 of 3
     # ponytail (12-12, user "8 usd used, how?"): no output cap; that day 1,980 page reads wrote 4.41M tokens
     # (2,227 a page, a printed page is 600-1,500) and cost $7.20, 3x the $0.0012 a page AI_LAYER_PAGES assumes.
     # A page that runs into the cap is a loop ("[?] [?]...", a dot leader): drop it, Drive's text stays
@@ -655,6 +703,7 @@ def _sharp_page(img: bytes, lang: str) -> str | None:
             if text and (AI_NO_TEXT.search(text[:300]) or unread >= 20 and unread * 3 > len(text.split())):
                 return ""  # the model says the page has no text (a portrait plate, a blank leaf): it has none
             if text:
+                text, _AI_TLS.italics = _ai_italics(text)
                 return text
         except Exception as e:
             print(f"sharp: {type(e).__name__}: {str(e)[:120]}", flush=True)
@@ -688,7 +737,8 @@ def _ai_out_of_credits(code: int = 402):
             "https://openrouter.ai/settings/credits or the key's limit is raised at https://openrouter.ai/settings/keys")).start()
 
 
-def sharp_pages(doc, layout: list, confs: dict, lang: str, key: str, read=None, img=None) -> int:
+def sharp_pages(doc, layout: list, confs: dict, lang: str, key: str, read=None, img=None,
+                italics: dict | None = None) -> int:
     """Swap Tesseract text for the vision model's on the pages Tesseract was unsure of, in place.
 
     ponytail: same page pick as scripts/manual_convert.py --gdrive, capped by the key's page budget.
@@ -707,12 +757,14 @@ def sharp_pages(doc, layout: list, confs: dict, lang: str, key: str, read=None, 
         dpi = min(200, int(2000 * 72 / max(p.rect.width, p.rect.height)))
         imgs[i] = img(i) if img else p.get_pixmap(dpi=dpi).tobytes("jpg", jpg_quality=88)
     with ThreadPoolExecutor(SHARP_THREADS) as ex:
-        got = dict(zip(todo, ex.map(lambda i: read(imgs.pop(i), lang), todo)))
+        got = dict(zip(todo, ex.map(lambda i: _read_ital(read, imgs.pop(i), lang), todo)))
     ok = 0
-    for i, text in got.items():
+    for i, (text, words) in got.items():
         n = len(layout[i][0].split())
         if text and len(text.split()) >= (0.5 * n if n >= 20 else 40):
             layout[i] = (text, layout[i][1])
+            if italics is not None and words:
+                italics[i] = words
             confs[i] = 100.0  # read again: not a page to check
             ok += 1
     if ok:
@@ -779,7 +831,7 @@ def _drive_page(img: bytes, lang: str) -> str | None:
 
 
 def reread_pages(doc, layout: list, confs: dict, lang: str, key: str, drive=None, read=None,
-                 every: bool = False, raw: dict | None = None) -> int:
+                 every: bool = False, raw: dict | None = None, italics: dict | None = None) -> int:
     """Paid keys: unsure OCR pages go to Drive's free OCR first, then pages Drive missed go to the
     AI re-read while the key has Library pages left. In place; returns pages swapped.
 
@@ -811,7 +863,7 @@ def reread_pages(doc, layout: list, confs: dict, lang: str, key: str, drive=None
         print(json.dumps({"t": datetime.now(timezone.utc).isoformat(), "drive": done, "asked": len(todo),
                           "pages": len(layout)}), flush=True)
     if sharp_left(key):
-        done += sharp_pages(doc, layout, confs, lang, key, read)
+        done += sharp_pages(doc, layout, confs, lang, key, read, italics=italics)
     return done
 
 
@@ -1032,7 +1084,7 @@ def _blank_pics(page, img: bytes, boxes) -> bytes:
 
 
 def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid: bool = False,
-                     thumbs: dict | None = None, pics: dict | None = None) -> list | None:
+                     thumbs: dict | None = None, pics: dict | None = None, italics: dict | None = None) -> list | None:
     """Pages of a scan that carries someone else's OCR layer, read again: pen ink removed, Google
     Drive's OCR first, then for paid keys the AI re-read on inked pages and failed reads.
     [(text, 1.0), ...], or None when Drive is not set up or failed on most pages (the caller then
@@ -1061,7 +1113,9 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid:
 
         def read_page(i, img):
             if i in first:
-                t = _sharp_page(img, lang)
+                t, words = _read_ital(_sharp_page, img, lang)
+                if t and words and italics is not None:
+                    italics[i] = words
                 if t == "":
                     ai_used.add(i)
                     return ""  # nothing printed here; Drive would read the portrait as letters
@@ -1132,7 +1186,8 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid:
     sharp = 0
     if key and sharp_left(key) and any(c < SHARP_CONF for c in confs.values()):
         sharp = sharp_pages(doc, pages, confs, lang, key, read, img=lambda i: _blank_pics(
-            doc[i], _strip_pen(doc[i], colour)[0], pics[i]) if pics and i in pics else _strip_pen(doc[i], colour)[0])
+            doc[i], _strip_pen(doc[i], colour)[0], pics[i]) if pics and i in pics else _strip_pen(doc[i], colour)[0],
+            italics=italics)
     for i in range(len(pages) - 1):
         try:
             pages[i] = (_page_end_hyphen(doc[i], pages[i][0], pages[i + 1][0]), pages[i][1])
@@ -5222,6 +5277,8 @@ __ALT__
   <div class="qs">
   <figure><blockquote>&ldquo;Much better than the native Calibre conversion, and better than any other PDF to EPUB converter websites I&rsquo;ve seen.&rdquo;</blockquote>
     <figcaption>u/Unidentified_Snail on Reddit, after a 1,058-page history book with 2,800 notes</figcaption></figure>
+  <figure class="q2"><blockquote>&ldquo;This is a truly excellent conversion! &hellip; The OCR / logic is top notch.&rdquo;</blockquote>
+    <figcaption>Mike, US, a Holiday pass buyer, after a 520-page scanned novel</figcaption></figure>
   <figure class="q2"><blockquote>&ldquo;My 320-page book with 150+ pictures came out at 23&nbsp;MB with no embedded fonts and went straight into Draft2Digital.&rdquo;</blockquote>
     <figcaption>A self-published author, whose own Pages export was over 100&nbsp;MB</figcaption></figure>
   <figure class="q2"><blockquote>&ldquo;So far I&rsquo;ve been really impressed. I have a huge collection of old PDFs that are clamouring to make the transition to the age of the tiny e-reader.&rdquo;</blockquote>
@@ -9972,8 +10029,9 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
             elang = doc_lang(doc)
             thumbs = {}
             pics = layer_pics(doc)
+            ital = {}
             pages = layer_scan_pages(doc, elang, key or (f"co:{cid}" if book else ""), paid=paid, thumbs=thumbs,
-                                     pics=pics)
+                                     pics=pics, italics=ital)
             event("layer_scan", request, pages=len(doc), total=total, paid=paid, ok=bool(pages))
             texts = [t for t, _ in pages or []]
             if pages and ocr_ok(texts):
@@ -9986,7 +10044,7 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                     chapters.append([("h1", "The rest of this book"),
                         ("p", f"This is the free preview: the first {FREE_OCR_PAGES} of {total} pages. "
                               f"The whole book is {price} at epub.ftak.net, converted on the spot.")])
-                data = build_epub(chapters, safe_title, author[:120], elang, cover, italic_runs(doc),
+                data = build_epub(chapters, safe_title, author[:120], elang, cover, scan_italics(doc, ital),
                                   buy=buy if cut else None, pages=pagelist.of_doc(doc, texts))
                 doc.close()
                 return done(data, len(texts), "layer-preview" if cut else "layer")
@@ -10013,9 +10071,9 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                 # ponytail (11-23): a $3/$5 one-book buyer has a checkout, not a key, so their scan stayed raw
                 # Tesseract ("many characters garbled", refund asked, 74-p scan 11-22). Every paid run gets
                 # Drive's free re-read of unsure pages; the AI pass still needs a Library key.
-                drive_raw = {}
+                drive_raw, ital = {}, {}
                 if pages and (paid or elang in RTL_LANGS):
-                    reread_pages(doc, pages, confs, elang, key, every=elang in RTL_LANGS, raw=drive_raw)
+                    reread_pages(doc, pages, confs, elang, key, every=elang in RTL_LANGS, raw=drive_raw, italics=ital)
                 texts = [t for t, _ in pages]
                 if ocr_ok(texts):
                     figs = _scan_figures(doc, pages, pics)
@@ -10031,8 +10089,8 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                         chapters.append([("h1", "The rest of this book"),
                             ("p", f"This is the free preview: the first {FREE_OCR_PAGES} of {total} pages. "
                                   f"The whole book is {price} at epub.ftak.net, converted on the spot.")])
-                    data = build_epub(chapters, safe_title, author[:120], elang, cover, buy=buy if cut else None,
-                                      pages=pagelist.of_doc(doc, texts))
+                    data = build_epub(chapters, safe_title, author[:120], elang, cover, scan_italics(doc, ital),
+                                      buy=buy if cut else None, pages=pagelist.of_doc(doc, texts))
                     doc.close()
                     return done(data, len(texts), "ocr-preview" if cut else ("ocr+fig" if figs else "ocr"))
             # ponytail: calibre still last resort (image-only epub beats error)
