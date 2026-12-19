@@ -4996,6 +4996,11 @@ PAGE_CSS = """
 .laterform input{flex:1;min-width:170px;background:#fff;color:#1b1916;border:1px solid #d3ccbe;border-radius:4px;padding:10px 12px;font:inherit;font-size:16px}
 .laterform button{background:#6b4ce6;color:#fff;border:0;border-radius:4px;padding:10px 16px;font:inherit;font-weight:650;cursor:pointer}
 .hol .laterform{margin:6px auto 2px}.laternote{font-size:14px;margin:4px 0 0}
+.psheet{position:fixed;inset:0;z-index:60;background:rgba(27,25,22,.45);display:flex;align-items:flex-end}
+.psheet>div{background:#fffdf8;color:#1b1916;width:100%;border-radius:14px 14px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom));box-shadow:0 -6px 24px rgba(0,0,0,.18)}
+.psheet h3{margin:0 0 6px;font-size:19px;line-height:1.3}.psheet p{margin:0 0 14px;font-size:15px;color:#5b564d}
+.psheet .pspay{display:block;text-align:center;background:#6b4ce6;color:#fff;border-radius:6px;padding:14px;font-weight:650;font-size:17px;text-decoration:none}
+.psheet .laterslot{text-align:center;margin-top:6px}.psheet .psx{display:block;margin:4px auto 0;background:none;border:0;color:#5b564d;font:inherit;font-size:14px;padding:8px;cursor:pointer}
 .snow{position:fixed;inset:0;pointer-events:none;z-index:50;overflow:hidden}
 .snow i{position:absolute;top:-12px;border-radius:50%;background:#c9d3df;opacity:.85;animation:fall linear infinite}
 @keyframes fall{to{transform:translate3d(var(--dx),105vh,0)}}
@@ -5420,8 +5425,27 @@ document.addEventListener('submit',async e=>{const f=e.target;if(!f.classList.co
  b.disabled=true;const fd=new FormData();fd.append('email',i.value);fd.append('offer',d.dataset.later);let ok=false;
  try{ok=(await fetch('/sendlater'+location.search,{method:'POST',body:fd,headers:{'X-V':V}})).ok}catch(x){}
  n.hidden=false;b.disabled=false;
- if(ok){f.remove();n.textContent='Sent. Open the email on the computer that has your PDF.'}
+ if(ok){f.remove();n.textContent='Sent. Open the email on the computer that has your PDF.';if(d.closest('.psheet'))ev('phonesheet_later',{why:d.dataset.later})}
  else n.textContent='That did not work. Check the address and try again.'});
+// 12-19 (P-phone-checkout-12-20): phones paid 1 of 25 checkout clicks, computers 9 of 37. On a phone Polar folds
+// what you buy behind "Order summary", so the first screen is just a card form. Say it on our page first.
+const SHEET={holiday:'Every book for 12 months, scans included. Paid once, the key comes by email.',
+ shelf:'Any number of books, scans included. Monthly, cancel any time.',
+ onebook:'Your whole book as an EPUB, up to 2,000 pages, scans included. Paid once.',
+ short:'Your whole book as an EPUB, up to 400 pages, scans included. Paid once.',
+ layer:'Your whole scanned book as an EPUB. Paid once.'};
+document.addEventListener('click',e=>{if(!PHONE||e.defaultPrevented||e.button)return;
+ const a=e.target.closest&&e.target.closest('a[href*="/go/"]');if(!a||a.closest('.psheet'))return;
+ const m=a.getAttribute('href').match(/\/go\/([a-z]+)/),o=m&&m[1];if(!SHEET[o])return;
+ e.preventDefault();const pr=(a.textContent.match(/\$\d+(\.\d\d)?/)||[o==='holiday'&&window.HOL?'$'+HOL.price:''])[0],x=document.createElement('div');
+ x.className='psheet';x.setAttribute('role','dialog');x.setAttribute('aria-modal','true');
+ x.innerHTML='<div><h3>'+SHEET[o]+'</h3><p>'+(pr?pr+'. ':'')+'You pay by card on Polar, our checkout. It takes about a minute.</p>'
+  +'<a class="pspay" href="'+a.href.replace(/"/g,'&quot;')+'">Pay now</a>'
+  +'<div class="laterslot" data-later="'+o+'">'+laterBtn().replace('On your phone? Email me this link for later','Or email me this link for my computer')+'</div>'
+  +'<button type="button" class="psx">Not now</button></div>';
+ document.body.appendChild(x);ev('phonesheet_show',{why:o});
+ x.addEventListener('click',f=>{if(f.target===x||f.target.classList.contains('psx')){x.remove();ev('phonesheet_close',{why:o})}
+  else if(f.target.classList.contains('pspay'))ev('phonesheet_pay',{why:o})})});
 function refundNote(x){return '<div style="margin-top:8px;font-size:13px;color:#5b564d">Refund if it’s not right.'+(x||'')+'</div>'}
 function wallHead(t){return '<div style="font-size:15px;color:#5b564d;margin-bottom:4px">'+t+'</div>'}
 function pitchPages(n){multi();const s=short(n),w=window.previewDone?'pages-seen':'pages';
@@ -6501,7 +6525,7 @@ def privacy():
             "Page visits are also counted by Cloudflare Web Analytics, which uses no cookies and does not track you across sites. No accounts, no ad trackers, nothing resold.</p><p><a href='/'>back</a></p>")
 
 BEACONS = {"view", "multi_wall", "pick", "submit", "done", "fail", "pitch", "return", "sample", "lead", "faq", "again",
-           "want_view", "translate_click", "desktop_click", "audio_click", "want_email", "djvu_pick", "kindle_click", "nobuy", "bilingual_click", "koreader_click", "telegram_click", "phoneapp_click", "author_lead", "nav_cta", "holiday_view", "holiday_close", "preview_auto", "later_open", "desktop_yes", "desktop_no"}  # ponytail: want_* = fake doors; kindle (11-16): DropKind sells send-to-Kindle, new-Kindle wave from 11-28
+           "want_view", "translate_click", "desktop_click", "audio_click", "want_email", "djvu_pick", "kindle_click", "nobuy", "bilingual_click", "koreader_click", "telegram_click", "phoneapp_click", "author_lead", "nav_cta", "holiday_view", "holiday_close", "preview_auto", "later_open", "desktop_yes", "desktop_no", "phonesheet_show", "phonesheet_pay", "phonesheet_later", "phonesheet_close"}  # ponytail: want_* = fake doors; kindle (11-16): DropKind sells send-to-Kindle, new-Kindle wave from 11-28
 
 
 @app.get("/api/holiday")

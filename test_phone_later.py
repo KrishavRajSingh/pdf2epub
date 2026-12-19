@@ -147,8 +147,24 @@ def one_upload():
     assert "fd.append('scan_free','1')" in home and "freePart" in home
 
 
+def test_phone_sheet():
+    """12-19 (P-phone-checkout-12-20): phones paid 1 of 25 checkout clicks; a sheet says what you buy before Polar."""
+    c = TestClient(a.app)
+    page = c.get("/", headers=PHONE).text
+    for bit in ("phonesheet_show", "phonesheet_pay", "Or email me this link for my computer", ".psheet{"):
+        assert bit in page, bit
+    assert r"\/go\/([a-z]+)" in page  # the regex survived the Python string
+    for n in ("phonesheet_show", "phonesheet_pay", "phonesheet_later", "phonesheet_close"):
+        assert n in a.BEACONS, n
+        r = c.post("/e", content=json.dumps({"n": n, "v": "phonereader1", "why": "layer"}), headers=PHONE)
+        assert r.status_code in (200, 204), (n, r.status_code)
+    assert sum(1 for x in rows() if x.get("ev") in ("phonesheet_show", "phonesheet_pay")) >= 2, rows()[-4:]
+
+
 if __name__ == "__main__":
     send_later()
     print("ok — phone readers can mail themselves the checkout link")
     one_upload()
     print("ok — a long scan gives its free part on the first upload")
+    test_phone_sheet()
+    print("ok — phones see what they buy before Polar")
