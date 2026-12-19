@@ -679,6 +679,7 @@ def _sharp_page(img: bytes, lang: str) -> str | None:
               "underlining and margin notes. Write each paragraph as one line, with a blank line between "
               "paragraphs. Italic type matters: look for slanted letters, often ship names, book titles, foreign "
               "words and stressed words, and wrap each italic word or phrase in asterisks, like *Centurion*'s. "
+              "Where a printed row of stars or an ornament marks a scene break, write * * * on its own line. "
               "If the page has no printed text, output nothing. Output only the text.")
     # ponytail (Mike 12-19): "put an asterisk around italics" alone marked Wager in 1 of 2 runs; this wording 3 of 3
     # ponytail (12-12, user "8 usd used, how?"): no output cap; that day 1,980 page reads wrote 4.41M tokens
@@ -1019,6 +1020,72 @@ def _ai_reserve(n: int) -> int:
         return n
 
 
+SCENE = "\ue014"  # a printed scene break (stars, an ornament) in a scan's page text: "* * *" in the EPUB
+GAP = "\ue015"  # a wider blank gap between two paragraphs of a scan page: a blank line in the EPUB
+SCENE_LINE = re.compile(r"(?:\*\s*){3}|⁂|[·•]\s*[·•]\s*[·•]")
+GAP_LINE = "[[gap]]"
+GAP_RATIO = 1.4  # Manila Galleon p329: scene break 2.0x the line pitch, the space round a letter 1.56-1.74x
+
+
+def _page_gaps(img: bytes) -> list[str]:
+    """The first line of text after each wider blank gap on a scan page, read by Tesseract (one line each).
+
+    ponytail (Mike 12-19, Manila Galleon p329): "scene breaks / intentional spaces between paragraphs are not
+    picked up ... it can be confusing for a scene to change with no visual indication". Asked to mark them, the
+    AI model was right in 1 run of 2 and once marked a gap that is not there; the page picture is sure."""
+    from PIL import Image
+    im = Image.open(BytesIO(img)).convert("L")
+    w, h = im.size
+    small = im.resize((max(1, w // 4), max(1, h // 4)))
+    sw, sh = small.size
+    bg = sorted(small.getdata())[len(small.getdata()) // 2]
+    ink = small.crop((int(sw * .08), 0, int(sw * .92), sh)).point(lambda v: 255 if v < bg - 60 else 0)
+    prof = list(ink.resize((1, sh), Image.BOX).getdata())
+    rows = [v > 2 for v in prof]  # a row with a few dark pixels in 100
+    lines, k = [], 0
+    while k < sh:
+        if rows[k]:
+            a = k
+            while k < sh and rows[k]:
+                k += 1
+            if k - a >= 2:
+                lines.append((a, k))
+        k += 1
+    if len(lines) < 8:
+        return []
+    steps = sorted(b[0] - a[0] for a, b in zip(lines, lines[1:]))
+    pitch = steps[len(steps) // 2]
+    out = []
+    # not after the first line (a running head) nor before the last (the page number)
+    for n in range(1, len(lines) - 2):
+        if lines[n + 1][0] - lines[n][0] >= GAP_RATIO * pitch:
+            a, b = lines[n + 1]
+            crop = im.crop((0, max(0, a * 4 - 6), w, min(h, b * 4 + 6)))
+            buf = BytesIO()
+            crop.save(buf, "PNG")
+            try:
+                r = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "7"], input=buf.getvalue(),
+                                   capture_output=True, timeout=30)
+                out.append(r.stdout.decode("utf-8", "replace").strip())
+            except Exception:
+                pass
+    return [t for t in out if len(_head_key(t)) >= 4]
+
+
+def _mark_gaps(text: str, firsts: list[str]) -> str:
+    """Put a gap line before each AI paragraph that starts with one of those lines."""
+    if not firsts:
+        return text
+    paras = re.split(r"\n\s*\n", text)
+    keys = [_head_key(" ".join(p.split()[:6]))[:24] for p in paras]
+    for f in firsts:
+        fk = _head_key(" ".join(f.split()[:6]))[:24]
+        best = max(range(1, len(paras)), key=lambda n: SequenceMatcher(None, fk, keys[n][:len(fk)]).ratio(), default=None)
+        if best is not None and SequenceMatcher(None, fk, keys[best][:len(fk)]).ratio() >= .7:
+            paras[best] = GAP_LINE + "\n\n" + paras[best] if not paras[best].startswith(GAP_LINE) else paras[best]
+    return "\n\n".join(paras)
+
+
 def _sharp_norm(text: str) -> str:
     """The AI's page text in Drive's shape, which the scan chapter finder reads: one paragraph per
     line, and a page number apart from its running head ("THE SPECTRE OF RISLIP ABBEY 179" ->
@@ -1026,6 +1093,20 @@ def _sharp_norm(text: str) -> str:
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     out = []
     for k, ln in enumerate(lines):
+        if k in (0, len(lines) - 1):
+            # ponytail (Mike 12-19, Manila Galleon foreword): "[ix]" at a page foot was not taken for a page
+            # number, so "after Anson had effected" and "his reforms" on the next page stayed two paragraphs;
+            # "[375]" and a bare "ix" were dropped and joined. A bracketed folio goes bare here
+            ln = re.sub(r"^[\[(]\s*(\d{1,4}|[ivxlcIVXLC]{1,7})\s*[\])]$", r"\1", ln)
+        if ln == GAP_LINE:
+            out.append(GAP)
+            continue
+        if SCENE_LINE.fullmatch(ln):
+            # ponytail (Mike 12-19, Manila Galleon p329): "scene breaks ... are not picked up ... it can be confusing
+            # for a scene to change with no visual indication". The AI marks the gap; the line had no letters
+            # and was dropped as scan junk
+            out.append(SCENE)
+            continue
         if k in (0, len(lines) - 1) and len(ln) < 80 and not re.search(r"\.\s*\.", ln):
             # ponytail (12-06, Dream Boats foreword): front matter numbers its pages in roman ("viii A
             # FOREWORD"); "viii" tripped the no-lowercase check, so folio + head stayed one line and
@@ -1116,6 +1197,11 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid:
                 t, words = _read_ital(_sharp_page, img, lang)
                 if t and words and italics is not None:
                     italics[i] = words
+                if t:
+                    try:
+                        t = _mark_gaps(t, _page_gaps(img))
+                    except Exception as e:
+                        print(f"gaps: {type(e).__name__}: {str(e)[:80]}", flush=True)
                 if t == "":
                     ai_used.add(i)
                     return ""  # nothing printed here; Drive would read the portrait as letters
@@ -4117,6 +4203,12 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                 continue
             if len(para) <= 30 and _head_key(para) in heads and not entry:
                 continue  # ponytail: Drive OCR puts the footer between the columns ("చందమామ", "జూలై 2004", 11-11)
+            if para in (SCENE, GAP):
+                if cur and cur[-1][0] == "p":  # never twice, never first in a chapter or under a heading
+                    cur.append(("brk", para))
+                elif cur and cur[-1] == ("brk", GAP) and para == SCENE:
+                    cur[-1] = ("brk", SCENE)  # printed stars over a gap: the stars
+                continue
             if not any(c.isalpha() for c in para) and not NUM_DATA.search(para):
                 continue  # ponytail: "|" and "( |" from column rules and picture borders (11-10)
             if latin and len(para) <= 3 and not any(c.isascii() and c.isalpha() for c in para) \
@@ -4722,7 +4814,7 @@ BOOK_CSS = """/* ftak EPUB */
 PROSE_CSS = """/* ftak EPUB: long prose, indented paragraphs */
 p { margin: 0; line-height: 1.3; }
 p + p, p + span + p { text-indent: 1.2em; }
-h1 + p, h2 + p, h3 + p, figure + p, div + p { text-indent: 0; }
+h1 + p, h2 + p, h3 + p, figure + p, div + p, p.brk + p { text-indent: 0; }
 .notes p, p.note, p.tcap { text-indent: 0; }
 .notes p { margin: .3em 0; }
 """
@@ -4863,6 +4955,12 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
                 sid = f"s{len(sections) + 1}"
                 parts.append(f'<h{k[1]} id="{sid}"{tint(t)}>{html.escape(_clean(t))}</h{k[1]}>')
                 sections.append((int(k[1]), _clean(t)[:120], sid))
+            elif k == "brk":
+                nk = next((kk for kk, _ in ch[j + 1:] if kk not in ("fn", "note")), None)
+                if nk == "p" and t == GAP:  # the printed page's blank line, kept by readers that drop empty margins
+                    parts.append('<p class="brk" style="text-indent:0;margin:0">&#160;</p>')
+                elif nk == "p":  # a break before a heading or at the chapter end shows nothing
+                    parts.append('<p class="brk" style="text-align:center;text-indent:0;margin:.8em 0">* * *</p>')
             elif k == "tcap":
                 parts.append(f'<p class="tcap" style="text-align:center;font-size:.9em;margin:1.2em 0 .2em"><b>{prose(i, j, t)}</b></p>')
             else:
