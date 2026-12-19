@@ -4758,7 +4758,7 @@ def _opf_lang(data: bytes, lang: str) -> bytes:
 def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes | None = None,
                italics: list | None = None, buy: tuple | None = None,
                bold: list | None = None, colours: dict | None = None,
-               pages: list | None = None) -> bytes:
+               pages: list | None = None, credit: bool = True) -> bytes:
     book = epub.EpubBook()
     book.set_title(_clean(title)[:120])
     if cover:
@@ -4897,16 +4897,17 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
     book.toc = tuple(top)
     # 12-19 (distribution research): readers pass EPUBs on; 2,800+ books carried no trace of where they came
     # from. One small page after the last chapter (never on the book's pages), not in the contents.
-    credit = epub.EpubHtml(title="About this EPUB", file_name="made-with.xhtml", lang=lang or "en")
-    credit.content = ('<div style="margin-top:30%;text-align:center;font-size:.85em;color:#555">'
+    credit_page = epub.EpubHtml(title="About this EPUB", file_name="made-with.xhtml", lang=lang or "en")
+    credit_page.content = ('<div style="margin-top:30%;text-align:center;font-size:.85em;color:#555">'
                       '<p>This EPUB was made from a PDF with ftak EPUB.</p>'
                       '<p><a href="https://epub.ftak.net/?s=book">epub.ftak.net</a>: PDFs up to 2,000 pages free. '
                       'Scanned books work too.</p></div>')
-    book.add_item(credit)
-    book.add_metadata("DC", "contributor", "ftak EPUB (epub.ftak.net)")
+    if credit:  # paid books (key or one-book purchase) stay clean: the reader paid, no ad in it (user 12-19)
+        book.add_item(credit_page)
+        book.add_metadata("DC", "contributor", "ftak EPUB (epub.ftak.net)")
     book.add_item(epub.EpubNcx())
     book.add_item(epub.EpubNav())
-    book.spine = ["nav"] + items + [credit]
+    book.spine = ["nav"] + items + ([credit_page] if credit else [])
     buf = BytesIO()
     # epub3_pages: ebooklib takes every element with epub:type and an id for a printed page ("page ¹" per note)
     epub.write_epub(buf, book, {"epub3_pages": False})
@@ -10080,7 +10081,8 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                         ("p", f"This is the free preview: the first {FREE_OCR_PAGES} of {total} pages. "
                               f"The whole book is {price} at epub.ftak.net, converted on the spot.")])
                 data = build_epub(chapters, safe_title, author[:120], elang, cover, scan_italics(doc, ital),
-                                  buy=buy if cut else None, pages=pagelist.of_doc(doc, texts))
+                                  buy=buy if cut else None, pages=pagelist.of_doc(doc, texts),
+                                  credit=not (key or book))
                 doc.close()
                 return done(data, len(texts), "layer-preview" if cut else "layer")
             npages = len(doc)  # Drive failed: the old layer, as before (cut to the free part if cut)
@@ -10125,7 +10127,8 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                             ("p", f"This is the free preview: the first {FREE_OCR_PAGES} of {total} pages. "
                                   f"The whole book is {price} at epub.ftak.net, converted on the spot.")])
                     data = build_epub(chapters, safe_title, author[:120], elang, cover, scan_italics(doc, ital),
-                                      buy=buy if cut else None, pages=pagelist.of_doc(doc, texts))
+                                      buy=buy if cut else None, pages=pagelist.of_doc(doc, texts),
+                                  credit=not (key or book))
                     doc.close()
                     return done(data, len(texts), "ocr-preview" if cut else ("ocr+fig" if figs else "ocr"))
             # ponytail: calibre still last resort (image-only epub beats error)
@@ -10162,7 +10165,7 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
 
         data = build_epub(chapters, safe_title, author[:120], doc_lang(doc), text_cover(doc), italic_runs(doc),
                           bold=bold_runs(doc), colours=head_colours(doc),
-                          pages=pagelist.of_doc(doc))
+                          pages=pagelist.of_doc(doc), credit=not (key or book))
         _lint_later(raw, data, ref, npages)
         # ponytail: nothing stored, files die with request — matches their privacy pitch for free
         doc.close()

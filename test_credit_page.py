@@ -20,6 +20,13 @@ def test_credit_page():
     assert "made-with" not in nav
 
 
+def test_paid_book_clean():
+    z = zipfile.ZipFile(io.BytesIO(a.build_epub([[("h1", "Chapter 1"), ("p", "Hello. " * 20)]], "T", "A", credit=False)))
+    assert not any("made-with" in n for n in z.namelist())
+    assert "ftak EPUB" not in z.read([n for n in z.namelist() if n.endswith(".opf")][0]).decode()
+
+
 if __name__ == "__main__":
     test_credit_page()
+    test_paid_book_clean()
     print("ok - credit page last, not in the contents")
