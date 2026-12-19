@@ -5839,7 +5839,7 @@ async function convert(preview){
  try{
   const u=await runJob('/convert'+location.search,fd,{'X-V':V,'X-K':K},(n,s)=>{
    if(s&&s.scan&&!preview)msg.textContent='This is a scanned book. Reading your free __FREEOCR__ pages ('+clock(n)+')...';else
-   if(K&&n>=5){msg.textContent='Converting your book ('+clock(n)+'). Big books take a few minutes. You can close this tab: we will email the book to the address you paid with as soon as it is ready.';return}
+   if(K&&n>=5){msg.textContent='Converting your book ('+clock(n)+'). Big books take a few minutes. You can close this tab: open this page again within 6 hours and it picks up here. If you bought your key, we also email the book to the address you paid with.';return}
    else if(n>=20)msg.textContent='Still converting ('+clock(n)
    +'). Big books and scans take a few minutes. If you close this tab, open epub.ftak.net again within the hour and it picks up'
    +(document.getElementById('email').value?', or use the link I email you.':'.');
@@ -6461,7 +6461,7 @@ if(go)go.onclick=async()=>{{
  go.disabled=true;msg.className='';msg.textContent='Converting... a long scan takes a few minutes.';
  const fd=new FormData();fd.append('f',f);
  try{{const u=await runJob('/convert?paid='+encodeURIComponent({json.dumps(cid)}),fd,{{'X-V':V}},
-   n=>{{if(n>=5)msg.textContent='Converting your book ('+clock(n)+'). Big books take a few minutes. You can close this tab: we will email the book to the address you paid with as soon as it is ready.'}});
+   n=>{{if(n>=5)msg.textContent='Converting your book ('+clock(n)+'). Big books take a few minutes. You can close this tab: open this page again within 6 hours and it picks up here. If you bought your key, we also email the book to the address you paid with.'}});
   const a=document.createElement('a');a.href=u;
   a.download=(f.name||'book').replace(/\.pdf$/i,'')+'.epub';a.click();
   msg.className='ok';msg.textContent='Done. EPUB downloaded.';try{{localStorage.removeItem('onebook')}}catch(e){{}}}}

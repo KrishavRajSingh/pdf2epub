@@ -138,7 +138,8 @@ def main():
         # --- the page: silent re-send, paid "close this tab", the free mail ask
         land = c.get("/").text
         assert "'X-Retry-Of':j" in land and "function mailAsk(" in land, "page retry / mail ask missing"
-        assert "You can close this tab: we will email the book to the address you paid with" in land
+        # davehasl19 12-20: a gift (manual) key has no paid-with address, so the page also says it picks up here
+        assert "You can close this tab: open this page again within 6 hours and it picks up here. If you bought your key, we also email" in land
         assert "--timeout-worker-healthcheck 120" in (Path(__file__).parent / "Dockerfile").read_text()
     finally:
         (a.JOB_DIR, a.RESEND_KEY, a._mail_link, a._send_mail, a._order_email, a.SHELF_KEYS) = real
