@@ -5284,6 +5284,8 @@ __ALT__
     <figcaption>u/Unidentified_Snail on Reddit, after a 1,058-page history book with 2,800 notes</figcaption></figure>
   <figure class="q2"><blockquote>&ldquo;This is a truly excellent conversion! &hellip; The OCR / logic is top notch.&rdquo;</blockquote>
     <figcaption>Mike, US, a Holiday pass buyer, after a 520-page scanned novel</figcaption></figure>
+  <figure class="q2"><blockquote>&ldquo;Using eg Calibre &hellip; with mostly pretty horrific results. Your service was pretty good compared with previous options!!&rdquo;</blockquote>
+    <figcaption>A reader in Sweden, after a 440-page scanned novel long out of print</figcaption></figure>
   <figure class="q2"><blockquote>&ldquo;My 320-page book with 150+ pictures came out at 23&nbsp;MB with no embedded fonts and went straight into Draft2Digital.&rdquo;</blockquote>
     <figcaption>A self-published author, whose own Pages export was over 100&nbsp;MB</figcaption></figure>
   <figure class="q2"><blockquote>&ldquo;So far I&rsquo;ve been really impressed. I have a huge collection of old PDFs that are clamouring to make the transition to the age of the tiny e-reader.&rdquo;</blockquote>
