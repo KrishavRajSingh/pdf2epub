@@ -5554,7 +5554,8 @@ __ALT__
   </form>
   <!-- ponytail: Fazier free launch requires this badge on the homepage (12-13); removing it can delist us -->
   <p style="margin-top:10px"><a href="https://fazier.com" target="_blank" rel="noopener"><img src="https://fazier.com/api/v1//public/badges/launch_badges.svg?badge_type=launched&theme=light" width="120" alt="Fazier badge" loading="lazy"></a>
-  <a href="https://launchorbit.co" target="_blank" rel="noopener noreferrer"><img src="https://launchorbit.co/api/badge?theme=dark&v=10" alt="Featured on Launch Orbit" width="120" height="32" loading="lazy"></a></p>
+  <a href="https://launchorbit.co" target="_blank" rel="noopener noreferrer"><img src="https://launchorbit.co/api/badge?theme=dark&v=10" alt="Featured on Launch Orbit" width="120" height="32" loading="lazy"></a>
+  <a href="https://startupfa.me/s/ftak-epub?utm_source=epub.ftak.net" target="_blank" rel="noopener"><img src="https://startupfa.me/badges/featured-badge-small.webp" alt="ftak EPUB - Featured on Startup Fame" width="140" height="22" loading="lazy"></a></p>
 </footer>
 </div><script>
 __TRACK__const drop=document.getElementById('drop'),fi=document.getElementById('file'),

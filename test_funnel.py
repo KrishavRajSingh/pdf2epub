@@ -787,6 +787,7 @@ def test_fazier_badge_on_home():
     home = TestClient(A.app).get("/").text
     assert "fazier.com/api/v1//public/badges/launch_badges.svg" in home
     assert 'href="https://launchorbit.co"' in home and "launchorbit.co/api/badge" in home  # free launch needs it (12-20)
+    assert "startupfa.me/s/ftak-epub" in home  # Startup Fame free Verified plan needs it (12-20)
 
 
 def test_paid_source_from_last_click(tmp_path=None):
