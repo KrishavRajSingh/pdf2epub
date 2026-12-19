@@ -5194,6 +5194,16 @@ async function runJob(url,fd,hdr,tick){
  try{return await pollJob(j,tick)}
  catch(e){if(e.status===503&&/restarted/.test(e.message)&&!(hdr&&hdr['X-Retry-Of'])){ev('job_resend');
   return runJob(url,fd,Object.assign({},hdr||{},{'X-Retry-Of':j}),tick)}throw e}}
+// ponytail (12-20, anotherlevl, paid): the finished EPUB used to save itself into Downloads, which "raises
+// security red flags". now it waits in the tab as a blob and a Download button saves it. batch keeps auto-save
+async function dlReady(u,name,anchor){let h=u;
+ if(!/^blob:/.test(u)){try{const r=await fetch(u);if(r.ok)h=URL.createObjectURL(await r.blob())}catch(e){}}
+ let a=document.getElementById('dlbtn');if(a)a.remove();
+ a=document.createElement('a');a.id='dlbtn';a.href=h;a.download=name;a.textContent='Download '+name;
+ a.style.cssText='display:inline-block;margin:12px 8px 0 0;background:#6b4ce6;color:#fff;border:0;border-radius:4px;'
+  +'padding:12px 18px;font:inherit;font-weight:650;cursor:pointer;text-decoration:none;word-break:break-word';
+ a.onclick=()=>ev('dl_click');(anchor||document.getElementById('msg')).after(a);
+ try{a.scrollIntoView({behavior:'smooth',block:'center'})}catch(e){}return h}
 // ponytail (12-12, user: "say it's running in the background and mail the book"): a free book still
 // converting after a minute offers to mail it; a paid one is mailed to the buyer anyway
 function mailAsk(show){let d=document.getElementById('mailask');
@@ -5816,8 +5826,8 @@ let PN='__FREEOCR__';
 (async()=>{const p=pendingJob();if(!p)return;
  msg.className='';msg.textContent='Picking up '+p.name+' where you left it...';go.disabled=true;
  try{const u=await pollJob(p.j,n=>{msg.textContent='Still converting '+p.name+' ('+clock(n)+')...'});
-  const a=document.createElement('a');a.href=u;a.download=p.name.replace(/\.pdf$/i,'')+'.epub';a.click();ev('done',{why:'resume'});
-  msg.className='ok';msg.textContent='Done. '+p.name.replace(/\.pdf$/i,'')+'.epub downloaded.'}
+  await dlReady(u,p.name.replace(/\.pdf$/i,'')+'.epub');ev('done',{why:'resume'});
+  msg.className='ok';msg.textContent='Done. '+p.name.replace(/\.pdf$/i,'')+'.epub is ready.'}
  catch(e){msg.className='err';if(e.status===502)msg.textContent='That conversion is gone (over an hour old). Upload it again.';else msg.innerHTML=failHtml(e)}
  go.disabled=false})();
 function freePart(kind,n,f){window.capKind=kind;window.capPages=n;window.capName=(f&&f.name)||'book';
@@ -5826,7 +5836,7 @@ async function convert(preview){
  const f=fi.files[0];
  if(!f){msg.className='err';msg.textContent='Choose a PDF first.';return}
  if(djvuDoor())return;
- msg.className='';msg.textContent=preview?'Reading the first '+PN+' pages...':'Converting...';go.disabled=true;
+ msg.className='';msg.textContent=preview?'Reading the first '+PN+' pages...':'Converting...';go.disabled=true;{const d=document.getElementById('dlbtn');if(d)d.remove()}
  ev('submit',preview?{why:'preview'}:{});
  const fd=new FormData();fd.append('f',f);
  fd.append('title',document.getElementById('title').value);
@@ -5845,10 +5855,10 @@ async function convert(preview){
    +(document.getElementById('email').value?', or use the link I email you.':'.');
    if(n>=60&&!K)mailAsk(true)});
   mailAsk(false);
-  const a=document.createElement('a');a.href=u;window.lastEpub=u;window.lastName=(f.name||'book.pdf');
-  a.download=(f.name||'book').replace(/\.pdf$/i,'')+'.epub';a.click();ev('done');showNext();
-  msg.className='ok';msg.textContent=preview?'Done. The preview EPUB has the first '+PN+' pages.':'Done. EPUB downloaded.'
-  if(window.FREE&&!preview){window.FREE='';msg.innerHTML='Done. The whole book is downloaded, that one was on us.<br>'
+  window.lastName=(f.name||'book.pdf');
+  window.lastEpub=await dlReady(u,(f.name||'book').replace(/\.pdf$/i,'')+'.epub');ev('done');showNext();
+  msg.className='ok';msg.textContent=preview?'Done. The preview EPUB has the first '+PN+' pages.':'Done. Your EPUB is ready.'
+  if(window.FREE&&!preview){window.FREE='';msg.innerHTML='Done. The whole book is ready, that one was on us.<br>'
    +'<span style="font-size:14px">More books coming? <a href="/go/batch?why=freebook-done&v='+V+'">$10 for 30 days, unlimited books</a>'
    +' or <a href="/go/onebook?why=freebook-done&v='+V+'">$5 for the next one</a>.</span>';ev('free_done')}
   const lc=(window.lastCap||'').split(':');
@@ -5882,8 +5892,8 @@ smp.onclick=async()=>{
   fd.append('title','Sample Book');fd.append('email',document.getElementById('email').value);
   const r=await fetch('/convert'+location.search,{method:'POST',body:fd,headers:{'X-V':V,'X-K':K}});
   if(!r.ok){const t=await r.text();throw new Error(r.status+': '+t.slice(0,140))}
-  const blob=await r.blob(),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='sample.epub';a.click();
-  msg.className='ok';msg.textContent='Done. Open sample.epub and check the chapter list.'}
+  await dlReady(URL.createObjectURL(await r.blob()),'sample.epub');
+  msg.className='ok';msg.textContent='Done. Download sample.epub, open it and check the chapter list.'}
  catch(e){msg.className='err';msg.innerHTML=failHtml(e)}
  smp.disabled=false;go.disabled=false};
 fetch('/stats').then(r=>r.json()).then(s=>{const el=document.getElementById('st');
@@ -6462,9 +6472,8 @@ if(go)go.onclick=async()=>{{
  const fd=new FormData();fd.append('f',f);
  try{{const u=await runJob('/convert?paid='+encodeURIComponent({json.dumps(cid)}),fd,{{'X-V':V}},
    n=>{{if(n>=5)msg.textContent='Converting your book ('+clock(n)+'). Big books take a few minutes. You can close this tab: open this page again within 6 hours and it picks up here. If you bought your key, we also email the book to the address you paid with.'}});
-  const a=document.createElement('a');a.href=u;
-  a.download=(f.name||'book').replace(/\.pdf$/i,'')+'.epub';a.click();
-  msg.className='ok';msg.textContent='Done. EPUB downloaded.';try{{localStorage.removeItem('onebook')}}catch(e){{}}}}
+  await dlReady(u,(f.name||'book').replace(/\.pdf$/i,'')+'.epub');
+  msg.className='ok';msg.textContent='Done. Your EPUB is ready.';try{{localStorage.removeItem('onebook')}}catch(e){{}}}}
  catch(e){{msg.className='err';msg.innerHTML=failHtml(e)}}
  go.disabled=false}};
 </script></body></html>""")
