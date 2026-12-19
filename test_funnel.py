@@ -47,7 +47,7 @@ def main():
                     data={"title": "Sample Book", "email": "t@example.com"})
     assert r.status_code == 200, (r.status_code, r.text[:200])
     z = zipfile.ZipFile(__import__("io").BytesIO(r.content))
-    html = "".join(z.read(n).decode("utf-8", "replace") for n in z.namelist() if n.endswith(".xhtml"))
+    html = "".join(z.read(n).decode("utf-8", "replace") for n in z.namelist() if n.endswith(".xhtml") and "made-with" not in n)
 
     assert "<h1>Chapter One</h1>" in html, "chapter heading missing"
     assert "<h1>Chapter Two</h1>" in html, "second chapter heading missing"
@@ -70,7 +70,7 @@ def main():
     r = client.post("/scan", files=[("files", ("p1.png", png, "image/png"))], data={"title": "Scan"})
     assert r.status_code == 200, (r.status_code, r.text[:300])
     z2 = zipfile.ZipFile(__import__("io").BytesIO(r.content))
-    h2 = "".join(z2.read(n).decode("utf-8", "replace") for n in z2.namelist() if n.endswith(".xhtml"))
+    h2 = "".join(z2.read(n).decode("utf-8", "replace") for n in z2.namelist() if n.endswith(".xhtml") and "made-with" not in n)
     assert "Chapter 1" in h2, f"scan heading missing: {h2[:300]}"
     assert "quick brown fox" in h2.lower(), "scan text missing"
 
@@ -204,7 +204,7 @@ def main():
     pv = client.post("/convert", files={"f": ("b.pdf", braw, "application/pdf")}, data={"preview": "1"})
     assert pv.status_code == 200, pv.text[:200]
     zv = zipfile.ZipFile(__import__("io").BytesIO(pv.content))
-    hv = "".join(zv.read(n).decode("utf-8", "replace") for n in zv.namelist() if n.endswith(".xhtml"))
+    hv = "".join(zv.read(n).decode("utf-8", "replace") for n in zv.namelist() if n.endswith(".xhtml") and "made-with" not in n)
     assert "page 149" in hv and "page 150" not in hv, "page preview is not the first 150 pages"
     assert "the first 150 of 600 pages" in hv, "page preview does not sell the rest"
     # one upload (11-08): the preview answer says it was cut, so the page pitches $5 without re-sending the file
@@ -273,7 +273,7 @@ def main():
     pdf2epub.ocr_doc = real_ocr
     assert sc.status_code == 200, f"paid 181-page scan refused: {sc.status_code} {sc.text[:160]}"
     zs = zipfile.ZipFile(__import__("io").BytesIO(sc.content))
-    assert any("ordinary prose" in zs.read(n).decode("utf-8", "replace") for n in zs.namelist() if n.endswith(".xhtml")), \
+    assert any("ordinary prose" in zs.read(n).decode("utf-8", "replace") for n in zs.namelist() if n.endswith(".xhtml") and "made-with" not in n), \
         "paid long scan skipped OCR (image-only fallback)"
     assert pdf2epub.PAID_OCR_MAX_PAGES >= 600, "paid OCR cap dropped below 600 pages"
     # same checkout must not mint a second key on a page refresh
@@ -361,7 +361,7 @@ def main():
     prev = scan(d={"preview": "1"})
     assert prev.status_code == 200, prev.text[:200]
     zp = zipfile.ZipFile(__import__("io").BytesIO(prev.content))
-    hp = "".join(zp.read(n).decode("utf-8", "replace") for n in zp.namelist() if n.endswith(".xhtml"))
+    hp = "".join(zp.read(n).decode("utf-8", "replace") for n in zp.namelist() if n.endswith(".xhtml") and "made-with" not in n)
     assert "The rest of this book" in hp and "Chapter 2" in hp and "Chapter 4" not in hp, "preview is not the first pages"
     short = client.post("/convert", files={"f": ("s.pdf", make_scan(2), "application/pdf")})
     assert short.status_code == 200, "a scan under the free OCR pages must stay free"
@@ -370,7 +370,7 @@ def main():
     full = scan(f"?paid={scid}")
     assert full.status_code == 200, full.text[:200]
     zf = zipfile.ZipFile(__import__("io").BytesIO(full.content))
-    hf = "".join(zf.read(n).decode("utf-8", "replace") for n in zf.namelist() if n.endswith(".xhtml"))
+    hf = "".join(zf.read(n).decode("utf-8", "replace") for n in zf.namelist() if n.endswith(".xhtml") and "made-with" not in n)
     assert "Chapter 4" in hf and "The rest of this book" not in hf, "paid scan did not read every page"
     pdf2epub.paid_checkout = real_paid
     pdf2epub.FREE_OCR_PAGES = 20
