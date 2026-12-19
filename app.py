@@ -2241,6 +2241,7 @@ def _exhibit_boxes(page, img: bytes | None = None) -> list:
     out = []
     for y0, y1, x0, x1 in merged:
         rule = y1 - y0 <= 3 and x1 - x0 >= 0.85 * cw  # one thin rule the width of the column
+        ry0, ry1 = y0, y1  # the runs themselves, before the box takes in the lines around them
         grew = True
         while grew:  # the formula's or table's own lines above and below the runs
             grew = False
@@ -2258,6 +2259,18 @@ def _exhibit_boxes(page, img: bytes | None = None) -> list:
             # (davehasl19 12-19, Futures Unlimited) a story's title ruled off from its byline: "THREE LINES OF /
             # OLD FRENCH / by A. MERRITT" went into a picture and the story lost its title and contents entry.
             # A fraction or a table under one rule has figures or signs; a heading has words only
+            continue
+        above = [l for l in inside if l["y1"] <= ry0 + 1]  # the number "2" is too short for said
+        below = [l for l in said if l["y0"] >= ry1 - 1]
+        if ry1 - ry0 <= lh and above and len(above) <= 6 and not any(ry0 < (l["y0"] + l["y1"]) / 2 < ry1 for l in said) \
+                and all(len(" ".join(w[4] for w in l["words"])) <= 40 for l in above) \
+                and not any(re.search(r"[=$%+/<>]", w[4]) for l in inside for w in l["words"]) \
+                and all(len(l["words"]) >= 4 and sum(w[4].strip(".,;:()'\"\u2018\u2019\u201c\u201d\u2014-").isalpha()
+                                                     for w in l["words"]) >= 0.6 * len(l["words"]) for l in below):
+            # (anotherlevl 12-19, Time Tunnel, a browned 1964 paperback) each chapter opens on a big "2" over a
+            # double rule half the column wide, then the chapter's first lines. The box took in the number, the
+            # rules and three lines of prose: a picture mid-chapter and those lines twice. A table or a fraction
+            # has figures or signs, or short cells under its rule; a chapter opener has prose there
             continue
         if sum(not re.match(r"exhibit\b", " ".join(w[4] for w in l["words"]), re.I) for l in inside) < 2:
             continue  # an exhibit's title bar alone: its table is text, or it goes on over the page
@@ -2514,6 +2527,29 @@ def scan_cover(doc, texts: list, figs: dict | None = None) -> bytes | None:
         return _jpeg(doc[0].get_pixmap(dpi=SCAN_FIG_DPI))
     except Exception:
         return None
+
+
+def scan_title_pages(doc, texts: list, figs: dict, title: str) -> None:
+    """Front pages that only set the book's title (title page, half-title) as pictures of the page, their
+    words dropped (texts/figs edited in place).
+
+    ponytail (anotherlevl 12-19, Time Tunnel): the title page is lettering and a rule with the publisher's
+    mark; read as text it was three loose lines ("TIME TUNNEL", "MURRAY LEINSTER", "PYRAMID BOOKS") and the
+    reader saw the title page gone. A page with prose or a list on it stays text."""
+    key = _squash(title)
+    if len(key) < 4 or len(doc) < 20:
+        return
+    for i in range(1, min(len(texts), 12)):
+        paras = _page_paras(texts[i])
+        if not paras or i in figs or sum(len(q.split()) for q in paras) > 30 or any(len(q) > 40 for q in paras):
+            continue
+        if key not in _squash(" ".join(paras)):
+            continue
+        try:
+            figs[i] = [_fig_bytes(doc[i].get_pixmap(dpi=SCAN_FIG_DPI))]
+        except Exception:
+            continue
+        texts[i] = ""
 
 
 def text_cover(doc) -> bytes | None:
@@ -3882,6 +3918,47 @@ def _split_spreads(pages: list[str]):
     return (out, owner) if cut >= max(3, len(pages) // 3) else (pages, list(range(len(pages))))
 
 
+def _numeral_chapters(pages: list[str]) -> dict:
+    """{page: chapter number} for a book whose chapters open on their number alone ("2" over the prose).
+
+    ponytail (anotherlevl 12-19, Time Tunnel, 1964 paperback): no chapter has a title, only a big "2" over a
+    rule. A lone number is dropped as a page number, so the book had no chapters and the novel ran on under
+    the title page and the copyright lines. A page number sits over a running head or counts up page by page;
+    chapter numbers go 2, 3, 4 a few pages apart, with prose right under them. The reader missed the "1" on
+    the first opener: when the run starts at 2, the last page before it that starts on prose with no head
+    while the pages after it carry heads is chapter 1."""
+    cands = []
+    for i, txt in enumerate(pages):
+        paras = _page_paras(txt)
+        if not paras or not re.fullmatch(r"\d{1,2}", paras[0]):
+            continue
+        rest = [q for q in paras[1:] if len(q) > 2]  # a speck read as "1"
+        if rest and len(rest[0].split()) >= 8:
+            cands.append((i, int(paras[0])))
+    best = []
+    for s in range(len(cands)):
+        run = [cands[s]]
+        for c in cands[s + 1:]:
+            if c[1] == run[-1][1] + 1 and c[0] - run[-1][0] >= 3:
+                run.append(c)
+        if len(run) > len(best):
+            best = run
+    if len(best) < 3 or best[0][1] > 2:
+        return {}
+    out = dict(best)
+    if best[0][1] == 2:
+        first = best[0][0]
+        starts = [_page_paras(t)[:1] for t in pages]
+        prose = lambda k: bool(starts[k]) and len(starts[k][0].split()) >= 8 and starts[k][0][:1].isupper()
+        for k in range(first - 1, max(-1, first - 60), -1):
+            if prose(k):
+                between = range(k + 1, first)
+                if len(between) >= 2 and sum(bool(starts[m]) and len(starts[m][0]) <= 40 for m in between) >= 0.6 * len(between):
+                    out[k] = 1
+                break
+    return out
+
+
 def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None = None, subs: dict | None = None):
     """Tesseract text -> same (kind, text) rows the text path emits. toc: {page index: title}
     from the PDF's own bookmarks, used as chapter breaks when present; subs: {page index: [title]} its
@@ -3956,6 +4033,8 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
     _HY.seen = Counter()
     pages = _drop_signatures(pages)
     heads = _running_heads(pages)
+    numchaps = _numeral_chapters(pages) if not toc else {}
+    front_end = min(numchaps, default=-1)  # pages before chapter 1: cover lines, blurbs, title and copyright
     folios = {i: int(q) for i, txt in enumerate(pages) for q in _page_paras(txt)[-1:] if re.fullmatch(r"\d{1,4}", q)}
     chapter_heads = _chapter_heads(pages)
     contents = _contents_keys(pages)
@@ -4027,6 +4106,13 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                     if len(head) >= 8 and any(k.startswith(head) and k != head and both.startswith(k[:len(k) - 2]) for k in keys):
                         paras[j:j + 2] = [a + " " + b]
                 j += 1
+        if i in numchaps:
+            flush()
+            cur.append(("h1", str(numchaps[i])))
+            head_page, open_title = i, str(numchaps[i])
+            titles.append(open_title)
+            if paras and paras[0] == str(numchaps[i]):
+                paras = paras[1:]
         if i in openers and not isinstance(toc, DeepToc):  # (Snail 12-18) not "PART I was translated by ..."
             # (K L 12-13, Essentials of Treasury Management) each chapter opens on "CHAPTER 14" / "Cash Flow
             # Forecasting" over its own list of sections, which made a chapter of every section line while the
@@ -4316,6 +4402,8 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                 # starts none, nor does an "Other books by" page ("DRY WATER"), and a heading never
                 # opens with a quote mark.
                 head = False
+            if head and i < front_end:
+                head = False  # a numbered book's front pages ("THE SCIENTIST", "PYRAMID BOOKS") open no chapter
             placed += 1
             if head and (len(text) < 120 or re.match(r"(chapter|part|appendix)\b.{0,8}: ", text, re.I) and len(text) < 200) and not (toc and cur and cur[-1] == ("h1", toc.get(i))):
                 if cur and head_page == i and all(k == "h1" for k, _ in cur):
@@ -4858,11 +4946,15 @@ def _opf_lang(data: bytes, lang: str) -> bytes:
 def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes | None = None,
                italics: list | None = None, buy: tuple | None = None,
                bold: list | None = None, colours: dict | None = None,
-               pages: list | None = None, credit: bool = True) -> bytes:
+               pages: list | None = None, credit: bool = True, cover_page: bool = False) -> bytes:
     book = epub.EpubBook()
     book.set_title(_clean(title)[:120])
     if cover:
-        book.set_cover("cover.jpg", cover, create_page=False)  # the library and Kindle home show it
+        # the library and Kindle home show it. (anotherlevl 12-19, Time Tunnel) a scan's cover is a page of the book
+        # too: with the picture only on the shelf, the book opened on the blurb and the reader saw the cover gone
+        book.set_cover("cover.jpg", cover, create_page=cover_page)
+        if cover_page:
+            book.get_item_with_id("cover").is_linear = True  # ebooklib marks it skippable; readers then hide it
     if author:
         book.add_author(_clean(author)[:120])
     book.set_language(lang)  # ponytail: a Kindle picks the font and hyphenation by this
@@ -5013,7 +5105,7 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
         book.add_metadata("DC", "contributor", "ftak EPUB (epub.ftak.net)")
     book.add_item(epub.EpubNcx())
     book.add_item(epub.EpubNav())
-    book.spine = ["nav"] + items + ([credit_page] if credit else [])
+    book.spine = (["cover"] if cover and cover_page else []) + ["nav"] + items + ([credit_page] if credit else [])
     buf = BytesIO()
     # epub3_pages: ebooklib takes every element with epub:type and an id for a printed page ("page ¹" per note)
     epub.write_epub(buf, book, {"epub3_pages": False})
@@ -10179,6 +10271,7 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
             if pages and ocr_ok(texts):
                 figs = _scan_figures(doc, pages, pics)
                 cover = scan_cover(doc, texts, figs)
+                scan_title_pages(doc, texts, figs, safe_title)
                 texts = _place_pics(doc, _exhibits(doc, texts, figs, pics, thumbs), figs, pics)
                 chapters = ocr_chapters(texts, figs, pdf_toc(doc), pdf_subs(doc))
                 if cut:
@@ -10186,7 +10279,7 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                     chapters.append([("h1", "The rest of this book"),
                         ("p", f"This is the free preview: the first {FREE_OCR_PAGES} of {total} pages. "
                               f"The whole book is {price} at epub.ftak.net, converted on the spot.")])
-                data = build_epub(chapters, safe_title, author[:120], elang, cover, scan_italics(doc, ital),
+                data = build_epub(chapters, safe_title, author[:120], elang, cover, scan_italics(doc, ital), cover_page=True,
                                   buy=buy if cut else None, pages=pagelist.of_doc(doc, texts),
                                   credit=not (key or book))
                 doc.close()
@@ -10221,6 +10314,7 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                 if ocr_ok(texts):
                     figs = _scan_figures(doc, pages, pics)
                     cover = scan_cover(doc, texts, figs)
+                    scan_title_pages(doc, texts, figs, safe_title)
                     chapters = arabic_chapters(texts, drive_raw, figs) if elang in RTL_LANGS \
                         else ocr_chapters(texts, figs, pdf_toc(doc), pdf_subs(doc))
                     weak = weak_pages(pages, confs)
@@ -10232,7 +10326,7 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                         chapters.append([("h1", "The rest of this book"),
                             ("p", f"This is the free preview: the first {FREE_OCR_PAGES} of {total} pages. "
                                   f"The whole book is {price} at epub.ftak.net, converted on the spot.")])
-                    data = build_epub(chapters, safe_title, author[:120], elang, cover, scan_italics(doc, ital),
+                    data = build_epub(chapters, safe_title, author[:120], elang, cover, scan_italics(doc, ital), cover_page=True,
                                       buy=buy if cut else None, pages=pagelist.of_doc(doc, texts),
                                   credit=not (key or book))
                     doc.close()
