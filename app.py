@@ -2055,7 +2055,17 @@ def _exhibit_boxes(page, img: bytes | None = None) -> list:
         im = Image.frombytes("L", (pm.width, pm.height), pm.samples)
     W, H = im.size
     px = im.tobytes()
-    dark = rb"[\x00-\x8c]{%d,}"
+    # (davehasl19 12-19, Futures Unlimited) a browned paperback scan's paper is grey 140, as dark as the
+    # old fixed cut (0x8c): blank paper made "rules" and the contents page, the acknowledgments and a page of
+    # prose went into pictures, so the stories lost their contents entries. Ink is dark next to its own paper
+    hist = im.histogram()
+    paper, seen = 255, 0
+    for v in range(256):
+        seen += hist[v]
+        if seen >= 0.75 * W * H:
+            paper = v
+            break
+    dark = rb"[\x00-%s]{%%d,}" % re.escape(bytes([max(0x30, min(0x8c, paper - 45))]))
     segs = []  # (y0, y1, x0, x1) in points
     hrun = re.compile(dark % max(40, int(0.12 * cw * s)))
     for y in range(H):
@@ -2089,6 +2099,7 @@ def _exhibit_boxes(page, img: bytes | None = None) -> list:
             merged.append(b)
     out = []
     for y0, y1, x0, x1 in merged:
+        rule = y1 - y0 <= 3 and x1 - x0 >= 0.85 * cw  # one thin rule the width of the column
         grew = True
         while grew:  # the formula's or table's own lines above and below the runs
             grew = False
@@ -2101,6 +2112,12 @@ def _exhibit_boxes(page, img: bytes | None = None) -> list:
         inside = [l for l in ls if l["y0"] >= y0 - 1 and l["y1"] <= y1 + 1]
         if sum(map(prose, inside)) * 3 > len(inside) or y1 - y0 < lh * 1.5:
             continue  # a rule between paragraphs, or a box around prose (reads fine as text)
+        said = [l for l in inside if len("".join(w[4] for w in l["words"])) > 2]  # not a speck read as "%"
+        if rule and len(said) <= 4 and not any(re.search(r"[\d=$%+/<>]", w[4]) for l in said for w in l["words"]):
+            # (davehasl19 12-19, Futures Unlimited) a story's title ruled off from its byline: "THREE LINES OF /
+            # OLD FRENCH / by A. MERRITT" went into a picture and the story lost its title and contents entry.
+            # A fraction or a table under one rule has figures or signs; a heading has words only
+            continue
         if sum(not re.match(r"exhibit\b", " ".join(w[4] for w in l["words"]), re.I) for l in inside) < 2:
             continue  # an exhibit's title bar alone: its table is text, or it goes on over the page
         x0 = min([x0, cx0] + [l["x0"] for l in inside])
@@ -2483,6 +2500,9 @@ def _same_title(para: str, title: str) -> bool:
     if not HEAD_WORD.match(para.strip()):  # "CHAPTER 2" keeps its number
         para = re.sub(r"^\s*[\dIVXL]{1,4}\s+|\s+[\dIVXL]{1,4}\s*$", "", para)  # "... 'OILY EYES' II" (= 11)
         para = re.sub(r"^\d+|\d+$", "", para.strip())
+        # (davehasl19 12-19, Futures Unlimited) "Three Lines of Old French e 11": the dot before the page
+        # number read as a letter; that letter stuck to the title and each such page opened the story again
+        para = re.sub(r"\s+[a-z\W]\s*$", "", para.strip())
     a, b = _squash(para), _squash(title)
     if len(a) < 5 or not b:
         return False
@@ -2493,7 +2513,9 @@ def _same_title(para: str, title: str) -> bool:
     if re.match(sec, title) and not HEAD_WORD.match(title.strip()):
         b = _squash(re.sub(sec, "", title))
         a = _squash(re.sub(sec, "", para)) or a  # "III. Published Sources" over each bibliography page
-    return b.startswith(a) or b.startswith(a[1:]) and len(a) > 6
+    # one letter misread in a long head ("Three Lines of Ola French") is still that head
+    return b.startswith(a) or b.startswith(a[1:]) and len(a) > 6 \
+        or len(a) >= 12 and len(a) == len(b) and sum(x != y for x, y in zip(a, b)) <= 1
 
 
 IMPRINT = re.compile(r"\bISBN\b|\b10 9 8 7 6 5 4 3 2 1\b|\b1 2 3 4 5 6 7 8 9 10\b")
@@ -2732,6 +2754,12 @@ def _contents_entries(pages: list[str], bylines: list | None = None) -> list:
         # story opened no chapter. A CAPS title before a mixed-case author is the entry
         m = re.fullmatch(r"(.+?),\s+([^,]*[a-z][^,]*)", body)
         if m and m.group(1).upper() == m.group(1) and any(c.isalpha() for c in m.group(1)):
+            body = m.group(1).strip()
+        # (davehasl19 12-19, Futures Unlimited) "THE CALLISTAN MENACE by Isaac Asimov": the byline under the
+        # title was joined onto it (Drive also put two bylines after one title), and the stories whose opener
+        # sets the title over two lines opened no chapter. A CAPS title before a mixed-case "by" is the entry
+        m = re.fullmatch(r"(.+?)\s+by\s+(.*[a-z].*)", body)
+        if m and m.group(1).upper() == m.group(1) and sum(c.isalpha() for c in m.group(1)) >= 3:
             body = m.group(1).strip()
         if len(_squash(body)) >= 3 and all(_squash(body) != k for k, _ in got):
             got.append((_squash(body), body))
