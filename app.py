@@ -4895,9 +4895,18 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
             group[:] = [x for x in group if x is not c]
             top.append((epub.Section(_clean(name)[:120], href=f"ch{i+1}.xhtml"), group))
     book.toc = tuple(top)
+    # 12-19 (distribution research): readers pass EPUBs on; 2,800+ books carried no trace of where they came
+    # from. One small page after the last chapter (never on the book's pages), not in the contents.
+    credit = epub.EpubHtml(title="About this EPUB", file_name="made-with.xhtml", lang=lang or "en")
+    credit.content = ('<div style="margin-top:30%;text-align:center;font-size:.85em;color:#555">'
+                      '<p>This EPUB was made from a PDF with ftak EPUB.</p>'
+                      '<p><a href="https://epub.ftak.net/?s=book">epub.ftak.net</a>: PDFs up to 2,000 pages free. '
+                      'Scanned books work too.</p></div>')
+    book.add_item(credit)
+    book.add_metadata("DC", "contributor", "ftak EPUB (epub.ftak.net)")
     book.add_item(epub.EpubNcx())
     book.add_item(epub.EpubNav())
-    book.spine = ["nav"] + items
+    book.spine = ["nav"] + items + [credit]
     buf = BytesIO()
     # epub3_pages: ebooklib takes every element with epub:type and an id for a printed page ("page ¹" per note)
     epub.write_epub(buf, book, {"epub3_pages": False})
