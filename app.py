@@ -1022,6 +1022,29 @@ def _ai_reserve(n: int) -> int:
 
 SCENE = "\ue014"  # a printed scene break (stars, an ornament) in a scan's page text: "* * *" in the EPUB
 GAP = "\ue015"  # a wider blank gap between two paragraphs of a scan page: a blank line in the EPUB
+
+# ponytail (user 12-20, a bought Kindle novel opening "B|ACK HOME IN MY kitchen" with a big B): a chapter that
+# opens with a drop cap in the PDF opens with one in the EPUB, and only there. Each reader that puts a drop
+# cap back on its word notes the paragraph's first words here (per job thread); build_epub sets that
+# paragraph's first letter big when it opens a chapter or follows a heading.
+_DROPS = threading.local()
+
+
+def _dc_key(t: str) -> str:
+    cores = [c for c in (re.sub(r"[\W_]", "", w.lower()) for w in re.sub("[\ue000-\uf8ff]", "", t or "").split()) if c]
+    return " ".join(cores[:3]) if len(cores) >= 2 else ""
+
+
+def _dc_note(t: str):
+    k = _dc_key(t)
+    if k:
+        if not hasattr(_DROPS, "keys"):
+            _DROPS.keys = set()
+        _DROPS.keys.add(k)
+
+
+def _dc_reset():
+    _DROPS.keys = set()
 SCENE_LINE = re.compile(r"(?:\*\s*){3}|⁂|[·•]\s*[·•]\s*[·•]")
 GAP_LINE = "[[gap]]"
 GAP_RATIO = 1.4  # Manila Galleon p329: scene break 2.0x the line pitch, the space round a letter 1.56-1.74x
@@ -1419,6 +1442,7 @@ def _put_caps(text: str, caps: list) -> str:
         if m and flat[m.start(1)].islower():
             k = m.start(1)
             text, flat = text[:k] + cap + text[k:], flat[:k] + cap + flat[k:]
+            _dc_note(cap + row)
     return text
 
 
@@ -1450,12 +1474,14 @@ def _fix_caps(text: str, caps: list) -> str:
         # ponytail: the word after it too, so a title starting "THE" doesn't read as "THE flat" done
         tail = r",?\s+" + re.escape(after)
         if re.search(r"(?:^|\n)[ \t]*[\"“‘']?" + re.escape(word) + tail, head):
+            _dc_note(word + " " + after)
             continue  # already printed right
         cap = word[: len(word) - len(rest)]
         m = re.search(r"(^|\n)([ \t]*[\"“]?)(?:" + re.escape(cap) + r"\s+|[A-Z]{1,2}|['‘’])?"
                       + re.escape(rest) + r"(?=" + tail + ")", head)
         if m:
             text = text[:m.start()] + m.group(1) + m.group(2) + word + text[m.end():]
+            _dc_note(word + " " + after)
     return text
 
 
@@ -3327,6 +3353,7 @@ def _drop_caps(paras: list[str], running=lambda q: False) -> list[str]:
                 if q and (opener or running(q) and re.match(r"[A-Z]{2,}\b", q)) and not FOLIO.fullmatch(q):
                     # (a stray letter beside a running head goes with it, as before: Jon's "G" + "CHAPTER 1")
                     paras = paras[:j] + [p + paras[j]] + paras[j + 1:]
+                    _dc_note(paras[j])
                     p = None
                     break
                 if FOLIO.fullmatch(q) or re.fullmatch(r"[IVXLC]+|\d{1,3}", q):
@@ -4904,17 +4931,21 @@ def _split_big(chapters) -> list:
 # ponytail (Mike Jackson 12-18): a stylesheet, so a book reads like a bought one and is easy to edit in Calibre.
 # Indented paragraphs with no gap only for long prose (novels); textbooks, magazines, joke books and
 # note-heavy books keep the gap between paragraphs, which reads better for short blocks (sampled 12-19).
+DROP_CSS = """span.dc { float: left; font-size: 3.1em; line-height: .9; margin: .04em .08em 0 0; }
+p.dc { text-indent: 0; }
+"""
 BOOK_CSS = """/* ftak EPUB */
 .notes p, p.note, p.tcap { text-indent: 0; }
-"""
+""" + DROP_CSS
 PROSE_CSS = """/* ftak EPUB: long prose, indented paragraphs */
 p { margin: 0; line-height: 1.3; }
 p + p, p + span + p { text-indent: 1.2em; }
 h1 + p, h2 + p, h3 + p, figure + p, div + p, p.brk + p { text-indent: 0; }
 .notes p, p.note, p.tcap { text-indent: 0; }
 .notes p { margin: .3em 0; }
-"""
+""" + DROP_CSS
 _PLAIN = re.compile("[\ue010-\ue013\u2028]")
+DROP_LEAD = re.compile(r"((?:<[^>]+>)*)((?:[“\"‘']|&quot;|&#x27;)?[A-Z])(?=[A-Za-z’' ])")  # the letter a drop cap sets big
 
 
 def _is_prose(chapters) -> bool:
@@ -5003,6 +5034,8 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
             h = notelinks.note_html(h, backs[i, j], ends)
         return h
 
+    drops = set(getattr(_DROPS, "keys", ()))  # first words of each paragraph the PDF opens with a drop cap
+
     def note_attrs(i, j):
         # not <aside>: Apple Books hides those from the page, and the Notes list is wanted there too
         return f' epub:type="footnote" role="doc-footnote" id="n{backs[i, j]}"' if (i, j) in backs else ""
@@ -5064,7 +5097,16 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
             elif k == "tcap":
                 parts.append(f'<p class="tcap" style="text-align:center;font-size:.9em;margin:1.2em 0 .2em"><b>{prose(i, j, t)}</b></p>')
             else:
-                parts.append(f"<p{note_attrs(i, j)}>{prose(i, j, t).replace(VERSE_BREAK, '<br/>')}</p>")
+                h = prose(i, j, t).replace(VERSE_BREAK, '<br/>')
+                opens = all(kk in ("h1", "h2", "part", "s2", "s3", "img") for kk, _ in ch[:j]) \
+                    or ch[j - 1][0] in ("h1", "h2", "part", "s2", "s3")
+                if opens and drops and isinstance(t, str) and (dk := _dc_key(t)) in drops and (i, j) not in backs:
+                    dm = DROP_LEAD.match(h)
+                    if dm:
+                        h = dm.group(1) + f'<span class="dc">{dm.group(2)}</span>' + h[dm.end():]
+                        parts.append(f'<p class="dc">{h}</p>')
+                        continue
+                parts.append(f"<p{note_attrs(i, j)}>{h}</p>")
         notes = [(j, t) for j, (k, t) in enumerate(ch) if k == "fn"]
         if notes:
             # ponytail: notes stay out of the prose and keep their page order, tappable both ways (12-17)
@@ -6105,6 +6147,7 @@ async def scan(request: Request, files: list[UploadFile] = File(...), title: str
     npages = doc.page_count
     tlang, elang = ocr_lang(doc)
     pics = {}
+    _dc_reset()
     pages = ocr_doc(doc, layout=True, lang=tlang, pics=pics) or []
     texts = [t for t, _ in pages]
     if not any(len(t) for t in texts):
@@ -8991,6 +9034,7 @@ def _blocks(doc):
             cap = caps.get(bi, "") if ocr and rows else ""
             if cap:
                 rows[0] = (cap + rows[0][0], rows[0][1], rows[0][2])
+                _dc_note(rows[0][0])
             for line in [] if ocr else b.get("lines", []):
                 txt = "".join(_span_text(s) for s in line["spans"]).strip()
                 if txt:
@@ -9904,6 +9948,7 @@ def _structure(blocks, doc):
                 spaced = d in ("I", "A") and len(first) >= 3 and known[first.lower()] >= 2 \
                     and not known[(d + first).lower()]
                 t = d + (" " if spaced else "") + t
+                _dc_note(t)
             else:
                 cur.append(("p", d))
         if not ocr and sz >= h2_cut and len(t) <= 2 and DROP_CAP.fullmatch(t):
@@ -10515,6 +10560,7 @@ def _job_run(jid: str, work, email: str = "", name: str = "book", cid: str = "")
         was = False
     _job_write(jid, state="running", paid=bool(cid) or was)
     _JOB_NOW.jid, _JOB_NOW.paid = jid, bool(cid) or was
+    _dc_reset()  # drop caps noted for the last book on this thread are not this book's
     try:
         resp = work()
         (JOB_DIR / f"{jid}.epub").write_bytes(resp.body)
