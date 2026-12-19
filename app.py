@@ -4353,7 +4353,15 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                                                  and not SENT_END.search(cur[-1][1])
                                                  or re.search(r"[a-z]-$", cur[-1][1]) and text[:1].islower()
                                                  or re.search(r"[A-Za-z]-[a-z]+-$", cur[-1][1]) and text[:1].isupper() and not head
-                                                 and placed == 1):
+                                                 and placed == 1
+                                                 # (Mike 12-19, Manila Galleon p125) "for these" / "Chasms are nearly
+                                                 # perpendicular": an old text capitalises its nouns, so a sentence
+                                                 # cut by the page end went on with a capital (11 more in the book:
+                                                 # "the" / "Tower", "laughed" / "Ramster"). Verse lines and map
+                                                 # labels are short, a heading is a head
+                                                 or j <= 2 and latin and text[:1].isupper() and not head
+                                                 and len(cur[-1][1]) >= 60 and len(text) >= 40
+                                                 and re.search(r"[A-Za-z]$", cur[-1][1])):
                 # ponytail (ysvsr 11-25, Villain): Telugu has no lowercase, so a sentence cut by the line or
                 # page end ("చెప్పింది దేవిక జాకెట్టు" / "వేసుకుంటూ.") never joined: 1 paragraph in 8 was a
                 # fragment. A letter with no case and no sentence end before it goes on the same way
