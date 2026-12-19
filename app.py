@@ -1062,8 +1062,12 @@ def _page_gaps(img: bytes) -> list[str]:
     small = im.resize((max(1, w // 4), max(1, h // 4)))
     sw, sh = small.size
     bg = sorted(small.getdata())[len(small.getdata()) // 2]
-    ink = small.crop((int(sw * .08), 0, int(sw * .92), sh)).point(lambda v: 255 if v < bg - 60 else 0)
-    prof = list(ink.resize((1, sh), Image.BOX).getdata())
+    box = small.crop((int(sw * .08), 0, int(sw * .92), sh))
+    prof = list(box.point(lambda v: 255 if v < bg - 60 else 0).resize((1, sh), Image.BOX).getdata())
+    # ponytail (davehasl19 12-20, Futures Unlimited, browned 1969 paperback): faint lines fell under the ink cut, so
+    # the step across them read as a gap: 4-6 false gaps a page, each one a Tesseract call (~25 s under load), the
+    # 244-page key run took over an hour. A real gap is blank paper even at a much lighter cut
+    faint = list(box.point(lambda v: 255 if v < bg - 30 else 0).resize((1, sh), Image.BOX).getdata())
     rows = [v > 2 for v in prof]  # a row with a few dark pixels in 100
     lines, k = [], 0
     while k < sh:
@@ -1081,13 +1085,15 @@ def _page_gaps(img: bytes) -> list[str]:
     out = []
     # not after the first line (a running head) nor before the last (the page number)
     for n in range(1, len(lines) - 2):
-        if lines[n + 1][0] - lines[n][0] >= GAP_RATIO * pitch:
+        if lines[n + 1][0] - lines[n][0] >= GAP_RATIO * pitch and \
+                not any(v > 2 for v in faint[lines[n][1] + 1:lines[n + 1][0] - 1]):
             a, b = lines[n + 1]
             crop = im.crop((0, max(0, a * 4 - 6), w, min(h, b * 4 + 6)))
             buf = BytesIO()
             crop.save(buf, "PNG")
             try:
                 r = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "7"], input=buf.getvalue(),
+                                   env={**os.environ, "OMP_THREAD_LIMIT": "1"},
                                    capture_output=True, timeout=30)
                 out.append(r.stdout.decode("utf-8", "replace").strip())
             except Exception:
