@@ -7671,12 +7671,15 @@ def _grow_fig(page, g, blocks, body):
     """
     caps = _fig_captions(blocks)
     small = []
+    # (Ali 12-20) a list in a tinted box of its own just above an X-ray is the page's text, not the X-ray's labels
+    boxes = [a for a in _art(page) if a.width > 20 and a.height > 20 and not a.intersects(g)]
     for b in blocks:
         if b.get("type") != 0 or not b.get("lines"):
             continue
         sz = max(sp["size"] for ln in b["lines"] for sp in ln["spans"])
         r = pymupdf.Rect(b["bbox"])
-        if sz < body * 0.95 and not any(c.intersects(r) for c in caps) and r.y1 < page.cropbox.height - 40:
+        if sz < body * 0.95 and not any(c.intersects(r) for c in caps) and r.y1 < page.cropbox.height - 40 \
+                and not any(a.contains(r) for a in boxes):
             small.append(r)
     g, k = pymupdf.Rect(g), 0
     grown = True
@@ -7710,6 +7713,21 @@ def _art_groups(page, blocks, body) -> list:
     never does. Rules under a heading or a fraction bar have no height and stay out.
     """
     art = _art(page, items=True)
+    # (Ali 12-20, Chest X-ray Made Easy) the red running-head strip at the page top joined the tinted box under it
+    # ("Causes of hilar lymphadenopathy" and its list) and both went out as one picture of 7pt words. A strip
+    # across the page edge is the page's dress, and a tinted box that holds only lines of words is text
+    ph, pw = page.rect.height, page.rect.width
+    lines = [(pymupdf.Rect(ln["bbox"]), "".join(sp["text"] for sp in ln["spans"]).strip())
+             for b in blocks if b.get("type") == 0 for ln in b.get("lines", [])]
+    imgs = _image_boxes(page)
+
+    def panel(r):
+        words = [x for x, t in lines if r.contains(x.tl + (1, 1)) and r.contains(x.br - (1, 1)) and WORD3.search(t)]
+        return len(words) >= 2 and r.width > 2 and r.height > 2 and not any(
+            o is not r and r.contains(o) and o.get_area() < 0.5 * r.get_area() for o, _ in art) \
+            and not any(r.intersects(i) for i in imgs)
+    art = [(r, n) for r, n in art if not (r.height < 20 and r.width > 0.6 * pw and (r.y1 < ph * 0.12 or r.y0 > ph * 0.88))
+           and not panel(r)]
     if not art:
         return []
     labels = []
@@ -7747,9 +7765,15 @@ def _art_groups(page, blocks, body) -> list:
     for g, n, k in groups:
         if not n:
             continue
+        g = _drop_title_band(page, g, art, blocks, body)
+        if g is None:
+            continue
         inside = [r for r, _ in art if g.contains(r)]
         frame = len(inside) <= 2 and any(r.get_area() >= 0.8 * g.get_area() for r in inside)
+        g0 = g
         g, k2, under = _grow_fig(page, g, blocks, body)
+        if _drop_title_band(page, g, art, blocks, body) is not g:
+            g, k2, under = g0, 0, False  # (Ali 12-20) grown over the running head, it reached the title under it
         k += k2
         # ponytail: a shaded box round short lines is a code listing or a sidebar (Pro Git lost
         # 10k words of commands to pictures, corpus 11-24); with a caption under it, it is a figure
@@ -7759,7 +7783,8 @@ def _art_groups(page, blocks, body) -> list:
         if not (under and g.height >= 10) and (n < 2 or n + k < 4 or g.height < 30 or g.width < 30
                                                 or g.width * g.height / area < 0.02):
             continue
-        g = _with_labels(g, blocks) & page.mediabox
+        g1 = _with_labels(g, blocks) & page.mediabox
+        g = g1 if _drop_title_band(page, g1, art, blocks, body) is g1 else g & page.mediabox
         if _body_chars_in(g, blocks, body) >= 80:
             continue
         if _caption_inside(g, blocks):
@@ -7771,6 +7796,76 @@ def _art_groups(page, blocks, body) -> list:
     return sorted(out, key=lambda r: (r.y0, r.x0))
 
 
+def _drop_title_band(page, g, art, blocks, body):
+    """g, or the biggest drawing in it when g holds a title line in text type that no drawing holds.
+
+    ponytail (Ali 12-20, Chest X-ray Made Easy): the red running-head bar, the rules round "1.2 Technical
+    quality" and the small lung sketch beside it touch, so the three made one picture with the section title
+    inside it: 40 sections were missing from the contents. A line of words at text size between drawings is the
+    page's own; the sketch alone is the picture."""
+    real = [r for r, _ in art if g.contains(r) and r.width > 2 and r.height > 2
+            and not (r.height < 20 and r.width > 0.6 * page.rect.width)]
+    # a tinted bar behind a title ("4.4 Pneumocystis carinii (jiroveci)" / "pneumonia (PCP)") is its background
+    lines = [pymupdf.Rect(ln["bbox"]) for b in blocks if b.get("type") == 0 for ln in b.get("lines", [])]
+    real = [r for r in real if not any(r.contains(x.tl + (1, 1)) and r.contains(x.br - (1, 1)) and r.height <= 3.5 * x.height
+                                       for x in lines)]
+    heads = []
+    for b in blocks:
+        if b.get("type") != 0:
+            continue
+        for ln in b.get("lines", []):
+            if not ln["spans"] or abs(ln.get("dir", (1, 0))[1]) > 0.5:
+                continue
+            r = pymupdf.Rect(ln["bbox"])
+            t = "".join(sp["text"] for sp in ln["spans"]).strip()
+            if g.contains(r.tl + (1, 1)) and max(sp["size"] for sp in ln["spans"]) >= body * 0.95 and len(t) >= 8 \
+                    and WORD3.search(t) and not any(x.intersects(r) for x in real):
+                heads.append(r)
+    if not heads:
+        return g
+    comps = []
+    for r in real:
+        c = pymupdf.Rect(r)
+        for o in [o for o in comps if (c + (-12, -12, 12, 12)).intersects(o)]:
+            comps.remove(o)
+            c |= o
+        comps.append(c)
+    comps = [c for c in comps if not any(c.intersects(h) for h in heads)]
+    return max(comps, key=lambda c: c.get_area()) if comps else None
+
+
+def _image_boxes(page) -> list:
+    """Where the page's pictures show: each placed picture cut to the clip it is drawn through.
+
+    ponytail (Ali 12-20, Pre-Rotation Book): Canva crops a photo by a clip; the ECG strip's picture is placed
+    from above the page top down to its foot (y -36 to 471) and shows only y 329-471. Its full box held the
+    chapter tab, the section title and a line of text, and all three went out as one picture."""
+    infos = [pymupdf.Rect(x["bbox"]) for x in page.get_image_info()]
+    if not infos:
+        return []
+    try:
+        clips = [pymupdf.Rect(x["scissor"]) for x in page.get_drawings(extended=True) if x.get("type") == "clip"]
+    except Exception:
+        clips = []
+    pa = page.rect.get_area()
+    clips = [c for c in clips if c.get_area() < 0.9 * pa]
+    pairs = []
+    for i, r in enumerate(infos):
+        if any((c & r).get_area() >= 0.95 * r.get_area() for c in clips):
+            continue  # a clip round the whole picture (Chest X-ray Made Easy): it shows whole
+        for j, c in enumerate(clips):
+            hit = r & c
+            if not hit.is_empty and c.get_area() < 0.97 * r.get_area() and hit.get_area() >= 0.8 * c.get_area():
+                pairs.append((hit.get_area() / r.get_area(), i, j))
+    out, used_i, used_j = list(infos), set(), set()
+    for _, i, j in sorted(pairs, reverse=True):
+        if i not in used_i and j not in used_j:
+            out[i] = infos[i] & clips[j]
+            used_i.add(i)
+            used_j.add(j)
+    return out
+
+
 def _figure_rect(page, blocks, body):
     """Clip rect for a page that is mostly a figure, else None.
 
@@ -7780,11 +7875,12 @@ def _figure_rect(page, blocks, body):
     """
     area = page.rect.width * page.rect.height
     rects = []
-    for info in page.get_image_info():
-        r = pymupdf.Rect(info["bbox"])
+    for r in _image_boxes(page):
         if (r.width * r.height) / area > 0.03:
             rects.append(r)
-    drawings = _art(page)
+    # (Ali 12-20) the red running-head strip across the page top is the page's dress, not part of the X-ray under it
+    drawings = [r for r in _art(page) if not (r.height < 20 and r.width > 0.6 * page.rect.width
+                                              and (r.y1 < page.rect.height * 0.12 or r.y0 > page.rect.height * 0.88))]
     if len(drawings) >= 15:
         rs = drawings
         u = pymupdf.Rect(min(r.x0 for r in rs), min(r.y0 for r in rs),
@@ -7819,6 +7915,22 @@ def _with_labels(u, blocks):
         if u.contains(pymupdf.Point((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)):
             u = u | r
     return u
+
+
+def _prose_chars_in(u, blocks) -> int:
+    """Characters of full printed lines of words (any type size) inside u: a sentence, not a label."""
+    n = 0
+    for b in blocks:
+        if b.get("type") != 0 or abs(b.get("lines", [{}])[0].get("dir", (1, 0))[1]) > 0.5:
+            continue
+        r = pymupdf.Rect(b["bbox"])
+        if not u.contains(pymupdf.Point((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)):
+            continue
+        for line in b.get("lines", []):
+            t = "".join(s["text"] for s in line["spans"]).strip()
+            if len(t) >= 40 and len(t.split()) >= 6 and sum(c.isalpha() for c in t) >= 0.7 * len(t.replace(" ", "")):
+                n += len(t)
+    return n
 
 
 def _body_chars_in(u, blocks, body, any_size: bool = False) -> int:
@@ -7914,8 +8026,8 @@ def _figure_rects(page, blocks, body, small: bool = False) -> list:
         return _loose_figs(page, blocks, body, small)
     rest = [r for r in _loose_figs(page, blocks, body, small) if not any(r.intersects(b) for b in boxed)]
     # pictures beside the boxes: the one-box test above may have returned the union of everything
-    for info in page.get_image_info():
-        r = pymupdf.Rect(info["bbox"]) & page.mediabox
+    for r in _image_boxes(page):
+        r = r & page.mediabox
         if r.width >= 20 and r.height >= 20 and not any(r.intersects(b) for b in boxed + rest) \
                 and r.get_area() < 0.8 * page.rect.get_area() and _body_chars_in(r, blocks, body) < 80:
             rest.append(r)
@@ -7934,6 +8046,24 @@ def _loose_figs(page, blocks, body, small: bool = False) -> list:
         # (Ali 12-18) an index or copyright page in 8pt type under a drawn frame was one picture: 300 words
         # no reader could search or enlarge. A diagram never holds 1,000 characters of lines
         u = None
+    if u and small and _prose_chars_in(u, blocks) >= 150:
+        # (Ali 12-20, Chest X-ray Made Easy) the X-ray, a small sketch, the section's red title bar and the
+        # 7.5pt paragraph in a frame under the X-ray made one box: the whole page went out as one picture, its
+        # section title and text inside it. Sentences are no part of a picture: each picture goes on its own
+        u = None
+    split = False
+    if u:
+        # (Ali 12-20) "1.3 Scanning the PA film" in body type on a red bar over the X-ray: a line of words at text
+        # size outside every photo in the box is the page's own text, not the photo's
+        imgs = [r & u for r in _image_boxes(page)]
+        imgs = [r for r in imgs if not r.is_empty]
+        if imgs and sum(r.get_area() for r in imgs) >= 0.3 * u.get_area() and any(
+                (u & (lr := pymupdf.Rect(ln["bbox"]))).height >= 0.3 * lr.height and not (u & lr).is_empty
+                and not any(r.contains(pymupdf.Point((lr.x0 + lr.x1) / 2, (lr.y0 + lr.y1) / 2)) for r in imgs) and abs(ln.get("dir", (1, 0))[1]) < 0.5
+                and max(sp["size"] for sp in ln["spans"]) >= body * 0.95
+                and len(lt := "".join(sp["text"] for sp in ln["spans"]).strip()) >= 8 and WORD3.search(lt)
+                for b in blocks if b.get("type") == 0 for ln in b.get("lines", []) if ln["spans"]):
+            u, split = None, True  # (a page of little text too: one X-ray under its title is still a picture)
     if u and small:
         u = _grow_fig(page, u, blocks, body)[0] & page.mediabox
         # ponytail: two diagrams on a page (Figures 4.5 and 4.6, Jon 11-23) made one box with the
@@ -7949,8 +8079,8 @@ def _loose_figs(page, blocks, body, small: bool = False) -> list:
     # their small "pictures" are specks and stamps.
     big_enough = (lambda r: r.width >= 20 and r.height >= 20) if small else \
         (lambda r: (r.width * r.height) / area > 0.03)
-    for info in page.get_image_info():
-        r = pymupdf.Rect(info["bbox"]) & page.mediabox
+    for r in _image_boxes(page):
+        r = r & page.mediabox
         if not big_enough(r) or (r.width * r.height) / area > 0.8 or _body_chars_in(r, blocks, body) >= 80:
             continue
         if any(o.contains(r) for o in out):
@@ -7966,7 +8096,7 @@ def _loose_figs(page, blocks, body, small: bool = False) -> list:
             if not any(o.intersects(g) for o in out) and _body_chars_in(g, blocks, body, any_size=True) < 1000:
                 out.append(g)
         return sorted(out, key=lambda r: (r.y0, r.x0))
-    return sorted(out, key=lambda r: (r.y0, r.x0)) if len(out) > 1 else []
+    return sorted(out, key=lambda r: (r.y0, r.x0)) if len(out) > 1 or split else []
 
 
 def _table_rects(page, raw, body, eqs=()) -> list:
@@ -8031,6 +8161,12 @@ def _table_rects(page, raw, body, eqs=()) -> list:
             # Full Circle #200 lost 12 of 67 pages to whole-page pictures (bench31, 12-07). Prose
             # columns are running sentences (3+ lowercase words a line); table cells are numbers and labels.
             if sum(len(re.findall(r"\b[a-z]{2,}\b", c[1])) >= 3 for c in cells) >= len(cells) * 0.7:
+                band = [row] if row else []
+                continue
+            # (Ali 12-20, Chest X-ray Made Easy) "Causes include:" set as two columns of phrases ("Lung trauma" |
+            # "Drowning") is a list, not a table: as a picture its 7.5pt words could not be enlarged
+            if all(len(rw) == 2 for rw in band) and sum(bool(re.search(r"\d", c[1])) for c in cells) <= len(cells) * 0.1 \
+                    and sum(bool(re.search(r"[a-z]{3}", c[1])) for c in cells) >= len(cells) * 0.9:
                 band = [row] if row else []
                 continue
             small = sum(c[2] < body * 1.05 for c in cells) >= len(cells) * 0.6
@@ -9154,19 +9290,32 @@ def _bm_norm(t: str) -> str:
     return re.sub(r"[^\w]", "", unicodedata.normalize("NFC", t or "").lower())
 
 
-def _rows(page) -> list[str]:
+def _rows(page, cols: bool = False) -> list[str]:
     """The page's printed lines, one string per baseline: a LaTeX contents row is 4 lines in the PDF
-    ("1.5" | "Values and types" | ". . . ." | "4"), and reading them as one row makes it an entry."""
+    ("1.5" | "Values and types" | ". . . ." | "4"), and reading them as one row makes it an entry.
+
+    cols: a page set in two columns gives the left column's rows, then the right one's.
+    (Ali 12-20, Pre-Rotation Book) chapters 1-9 left and 10-13 right, read across: "Chapter 10" came
+    second, the page numbers went back down and the contents was thrown away."""
     rows = {}
     try:
         blocks = page.get_text("dict")["blocks"]
     except Exception:
         return []
-    for b in blocks:
-        for ln in b.get("lines", []):
-            t = "".join(sp["text"] for sp in ln["spans"]).strip()
-            if t:
-                rows.setdefault(round(ln["bbox"][3] / 3), []).append((ln["bbox"][0], t))
+    mid = page.rect.width / 2
+    lines = [(ln["bbox"], "".join(sp["text"] for sp in ln["spans"]).strip()) for b in blocks for ln in b.get("lines", [])]
+    lines = [(bb, t) for bb, t in lines if t]
+    left = [x for x in lines if x[0][0] < mid and x[0][2] <= mid + 40]
+    right = [x for x in lines if x[0][0] >= mid - 10]
+    if cols and len(left) >= 3 and len(right) >= 3 and len(left) + len(right) == len(lines):
+        return _rows_of(left) + _rows_of(right)
+    return _rows_of(lines)
+
+
+def _rows_of(lines) -> list[str]:
+    rows = {}
+    for bb, t in lines:
+        rows.setdefault(round(bb[3] / 3), []).append((bb[0], t))
     return [" ".join(t for _, t in sorted(v)) for _, v in sorted(rows.items())]
 
 
@@ -9189,7 +9338,7 @@ ROW_PART = re.compile(r"^(part|book|section)\s+([ivxl]{1,6}|\d{1,2}|one|two|thre
 ROW_LIST = re.compile(r"^(?:(?:list\s+of\s+)?(?:maps|figures|tables|plates|illustrations)(?:[\s,]+(?:and\s+)?)?)+$", re.I)
 
 
-def _paged_outline(doc, cpages: set) -> list:
+def _paged_outline(doc, cpages: set, cols: bool = False) -> list:
     """[(1, title, page index)] from a printed contents page by its page numbers.
 
     ponytail (Snail 12-17, The Complete History of the Black Death, 1,058 pages): looking each title up in
@@ -9197,7 +9346,7 @@ def _paged_outline(doc, cpages: set) -> list:
     the lists of maps and tables that follow looked like 24 chapters more, and long titles go on in the row
     under their page number. The numbers say it all: printed page + a constant = PDF page. The constant is
     the one most titles agree on, each read at the top of its own page."""
-    rows = [r for i in sorted(cpages) for r in _rows(doc[i])]
+    rows = [r for i in sorted(cpages) for r in _rows(doc[i], cols)]
     items, last = [], 0  # [number, title, folio, rows after it, part label]
     for r in rows:
         r = re.sub(r"\s+", " ", r).strip()
@@ -9238,15 +9387,28 @@ def _paged_outline(doc, cpages: set) -> list:
         return []
     out, floor = [], after
     first = next(int(x[2]) for x in paged) + off
+    # (Ali 12-20, Pre-Rotation Book) every title is followed by its authors' names: a page that prints the
+    # title alone says so, and when most do, the rows under a title are bylines in the others too
+    alone = sum(1 for x in paged if x[3] and len(_squash(x[1])) >= 8 and _squash(x[1]) in top(int(x[2]) + off)
+                and _squash(" ".join([x[1]] + x[3])) not in top(int(x[2]) + off))
+    bylines = alone >= 3 and alone >= 0.5 * sum(1 for x in paged if x[3])
     for k, (num, title, folio, tail, part) in enumerate(items):
         if tail and not part:  # the rows under it finish its title, or open the next one's
             whole = " ".join([title] + tail)
             nxt = items[k + 1] if k + 1 < len(items) else None
             q = int(folio) + off if folio.isdigit() else -1
-            if _squash(whole) not in top(q) and nxt and nxt[2].isdigit() \
-                    and _squash(" ".join(tail + [nxt[1]])) in top(int(nxt[2]) + off):
-                nxt[1] = " ".join(tail + [nxt[1]])
-            else:
+            # (Ali 12-20, Pre-Rotation Book) each chapter's authors are listed under it, and the next title's
+            # first line ("Chapter 13: Hospital Administration,") sits under the last author: the title's start
+            # goes to the next entry, the bylines go
+            cut = next((j for j in range(len(tail)) if nxt and nxt[2].isdigit()
+                        and _squash(" ".join(tail[j:] + [nxt[1]])) in top(int(nxt[2]) + off)), None)
+            if _squash(whole) in top(q):
+                title = whole
+            elif cut is not None:
+                nxt[1] = " ".join(tail[cut:] + [nxt[1]])
+                if cut and _squash(" ".join([title] + tail[:cut])) in top(q):
+                    title = " ".join([title] + tail[:cut])
+            elif not (bylines or len(_squash(title)) >= 8 and _squash(title) in top(q)):
                 title = whole
         title = re.sub(r"(\w)- (?=[a-z])", r"\1", title).strip()
         m = None if num or part else ROW_NUM.match(title)
@@ -9254,6 +9416,11 @@ def _paged_outline(doc, cpages: set) -> list:
             num, title = m.group(1), title[m.end():]
         if folio.isdigit():
             q = int(folio) + off
+            # (Ali 12-20) "IV Fluids....189" while its opening page is printed 188: the page before has the title
+            bare = _squash(re.sub(r"^(?:chapter|part)\s+\w+[:.]?\s*", "", title, flags=re.I))
+            if len(bare) >= 6 and floor < q - 1 and 0 < q < n and bare in top(q - 1) \
+                    and (bare not in top(q) or re.match(r"(?:chapter|part)\d", top(q - 1)) and not re.match(r"(?:chapter|part)\d", top(q))):
+                q -= 1
         elif part:
             title = " ".join([title] + tail).strip()
             nxt = next((int(x[2]) + off for x in items[k + 1:] if x[2].isdigit()), n)
@@ -9267,6 +9434,16 @@ def _paged_outline(doc, cpages: set) -> list:
         name = f"{part}. {title}" if part and title else part or (f"{num}. {title}" if num else title)
         out.append((1, name, q))
         floor = q
+    # (Ali 12-20, Chest X-ray Made Easy) "1.1 Basic interpretation is easy" sits under "1. How to look at a
+    # chest X-ray"; an unnumbered row right after a numbered chapter ("The widened mediastinum") is its section
+    if sum(bool(re.match(r"\d{1,3}\.\d{1,3}\s", t)) for _, t, _ in out) >= 5:
+        lv = []
+        for k, (_, t, q) in enumerate(out):
+            sub = bool(re.match(r"\d{1,3}\.\d{1,3}\s", t)) or (
+                k and not re.match(r"\d", t) and re.match(r"\d{1,3}\.\s", out[k - 1][1]) is not None
+                and k + 1 < len(out) and not re.match(r"\d{1,3}\.\d", out[k + 1][1]) and t.lower() != "index")
+            lv.append((2 if sub else 1, t, q))
+        out = lv
     return out if len(out) >= 5 and len(out) >= 0.7 * len(items) else []
 
 
@@ -9355,11 +9532,17 @@ def _printed_outline(doc) -> list:
         # half the entries found, in order, or it is not this book's contents (an index, a list of plates)
         if len(out) < 3 or len(out) * 2 < len(entries):
             out = []
-    if not out and cpages:
+    if cpages:
+        # (Ali 12-20, Chest X-ray Made Easy) each chapter opens with its own short contents ("1.2 Technical
+        # quality . . . 4"), so the titles were found there, on the chapter's first page, and chapter 4 not at
+        # all. When the printed page numbers place the entries somewhere else, the page numbers win
         try:
-            out = _paged_outline(doc, cpages)
+            paged = _paged_outline(doc, cpages) or _paged_outline(doc, cpages, cols=True)
         except Exception as e:
             print(f"_paged_outline: {type(e).__name__}: {str(e)[:120]}", flush=True)
+            paged = []
+        if paged and (not out or len({q for _, _, q in out} & {q for _, _, q in paged}) < 0.8 * len({q for _, _, q in paged})):
+            out = paged
     try:
         doc._printed_toc = out
         doc._printed_contents = cpages if out else set()
@@ -9465,8 +9648,12 @@ def _bm_join(blocks, bms: dict):
                         out.append((b[0], b[1], b[2], b[3][:cut].strip()))
                         b = (b[0], b[1] + 0.1, b[2], b[3][cut:].strip())
                     break
+        # (Ali 12-20, Chest X-ray Made Easy) the folio at the page foot ("2") and the running head at its top
+        # ("Basic interpretation is easy") came one after the other and, glued, were near enough the section
+        # "1.1 Basic interpretation is easy" to take its place: only lines that stand together are one title
         if out and b[2] > 0 and out[-1][2] > 0 and b[0] == out[-1][0] and isinstance(b[3], str) \
-                and isinstance(out[-1][3], str) and len(out[-1][3]) < 120 and len(b[3]) < 120:
+                and isinstance(out[-1][3], str) and len(out[-1][3]) < 120 and len(b[3]) < 120 \
+                and -2 <= b[1] - out[-1][1] <= 4 * max(b[2], out[-1][2]):
             a = out[-1][3]
             glued = a[:-1] + b[3] if re.search(r"[A-Za-z]-$", a) else a + " " + b[3]
             alone, both = _bm_match(bms, b[0], a), _bm_match(bms, b[0], glued)
@@ -9734,6 +9921,17 @@ def _structure(blocks, doc):
                 low_rows.setdefault((k, round(y / 2)), set()).add((p, y))
     low_feet = {at + (k,) for (k, _), ats in low_rows.items() if len(ats) >= max(4, n * 0.1) for at in ats}
 
+    # (Ali 12-20, Pre-Rotation Book) a chapter tab at the page top ("1" / "Chapter" / "ECG Approach") on every
+    # page of the chapter, at another place for each chapter: 377 contents entries, one "Chapter" per page.
+    # The same words at the same place and size on two pages running is the page's furniture
+    tab_at = {}
+    if not _ocr_layer(doc):
+        for p, y, sz, t in blocks:
+            if sz > 0 and isinstance(t, str) and y < ph * 0.12 and len(t) < 90:
+                tab_at.setdefault((t.strip(), round(y / 2), round(sz)), set()).add(p)
+        tab_at = {k: ps for k, ps in tab_at.items() if any(p + 1 in ps for p in ps)}
+    tab_chapter = sum(len(ps) for k, ps in tab_at.items() if k[0].lower() == "chapter") >= 10
+
     chapters, cur, cur_notes = [], [], []
     drop = None  # (letter, page) of a drop cap waiting for the paragraph it starts
     ocr = _ocr_layer(doc)
@@ -9805,6 +10003,9 @@ def _structure(blocks, doc):
         blocks = [b for b in blocks if not is_run(*b)]
     in_index = [False]  # inside the back-of-book index (its lowercase headwords are entries, Jon 11-26)
     bm_rest = None  # (page, norm) of a bookmark whose printed title came first: its subtitle lines go with it
+    if bms and tab_at:  # before the outline joins title lines: the tab's "Chapter" + "ECG approach" are not a title
+        blocks = [b for b in blocks if not (b[2] > 0 and isinstance(b[3], str) and b[1] < ph * 0.12
+                                            and (b[3].strip(), round(b[1] / 2), round(b[2])) in tab_at)]
     if bms:
         blocks = _bm_join(list(blocks), bms)
     list_item = re.compile(r"^(?:[-–•·*▪◦]|\d{1,3}[.)]|#)\s")
@@ -9911,6 +10112,19 @@ def _structure(blocks, doc):
             continue
         if BLANK_PAGE.fullmatch(t.strip()):
             continue  # "This page intentionally left blank" came out as 5 chapters (Jon 12-11, In the Break)
+        if tab_chapter and re.search(r"\S\s+chapter$", t, re.I):
+            t = t[:-7].rstrip()  # "Case (metabolic acidosis with normal anion gap) Chapter": the tab's word, in the same PDF block
+        tab = tab_at.get((t.strip(), round(y / 2), round(sz))) if tab_at and y < ph * 0.12 else None
+        if tab and (bms or pno - 1 in tab):
+            continue  # (the first page of the run keeps it when no outline says what the chapters are)
+        if bms and re.fullmatch(r"(?:chapter|part|book)[\s.:]*", t.strip(), re.I):
+            # (Ali 12-20, Chest X-ray Made Easy) "CHAPTER" over a number set white on a red box: the outline names
+            # the chapter, the bare label alone was a chapter of its own before each one
+            continue
+        if bms and sz >= h2_cut and not re.search(r"\w", t):
+            continue  # (Ali 12-20) the "&" of "Electrolytes / & / Osmotic disorders": the outline's title has it
+        if printed and pno >= bm_first and len(t) < 160 and re.search(r"\s\.(?:\s?\.)*\s*\d{1,4}$", t):
+            continue  # "1.2 Technical quality . . . . 4": the chapter's own short contents, its sections are linked
         if ocr:  # ponytail: a scan's ornament before a title OCRs to "/ ", "» ", "¥ " (reddit 11-19)
             t = re.sub(r"^[/»¥]\s+(?=\S)", "", t)
         if y < 60 and t in top_heads and not re.match(r"(chapter|part|book)\b", t, re.I) \
@@ -10087,6 +10301,17 @@ def _structure(blocks, doc):
             # ponytail (anotherlevl 12-12, Thinking, Fast and Slow): the printed contents names the chapters;
             # a heading it does not list ("Origins", "Speaking of Anchors") is a section of the chapter, not
             # a chapter: 278 flat contents entries beside the book's 50
+            if cur[-1][0] == "s2" and last_blk[0] == cur[-1][1].rsplit(" ", 1)[-1] or cur[-1][0] == "s2" and last_blk[0] \
+                    and cur[-1][1].endswith(last_blk[0]):
+                if last_blk[2] == pno and abs(last_blk[1] - sz) < 0.3 and 0 < y - last_blk[3] < sz * 2.2 \
+                        and not re.search(r"[.!?:]$", cur[-1][1]):
+                    # (Ali 12-20, Pre-Rotation Book) a callout over two lines ("Common after thrombolysis, may
+                    # indicate reperfusion" / "but can be life-threatening!") was two contents entries
+                    cur[-1] = ("s2", cur[-1][1] + " " + t)
+                    continue
+            if re.search(r"\w[.!]$", t) and len(t.split()) >= 3:
+                cur.append(("p", t))  # (Ali 12-20) "ABG is performed.", "BP: 106/67 mmHg." in a case box set big: sentences
+                continue
             cur.append(("s2", t))
         elif title_sz and abs(sz - title_sz) < 0.06 and len(t) < 120 and re.search(r"[A-Za-z]{3}", t):
             flush()
