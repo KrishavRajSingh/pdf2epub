@@ -1395,10 +1395,34 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid:
             pages[i] = (_layer_dashes(pages[i][0], doc[i].get_text()), pages[i][1])
         except Exception:
             pass
+    try:
+        _layer_titles(doc, pages, drove)
+    except Exception:
+        pass  # the pages keep Drive's text as read
     print(json.dumps({"t": datetime.now(timezone.utc).isoformat(), "layer_scan": len(doc), "drive_failed": failed,
                       "inked": len(inked), "colour": colour, "sharp": sharp, "ai": len(ai_used),
                       "ai_doubted": len(redo)}), flush=True)
     return pages
+
+
+def _layer_titles(doc, pages: list, drove) -> None:
+    """In place: a chapter title from the printed contents that opens a page's old layer but that Drive did not
+    read goes back at the top of the page's text.
+
+    ponytail (marius 12-20, Whyte): Drive read "Concourses and Megastructures", set in a big display face over
+    the chapter's first page, as "5082" and the chapter fell out of the contents. The ABBYY layer had it."""
+    keys = _contents_keys([t for t, _ in pages])
+    if not keys:
+        return
+    for i in sorted(drove):
+        words = doc[i].get_text().split()[:12]
+        text = pages[i][0]
+        for n in range(min(8, len(words)), 0, -1):
+            k = _squash(" ".join(words[:n]))
+            if len(k) >= 4 and k in keys:
+                if k not in _squash(text[:600]):
+                    pages[i] = (" ".join(words[:n]) + "\n\n" + text, pages[i][1])
+                break
 
 
 def _layer_dashes(text: str, old: str) -> str:
@@ -2453,6 +2477,7 @@ def _exhibits(doc, texts: list[str], figs: dict, pics: dict | None = None, thumb
     figs[page] gets the crop as entry N. A box _scan_figures already cut as a photo keeps that
     picture; only the words read off it go. Pages kept whole as a picture are left alone."""
     out = list(texts)
+    ckeys = _contents_keys(texts)
     for i, txt in enumerate(texts):
         if i >= len(doc) or i in figs and not _wordy(txt):
             continue
@@ -2483,6 +2508,8 @@ def _exhibits(doc, texts: list[str], figs: dict, pics: dict | None = None, thumb
             toks = _tok(para)
             if not toks or len(toks) > 60 or re.match(r"exhibit\b", para, re.I):
                 continue  # the exhibit's title stays as its caption
+            if ckeys and _squash(re.sub(r"\s+\d{1,3}$", "", para)) in ckeys:
+                continue  # (marius 12-20) a chapter title over its opening photo is the chapter's, not the photo's
             best = max(range(len(boxes)), key=lambda k: sum(t in keys[k] for t in toks))
             if sum(t in keys[best] for t in toks) >= 0.8 * len(toks):
                 owner[j] = best
@@ -4602,6 +4629,13 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
     # (Snail 12-18) and a word cut at a line end that the page joins missed, "conse- quence" (150 in one book, notes
     # and page breaks): glued, and _rehyphen puts the hyphen back where this book writes the word hyphenated
     chapters = [[(k, _hy_glue(t) if isinstance(t, str) and k in ("p", "fn") else t) for k, t in ch] for ch in chapters]
+    if contents:
+        # (marius 12-20) "Effective Capacity 7": the chapter's number set beside its title is read onto it. The
+        # contents has the title without it
+        def unnum(t):
+            m = re.fullmatch(r"(.+?)\s+(?:\d{1,3}|[IVXL]{1,5})", t)
+            return m.group(1) if m and _squash(m.group(1)) in contents else t
+        chapters = [[(k, unnum(t) if k == "h1" and isinstance(t, str) else t) for k, t in ch] for ch in chapters]
     return _rehyphen(chapters)
 
 def _toc_depth(doc) -> int:
@@ -4950,6 +4984,8 @@ def _drop_strip_lines(text: str, page) -> str:
                 drop.update(bits)
             k = max(j, k + 1)
         return "\n\n".join(q for m, q in enumerate(paras) if m not in drop)
+    # signs are checked against the whole layer: a contents page's "PAGE" sits at the right edge (ia-poison)
+    near = {h for h in re.findall(r"[a-z]{3,}", re.sub(r"(\w)[-\u00ad]\s+(\w)", r"\1\2", page.get_text()).lower())}
     keep = []
     for para in text.split("\n\n"):
         long = [w for w in re.findall(r"[a-z]{2,}", para.lower()) if w not in _FRAG_STOP]
@@ -4957,7 +4993,14 @@ def _drop_strip_lines(text: str, page) -> str:
         # one Drive line per printed line: the strip's lines are often one cut word each ("pei", "arc")
         cut = ws and len(ws) <= 12 and not re.search(r"[.?!][\"”’)]?$", para.strip()) and \
             sum(len(w) <= 3 and w.lower() not in _FRAG_STOP for w in ws) / len(ws) >= 0.5
+        # (marius 12-20) lettering in a photo, "TOMERS FLOWERS", "BRUNSWICK BUILDING", came out as headings: a CAPS
+        # line the layer does not have is a sign in a picture (the layer's own CAPS heads are in it)
+        sign = ws and len(ws) <= 8 and para.upper() == para and sum(len(w) >= 3 for w in ws) >= 1
         if cut and sum(w in have for w in long) * 2 < max(1, len(long)):
+            continue
+        # an old archive.org layer is garbled ("ITH CHOR" for "DUET WITH CHORUS", ia-poison): for a sign, a
+        # piece of the word in the layer is enough to keep the line
+        if sign and not any(w in near or len(w) >= 4 and any(h in w or w in h or h[:4] == w[:4] for h in near) for w in long):
             continue
         keep.append(para)
     return "\n\n".join(keep)
