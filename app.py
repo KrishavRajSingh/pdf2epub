@@ -10571,19 +10571,126 @@ def _job_mail_to(jid: str, email: str = "", cid: str = "") -> str:
     return to if re.fullmatch(r"[^@\s]{1,64}@[^@\s]{1,190}\.[A-Za-z]{2,24}", to) else ""
 
 
+# ponytail (12-20, P-worker-death root cause): a 30 MB free PDF killed its uvicorn worker twice in a row
+# (OtFXAR, NSbV1T, ~6m45s in each time). PyMuPDF holds the GIL inside one long native call, the worker could
+# not answer uvicorn's health ping for 120 s, and uvicorn killed it with every book it held. Each book now
+# converts in a forked child: the worker only waits (GIL free), a stuck book hits its own time limit, and a
+# crash (segfault, OOM kill) fails that one book instead of the worker. Linux only: on the Mac the tests run
+# in-process, macOS frameworks are not fork-safe.
+import sys  # noqa: E402
+JOB_FORK = sys.platform.startswith("linux") and os.environ.get("JOB_FORK", "1") != "0"
+FREE_JOB_LIMIT = 30 * 60  # a free book still converting after 30 min is stuck; paid books get JOB_MAX_RUN
+
+
+class _JobCrash(Exception):
+    """The forked child gave no result: it timed out or died."""
+
+
+def _job_child(jid: str, work):
+    """In the forked child: convert, hand the result to the parent as two files, exit. Never returns."""
+    import signal
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, signal.SIG_DFL)  # uvicorn's handlers belong to the worker
+    try:
+        import ctypes
+        ctypes.CDLL("libc.so.6").prctl(1, signal.SIGKILL)  # PR_SET_PDEATHSIG: die with the worker
+    except Exception:
+        pass
+    # a lock another thread held at fork time stays locked forever in the child: fresh ones
+    global _JOB_LIVE_LOCK, _SHARP_LOCK, _DRIVE_LOCK
+    _JOB_LIVE_LOCK, _SHARP_LOCK, _DRIVE_LOCK = threading.Lock(), threading.Lock(), threading.Lock()
+    sys.stdout = open(1, "w", buffering=1, closefd=False)
+    sys.stderr = open(2, "w", buffering=1, closefd=False)
+    try:
+        resp = work()
+        (JOB_DIR / f"{jid}.out").write_bytes(resp.body)
+        res = {"ok": 1, "cap": resp.headers.get("x-cap", "")}
+    except HTTPException as e:
+        res = {"status": e.status_code, "detail": str(e.detail)}
+    except BaseException:
+        traceback.print_exc()
+        res = {"status": 500}
+    try:
+        tmp = JOB_DIR / f"{jid}.res.tmp"
+        tmp.write_text(json.dumps(res))
+        tmp.replace(JOB_DIR / f"{jid}.res")
+    except OSError:
+        pass
+    for t in threading.enumerate():  # the parent already has the book; the lint check finishes here
+        if t is not threading.current_thread():
+            t.join(600)
+    try:
+        sys.stdout.flush()
+        sys.stderr.flush()
+    finally:
+        os._exit(0)
+
+
+def _reap(pid: int):
+    try:
+        os.waitpid(pid, 0)
+    except ChildProcessError:
+        pass
+
+
+def _job_fork(jid: str, work, limit: float):
+    """Run work() in a forked child and return its Response; raise its HTTPException, or _JobCrash."""
+    res_f, out_f = JOB_DIR / f"{jid}.res", JOB_DIR / f"{jid}.out"
+    for f in (res_f, out_f):
+        f.unlink(missing_ok=True)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    pid = os.fork()
+    if pid == 0:
+        _job_child(jid, work)
+    end, status = time.monotonic() + limit, None
+    while not res_f.exists():
+        got, st = os.waitpid(pid, os.WNOHANG)
+        if got:
+            status = st
+            break
+        if time.monotonic() > end:
+            os.kill(pid, 9)
+            os.waitpid(pid, 0)
+            status = "timeout"
+            break
+        time.sleep(0.5)
+    if status is None:
+        threading.Thread(target=_reap, args=(pid,), daemon=True).start()
+    try:
+        res = json.loads(res_f.read_text())
+    except (OSError, ValueError):
+        res = None
+    res_f.unlink(missing_ok=True)
+    if res is None:
+        if status == "timeout":
+            raise _JobCrash(f"timeout {int(limit)}s")
+        sig = os.WTERMSIG(status) if status is not None and os.WIFSIGNALED(status) else 0
+        raise _JobCrash(f"signal {sig}" if sig else f"exit {os.WEXITSTATUS(status) if status is not None else '?'}")
+    if res.get("ok"):
+        body = out_f.read_bytes()
+        out_f.unlink(missing_ok=True)
+        return Response(body, media_type="application/epub+zip",
+                        headers={"X-Cap": res["cap"]} if res.get("cap") else None)
+    if res.get("status") == 500 and not res.get("detail"):
+        raise _JobCrash("crash")  # the child printed the traceback
+    raise HTTPException(res["status"], res.get("detail") or "")
+
+
 def _job_run(jid: str, work, email: str = "", name: str = "book", cid: str = ""):
     try:
         was = bool(json.loads((JOB_DIR / f"{jid}.json").read_text()).get("paid"))
     except (OSError, ValueError):
         was = False
-    _job_write(jid, state="running", paid=bool(cid) or was)
-    _JOB_NOW.jid, _JOB_NOW.paid = jid, bool(cid) or was
+    paid = bool(cid) or was
+    _job_write(jid, state="running", paid=paid)
+    _JOB_NOW.jid, _JOB_NOW.paid = jid, paid
     _dc_reset()  # drop caps noted for the last book on this thread are not this book's
     try:
-        resp = work()
+        resp = _job_fork(jid, work, JOB_MAX_RUN if paid else FREE_JOB_LIMIT) if JOB_FORK else work()
         (JOB_DIR / f"{jid}.epub").write_bytes(resp.body)
         _job_write(jid, state="done", cap=resp.headers.get("x-cap", ""))
-        if bool(cid) or was:
+        if paid:
             _keep_book(jid, resp.body)
         # ponytail (12-12): paid books always go by mail too (the buyer's Polar email), so "you can close this
         # tab" is true; _mail_link still skips the mail when the tab already downloaded it
@@ -10592,6 +10699,18 @@ def _job_run(jid: str, work, email: str = "", name: str = "book", cid: str = "")
             threading.Thread(target=_mail_link, args=(jid, to, name), daemon=True).start()
     except HTTPException as e:
         _job_write(jid, state="error", status=e.status_code, detail=str(e.detail))
+    except _JobCrash as e:
+        why = str(e)
+        event("job_child_failed", None, job=jid[:6], why=why, paid=paid)
+        slow = why.startswith("timeout")
+        _job_write(jid, state="error", status=500, detail=(
+            f"this book took too long to convert. Email it to {SHELF_MAIL} so we can fix the converter for it"
+            if slow else f"the converter failed on this file. Email it to {SHELF_MAIL} so we can fix the "
+            "converter for it and rerun it"))
+        if why != "crash":  # a plain exception is in the log already; a kill or timeout is news
+            threading.Thread(target=_send_mail, daemon=True, args=(
+                SHELF_MAIL, f"[pdf2epub] book {why}{' (PAID)' if paid else ''}: {name}",
+                f"Job {jid[:6]} ({why}) failed alone in its own process; the worker and other books kept going.")).start()
     except Exception:
         traceback.print_exc()
         _job_write(jid, state="error", status=500, detail="the converter failed on this file. Email it to "

@@ -125,6 +125,7 @@ def one_upload():
         assert up(text_pdf(50), {"scan_free": "1"}).status_code == 200
         assert up(text_pdf(70), {"scan_free": "1"}).status_code == 413
         a.MAX_PAGES = cap
+        a.JOB_FORK = False  # the gate is in-memory and can't reach a forked book; test_job_fork.py covers fork
         # while it runs, the job tells the page it is a scan
         gate.clear()
         jid = up(layer_pdf(40), {"scan_free": "1"}, {"x-job": "1"}).json()["job"]

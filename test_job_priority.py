@@ -30,6 +30,7 @@ def main():
     from fastapi.testclient import TestClient
     import app as a
 
+    a.JOB_FORK = False  # the gates below are in-memory and can't reach a forked book; test_job_fork.py covers fork
     tmp = Path(tempfile.mkdtemp())
     real = (a.JOB_DIR, a.RESEND_KEY, a._mail_link, a._send_mail, a._order_email, a.SHELF_KEYS)
     a.JOB_DIR = tmp
