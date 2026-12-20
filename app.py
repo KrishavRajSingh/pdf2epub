@@ -4910,7 +4910,10 @@ def _split_big(chapters) -> list:
         if size <= FILE_CHARS * 1.3 or any(k in ("s2", "s3", "fn") for k, _ in ch):
             out.append((ch, ""))  # sections and notes are anchored to their file: left whole
             continue
-        named = any(k in ("h1", "h2") for k, _ in ch)
+        # (davehasl19 12-20, Futures Unlimited) a story opened by an anthology "part" row (or a PDF outline section)
+        # is named too: The Weigher of Souls, 129k characters, got a second contents entry
+        # "2. “How beautiful!” I said. “It is …" in the middle of the story
+        named = any(k in ("h1", "h2", "part", "s2", "s3") for k, _ in ch)
         pieces, piece, n = [], [], 0
         for row in ch:
             piece.append(row)
