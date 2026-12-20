@@ -1173,31 +1173,63 @@ def _blank_facing(page, img: bytes) -> bytes:
 
     ponytail (marius 12-20, Whyte, The Social Life of Small Urban Spaces, ABBYY layer scan): the book was
     scanned two pages at a time and cut, so nearly every page carries a 5-12% wide strip of the facing
-    page past the gutter. Drive read its cut-off line ends as ~300 junk lines ("O n er, k,", "pei par arc
-    mi"). The old layer leaves the strip out, so ink outside the layer's words is not this page's text.
-    Only an edge band under 20% of the width goes, and only on a page whose layer has real text."""
-    words = [w for w in page.get_text("words") if sum(c.isalpha() for c in w[4]) >= 2]
-    if len(words) < 25:
-        return img  # no layer, or too little of one to say where the page's text ends
+    page past the gutter. Drive read its cut-off line ends as ~150 junk paragraphs ("O n er, k,", "pei par
+    arc mi"). The old layer leaves the strip out, so ink outside the layer's words is not this page's text,
+    but only up to a column with no ink from top to bottom: a display-font chapter title the layer
+    skipped ("Food", 12-20 first try cut its F) runs on into the body, so no clean column cuts through it.
+    Only ink wholly past a margin outside the layer's text, within the outer 35%, goes: anything that
+    touches the text area (a title, a photo) keeps every column it covers."""
+    from PIL import Image
+    allw = page.get_text("words")
+    if sum(sum(c.isalpha() for c in w[4]) >= 2 for w in allw) < 3:
+        # no layer. A photo page's caption is enough (15 of the 37 marius pages left with a strip had under 25
+        # words): the cut still needs a clean margin and stays inside the outer 20%
+        return img
+    # page numbers count: a contents page's column of numbers (gsww4 p. viii) sits right of every word
+    words = [w for w in allw if any(c.isalnum() for c in w[4])]
     r = page.rect
     x0s = [(w[0] - r.x0) / r.width for w in words]
     x1s = [(w[2] - r.x0) / r.width for w in words]
-    # the layer itself sometimes holds a few of the strip's words (13 of 128 marius pages): a handful of words
-    # wholly inside the outer 15% does not set the page's edge
+    # the layer itself sometimes holds a few of the strip's words (13 of 128 marius pages): a handful of
+    # words wholly inside the outer 15%, with a gap before the body, does not set the page's edge
     few = max(3, len(words) // 25)
-    out_l = sum(x < 0.15 for x in x1s)
-    out_r = sum(x > 0.85 for x in x0s)
-    lo = min(x for x, e in zip(x0s, x1s) if out_l > few or e >= 0.15) if out_l < len(words) else 0
-    hi = max(e for x, e in zip(x0s, x1s) if out_r > few or x <= 0.85) if out_r < len(words) else 1
-    pad = 0.02  # a drop cap or a hanging quote mark can sit just outside the layer's words
-    pm, hit = pymupdf.Pixmap(img), False
-    if pad + 0.01 < lo <= 0.2:
-        pm.set_rect(pymupdf.IRect(0, 0, int((lo - pad) * pm.width), pm.height), (255,) * pm.n)
-        hit = True
-    if 0.8 <= hi < 1 - pad - 0.01:
-        pm.set_rect(pymupdf.IRect(math.ceil((hi + pad) * pm.width), 0, pm.width, pm.height), (255,) * pm.n)
-        hit = True
-    return pm.tobytes("jpg", jpg_quality=88) if hit else img
+    edge_l = [e for e in x1s if e < 0.15]
+    body_l = min((x for x, e in zip(x0s, x1s) if e >= 0.15), default=0)
+    lo = body_l if edge_l and len(edge_l) <= few and max(edge_l) + 0.02 < body_l else min(x0s)
+    edge_r = [x for x in x0s if x > 0.85]
+    body_r = max((e for x, e in zip(x0s, x1s) if x <= 0.85), default=1)
+    hi = body_r if edge_r and len(edge_r) <= few and min(edge_r) - 0.02 > body_r else max(x1s)
+    im = Image.open(BytesIO(img)).convert("L")
+    # dark pixels per column from the top to the page's last text line: under it marius pages carry a band of
+    # the next page's patterned endpaper right across the width
+    bottom = min(im.height, math.ceil((max(w[3] for w in words) - r.y0) / r.height * im.height) + 4)
+    ink = list(im.crop((0, 0, im.width, bottom)).point(lambda v: 255 if v < 110 else 0)
+               .resize((im.width, 1), Image.BOX).getdata())
+    w, cut_l, cut_r = im.width, 0, im.width
+    run = max(3, int(0.02 * w))
+    wide = max(3, int(0.01 * w))  # print to paint out, not the scanner's 1-px border line  # a margin, not the gap between two letters of a big title (2% = ~12 pt)
+    # under ~1% of the height dark in every column of a run this wide: margin, not print
+    clean = lambda c: max(ink[max(0, c - run // 2):c + run // 2 + 1]) <= 2
+    if 0.03 < lo <= 0.35:
+        c = int((lo - 0.005) * w)
+        while c > 0 and not clean(c):
+            c -= 1
+        if sum(v > 2 for v in ink[:c]) >= wide:
+            cut_l = c
+    if 0.65 <= hi < 0.97:
+        c = math.ceil((hi + 0.005) * w)
+        while c < w - 1 and not clean(c):
+            c += 1
+        if sum(v > 2 for v in ink[c:]) >= wide:
+            cut_r = c
+    if cut_l == 0 and cut_r == w:
+        return img
+    pm = pymupdf.Pixmap(img)
+    if cut_l:
+        pm.set_rect(pymupdf.IRect(0, 0, cut_l * pm.width // w, pm.height), (255,) * pm.n)
+    if cut_r < w:
+        pm.set_rect(pymupdf.IRect(cut_r * pm.width // w, 0, pm.width, pm.height), (255,) * pm.n)
+    return pm.tobytes("jpg", jpg_quality=88)
 
 
 def _facing_pen(page, colour: bool) -> bytes:
@@ -1325,6 +1357,11 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid:
                 ai_used.discard(i)
                 redo.append(i)
                 text = (_drive_page(win[i][0], lang) if DRIVE_REFRESH else None) if layer_n.get(i, 0) >= 40 else ""
+            if text and has_layer and i not in ai_used:
+                try:
+                    text = _drop_strip_lines(text, doc[i])
+                except Exception:
+                    pass  # the page keeps Drive's text as read
             if text is None:
                 failed += 1
             elif text:
@@ -4879,6 +4916,53 @@ _FRAG_STOP = set("a an the of in on to and or is it as at by be we he she i you 
                  "too use way get got let put set did end few far yet".split())
 
 
+def _is_frag(t: str) -> bool:
+    """A line of chopped word ends ("O n er, k,", "pei par arc mi"): the cut edge of a facing page."""
+    ws = re.findall(r"[A-Za-z]+", t)
+    return 2 <= len(ws) <= 12 and not re.search(r"[.?!][\"”’)]?$", t) and \
+        sum(len(w) <= 3 and w.lower() not in _FRAG_STOP for w in ws) / len(ws) >= 0.5
+
+
+def _drop_strip_lines(text: str, page) -> str:
+    """Drive's page text without fragment lines whose words the page's old layer does not have.
+
+    ponytail (marius 12-20): where a dark gutter shadow leaves no clean margin, _blank_facing keeps the
+    facing page's strip and Drive reads its cut line ends. A real line shares its words with the layer
+    (Spanish "y en el de la" too); a strip line does not. The layer's own words wholly inside the outer 15%
+    don't count: on a photo page ABBYY read the strip too (".n he", "CS ck" on p. 11)."""
+    r = page.rect
+    inner = " ".join(w[4] for w in page.get_text("words")
+                     if (w[2] - r.x0) / r.width >= 0.15 and (w[0] - r.x0) / r.width <= 0.85)
+    # "ter- ed" across a line break are one word: the halves would vouch for strip bits "ter", "ed"
+    have = set(re.findall(r"[a-z]{2,}", re.sub(r"(\w)[-\u00ad]\s+(\w)", r"\1\2", inner).lower()))
+    if len(have) < 20:
+        # a photo page with no layer of its own (marius p. 11): Drive gives the strip as one cut line end per
+        # line, "t", ".n he", "›ns", "CS", "ck". A run of 5+ such bits goes; numbers (chart labels) stay
+        paras = text.split("\n\n")
+        letters = [sum(c.isalpha() for c in q) for q in paras]
+        drop, k = set(), 0
+        while k < len(paras):
+            j = k
+            while j < len(paras) and letters[j] <= 6:  # number-only lines ride along, never dropped
+                j += 1
+            bits = [m for m in range(k, j) if letters[m]]
+            if len(bits) >= 5:
+                drop.update(bits)
+            k = max(j, k + 1)
+        return "\n\n".join(q for m, q in enumerate(paras) if m not in drop)
+    keep = []
+    for para in text.split("\n\n"):
+        long = [w for w in re.findall(r"[a-z]{2,}", para.lower()) if w not in _FRAG_STOP]
+        ws = re.findall(r"[A-Za-z]+", para)
+        # one Drive line per printed line: the strip's lines are often one cut word each ("pei", "arc")
+        cut = ws and len(ws) <= 12 and not re.search(r"[.?!][\"”’)]?$", para.strip()) and \
+            sum(len(w) <= 3 and w.lower() not in _FRAG_STOP for w in ws) / len(ws) >= 0.5
+        if cut and sum(w in have for w in long) * 2 < max(1, len(long)):
+            continue
+        keep.append(para)
+    return "\n\n".join(keep)
+
+
 def _frag_count(epub_bytes: bytes) -> tuple[int, int]:
     """(paragraphs that are chopped word ends like "O n er, k,", all paragraphs) of a finished EPUB."""
     n = bad = 0
@@ -4891,9 +4975,7 @@ def _frag_count(epub_bytes: bytes) -> tuple[int, int]:
                 if not t:
                     continue
                 n += 1
-                ws = re.findall(r"[A-Za-z]+", t)
-                if 2 <= len(ws) <= 12 and not re.search(r"[.?!][\"”’)]?$", t) and \
-                        sum(len(w) <= 3 and w.lower() not in _FRAG_STOP for w in ws) / len(ws) >= 0.5:
+                if _is_frag(t):
                     bad += 1
     return bad, n
 
