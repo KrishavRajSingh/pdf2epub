@@ -1167,6 +1167,47 @@ def _blank_page(page) -> bool:
     return sum(v < med - 60 for v in vals) < 0.0001 * len(vals)
 
 
+def _blank_facing(page, img: bytes) -> bytes:
+    """The page image with a strip of the facing page at its left or right edge painted white, for the
+    Drive / AI read.
+
+    ponytail (marius 12-20, Whyte, The Social Life of Small Urban Spaces, ABBYY layer scan): the book was
+    scanned two pages at a time and cut, so nearly every page carries a 5-12% wide strip of the facing
+    page past the gutter. Drive read its cut-off line ends as ~300 junk lines ("O n er, k,", "pei par arc
+    mi"). The old layer leaves the strip out, so ink outside the layer's words is not this page's text.
+    Only an edge band under 20% of the width goes, and only on a page whose layer has real text."""
+    words = [w for w in page.get_text("words") if sum(c.isalpha() for c in w[4]) >= 2]
+    if len(words) < 25:
+        return img  # no layer, or too little of one to say where the page's text ends
+    r = page.rect
+    x0s = [(w[0] - r.x0) / r.width for w in words]
+    x1s = [(w[2] - r.x0) / r.width for w in words]
+    # the layer itself sometimes holds a few of the strip's words (13 of 128 marius pages): a handful of words
+    # wholly inside the outer 15% does not set the page's edge
+    few = max(3, len(words) // 25)
+    out_l = sum(x < 0.15 for x in x1s)
+    out_r = sum(x > 0.85 for x in x0s)
+    lo = min(x for x, e in zip(x0s, x1s) if out_l > few or e >= 0.15) if out_l < len(words) else 0
+    hi = max(e for x, e in zip(x0s, x1s) if out_r > few or x <= 0.85) if out_r < len(words) else 1
+    pad = 0.02  # a drop cap or a hanging quote mark can sit just outside the layer's words
+    pm, hit = pymupdf.Pixmap(img), False
+    if pad + 0.01 < lo <= 0.2:
+        pm.set_rect(pymupdf.IRect(0, 0, int((lo - pad) * pm.width), pm.height), (255,) * pm.n)
+        hit = True
+    if 0.8 <= hi < 1 - pad - 0.01:
+        pm.set_rect(pymupdf.IRect(math.ceil((hi + pad) * pm.width), 0, pm.width, pm.height), (255,) * pm.n)
+        hit = True
+    return pm.tobytes("jpg", jpg_quality=88) if hit else img
+
+
+def _facing_pen(page, colour: bool) -> bytes:
+    img = _strip_pen(page, colour)[0]
+    try:
+        return _blank_facing(page, img)
+    except Exception:
+        return img
+
+
 def _blank_pics(page, img: bytes, boxes) -> bytes:
     """The page image with its pictures painted white, for the AI / Drive read.
 
@@ -1257,6 +1298,10 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid:
                 win[i] = _strip_pen(doc[i], colour)
             except Exception:
                 win[i] = (doc[i].get_pixmap(dpi=150).tobytes("jpg", jpg_quality=88), False)
+            try:
+                win[i] = (_blank_facing(doc[i], win[i][0]), win[i][1])
+            except Exception:
+                pass  # the page is read whole, as before
             if thumbs is not None:
                 try:
                     thumbs[i] = _exhibit_thumb(win[i][0], doc[i])
@@ -1301,7 +1346,7 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid:
     sharp = 0
     if key and sharp_left(key) and any(c < SHARP_CONF for c in confs.values()):
         sharp = sharp_pages(doc, pages, confs, lang, key, read, img=lambda i: _blank_pics(
-            doc[i], _strip_pen(doc[i], colour)[0], pics[i]) if pics and i in pics else _strip_pen(doc[i], colour)[0],
+            doc[i], _facing_pen(doc[i], colour), pics[i]) if pics and i in pics else _facing_pen(doc[i], colour),
             italics=italics)
     for i in range(len(pages) - 1):
         try:
@@ -4825,6 +4870,48 @@ def _lint_later(pdf: bytes, epub_bytes: bytes, ref: str, pages: int):
                 fh.write(line + "\n")
         except Exception as e:  # a checker bug never touches the reader's download
             print("lint failed:", repr(e)[:200])
+
+    threading.Thread(target=run, daemon=True).start()
+
+
+_FRAG_STOP = set("a an the of in on to and or is it as at by be we he she i you me my so no do if up us for are was "
+                 "but not all can had has her him his its may our out see who why how one two new now off old own say "
+                 "too use way get got let put set did end few far yet".split())
+
+
+def _frag_count(epub_bytes: bytes) -> tuple[int, int]:
+    """(paragraphs that are chopped word ends like "O n er, k,", all paragraphs) of a finished EPUB."""
+    n = bad = 0
+    with zipfile.ZipFile(BytesIO(epub_bytes)) as z:
+        for name in z.namelist():
+            if not name.endswith(".xhtml") or "nav" in name:
+                continue
+            for p in re.findall(r"<p[^>]*>(.*?)</p>", z.read(name).decode("utf-8", "replace"), re.S):
+                t = html.unescape(re.sub(r"<[^>]+>", "", p)).strip()
+                if not t:
+                    continue
+                n += 1
+                ws = re.findall(r"[A-Za-z]+", t)
+                if 2 <= len(ws) <= 12 and not re.search(r"[.?!][\"”’)]?$", t) and \
+                        sum(len(w) <= 3 and w.lower() not in _FRAG_STOP for w in ws) / len(ws) >= 0.5:
+                    bad += 1
+    return bad, n
+
+
+def _frag_later(epub_bytes: bytes, ref: str, pages: int, kind: str):
+    """One lint.log line per scan book: how many paragraphs are chopped word ends.
+
+    ponytail (marius 12-20): a scan with a strip of the facing page on every page came out with ~150 such
+    lines, and only a hand check found it. Scans skip _lint_later, so nothing counted them; this does,
+    and the daily check reads lint.log for "frag" lines (over ~20 per 1,000 paragraphs = look at it)."""
+    def run():
+        try:
+            bad, n = _frag_count(epub_bytes)
+            with LINT_LOG.open("a") as fh:
+                fh.write(json.dumps({"t": datetime.now(timezone.utc).isoformat(), "ref": ref, "pages": pages,
+                                     "kind": kind, "frag": bad, "paras": n}) + "\n")
+        except Exception as e:  # a checker bug never touches the reader's download
+            print("frag check failed:", repr(e)[:200])
 
     threading.Thread(target=run, daemon=True).start()
 
@@ -10504,6 +10591,8 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
 
         def done(data: bytes, pages: int, kind: str):
             log(True, pages, kb_in, len(data) // 1024, kind, ref, email.strip()[:120], request=request)
+            if kind.startswith(("layer", "ocr")):
+                _frag_later(data, ref, pages, kind)
             if pack:
                 k = "layer" if kind.startswith("layer") else ("ocr" if kind.startswith("ocr") else
                                                               ("text" if kind in ("", "pages-preview") else ""))
