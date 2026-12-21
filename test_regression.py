@@ -413,6 +413,29 @@ def make_hindi_old_font():
     return d
 
 
+TAM = "ஒரு சிறிய கிராமத்தில் ஒரு விவசாயி வாழ்ந்து வந்தான். அவன் தினமும் காலையில் வயலுக்குச் சென்றான். "
+
+
+def make_tamil_old_font():
+    """Tamil in an old TSCII font: the text layer is Latin-1 junk ("ÜÈ¢ð¼¡÷"), only the font name
+    (TSC_Avarangal) gives it away. Project Madurai books are made this way (12-21, r/xteinkHax)."""
+    css = ('@font-face {font-family: tam; src: url("Tamil Sangam MN.ttc");} '
+           'body {font-family: tam; font-size: 15px;}')
+    d = _doc()
+    for _ in range(3):
+        src = pymupdf.open().new_page()
+        src.insert_htmlbox(pymupdf.Rect(72, 72, 520, 760), "<p>" + TAM * 9 + "</p>", css=css,
+                           archive=pymupdf.Archive(TEL_FONTS))
+        pg = d.new_page()
+        pg.insert_image(pg.rect, stream=src.get_pixmap(dpi=150).tobytes("png"))
+        pg.insert_textbox(pymupdf.Rect(72, 72, 520, 760), "ÜÈ¢ð¼¡÷ ¦¸¡ñ¼ ¿¢¨Ã ¦¾¡ðÎ þÁ¢Øõ " * 20,
+                          fontsize=11, render_mode=3)
+    for pg in d:
+        for f in pg.get_fonts():
+            d.xref_set_key(f[0], "BaseFont", "/TSC_Avarangal")
+    return d
+
+
 def make_portuguese_scan():
     """Portuguese scan: read with the English model it lost every ã and ç (11-10)."""
     d, png = _doc(), _page_png(PT * 13)
@@ -1096,6 +1119,7 @@ CASES = {
     "broken_unicode_telugu": (make_broken_unicode_telugu, {"path": "ocr", "has": ["గ్రామంలో ఒక రైతు"], "lang": "te"}),
     "blank_layer_telugu": (make_blank_layer_telugu, {"path": "ocr", "has": ["గ్రామంలో ఒక రైతు"], "lang": "te"}),
     "hindi_old_font": (make_hindi_old_font, {"path": "ocr", "has": ["किसान"], "hasnt": ["dk;Z"], "lang": "hi"}),
+    "tamil_old_font": (make_tamil_old_font, {"path": "ocr", "has": ["விவசாயி"], "hasnt": ["¦¸¡ñ¼"], "lang": "ta"}),
     "portuguese_scan": (make_portuguese_scan, {"path": "ocr", "has": ["não está em casa", "canção"], "lang": "pt"}),
     "spanish_text": (make_spanish_text, {"path": "text", "has": ["El niño no está"], "lang": "es"}),
     # 11-16: verse lines became chapters, footnotes sat in the text, references ran together

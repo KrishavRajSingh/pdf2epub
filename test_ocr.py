@@ -198,6 +198,10 @@ def magazine_page_rules():
                  ("అతను (రాముడు) వచ్చాడు", "అతను (రాముడు) వచ్చాడు"), ("ఆమె (నవ్వుతూ అంది)", "ఆమె (నవ్వుతూ అంది)"),
                  ("(1945)", "(1945)")]:
         assert app._fix_vattu(a) == b, (a, app._fix_vattu(a))
+    # Tamil (12-21): ZWNJ after pulli dropped, ந read as ௩ or ங fixed by shape; real digits and ங்க stay
+    for a, b in [("நல்\u200cகல்\u200c", "நல்கல்"), ("௩ல்கான்", "நல்கான்"), ("பண்௩லம்", "பண்நலம்"),
+                 ("குடைஙிழல்", "குடைநிழல்"), ("தங்கம்", "தங்கம்"), ("அங்ஙனம்", "அங்ஙனம்"), ("௩ ௧௯", "௩ ௧௯")]:
+        assert app._fix_tamil(a) == b, (a, app._fix_tamil(a))
     # a tesseract timeout retries once instead of returning an empty page (11-11)
     import subprocess as sp
     real_run, calls2 = sp.run, []

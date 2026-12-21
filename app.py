@@ -1826,7 +1826,8 @@ def _ocr_page(page):
 # ponytail: Telugu added 11-10 (reddit user, two Telugu novels came out as Latin junk), Hindi
 # with it. Add a script here plus its tesseract-ocr-<lang> package in the Dockerfile when asked.
 # Latin is split by latin_lang() into the languages the site has pages in (en, pt, es).
-OCR_SCRIPTS = {"Telugu": ("tel", "te"), "Devanagari": ("hin", "hi"), "Arabic": ("ara", "ar")}
+# ponytail: Tamil added 12-21 (r/xteinkHax 1ypv5uz: a Tamil PDF came out as "?" on an Xteink).
+OCR_SCRIPTS = {"Telugu": ("tel", "te"), "Devanagari": ("hin", "hi"), "Tamil": ("tam", "ta"), "Arabic": ("ara", "ar")}
 # ponytail (12-14, r/Onyx_Boox u/Needo76, a 641-page Arabic history scan): Arabic reads right to left.
 # Tesseract's ara model keeps the line order but misreads commas as "»" and the digits; Google Drive
 # read the same page with the right commas, digits and vowel marks, so every Arabic page goes to Drive
@@ -1855,6 +1856,7 @@ def latin_lang(text: str) -> str:
 def text_lang(text: str) -> str:
     """EPUB language of a text layer: the Indian script if most letters are one, else latin_lang."""
     counts = Counter("te" if "\u0c00" <= c <= "\u0c7f" else "hi" if "\u0900" <= c <= "\u097f"
+                     else "ta" if "\u0b80" <= c <= "\u0bff"
                      else "ar" if "\u0600" <= c <= "\u06ff" or "\ufb50" <= c <= "\ufeff" else "latin"
                      for c in text if c.isalpha())
     top = counts.most_common(1)
@@ -2022,11 +2024,25 @@ def _english_paras(native: str, mixed: str) -> str:
     for x, y in zip(a, b):
         letters = [ch for ch in y if ch.isalpha()]
         toks = re.findall(r"[a-z]+", y.lower())
-        junk = len(re.findall("[०-९౦-౯0-9]", x)) >= 3
+        junk = len(re.findall("[०-९౦-౯௦-௯0-9]", x)) >= 3
         eng = (len(toks) >= 5 and sum(ch.isascii() for ch in letters) >= 0.8 * len(letters)
                and sum(t in _ANY_STOP for t in toks) >= 0.1 * len(toks))
         out.append(y if junk and eng else x)
     return "\n\n".join(out)
+
+
+_TA_3 = re.compile("(?<=[\u0b82-\u0bd7])\u0be9|\u0be9(?=[\u0b82-\u0bd7])")
+_TA_NGA = re.compile("\u0b99(?=[\u0bbe-\u0bcc])")
+
+
+def _fix_tamil(text: str) -> str:
+    """Tesseract's Tamil model slips, fixed by letter shape (no word list).
+
+    ponytail (12-21, Project Madurai pm0300, 62-p TSCII book): every pulli came with an invisible
+    U+200C (6,129 in one book; some readers draw it as a box); ந read as the digit ௩ inside words
+    ("௩ல்கல்", 46x; books print 0-9, and a digit never touches letters); ந read as ங before a vowel
+    sign ("ஙிழல்", 27x; ங only stands before க or with a pulli)."""
+    return _TA_NGA.sub("\u0ba8", _TA_3.sub("\u0ba8", text.replace("\u200c", "")))
 
 
 def _halves(png: bytes):
@@ -2093,7 +2109,7 @@ def _tess_mixed(png: bytes, page_w: int, page_h: int, lang: str = "eng"):
             if len(t2.split()) > len(text.split()):
                 text, cov, c, pics = t2, cov2, c2, pics2
                 png = soft
-    if "eng" not in lang and len(re.findall("[\u0966-\u096f\u0c66-\u0c6f]", text)) >= 3:
+    if "eng" not in lang and len(re.findall("[\u0966-\u096f\u0c66-\u0c6f\u0be6-\u0bef]", text)) >= 3:
         # ponytail: only when English reads the page better. An old magazine typeface also makes
         # native-digit junk, and there lang+eng sprinkled "SHY", "OSH" through the Telugu (11-10)
         if _tess(png, page_w, page_h, "eng", conf=True)[2] > c:
@@ -2102,6 +2118,8 @@ def _tess_mixed(png: bytes, page_w: int, page_h: int, lang: str = "eng"):
             text = _english_paras(text, _tess(png, page_w, page_h, lang + "+eng")[0])
     if "tel" in lang:
         text = "\n".join(_fix_vattu(l) for l in text.split("\n"))
+    if "tam" in lang:
+        text = _fix_tamil(text)
     return text, cov, pics, c
 
 
@@ -4448,7 +4466,7 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
             if len(para) <= 50 and i != head_page and all(len(q) <= 50 for q in paras[:j]) \
                     and _same_title(para, open_title):
                 continue  # under the page number and a figure's labels ("Economic", "(moral)")
-            nd = len(re.findall("[\u0966-\u096f\u0c66-\u0c6f]", para))
+            nd = len(re.findall("[\u0966-\u096f\u0c66-\u0c6f\u0be6-\u0bef]", para))
             if nd >= 3 and nd >= 0.1 * len(para.replace(" ", "")):
                 continue  # ponytail: books print 0-9; native digits in bulk = a picture or cover OCR'd as text
             text = _hy_glue(para)  # "horse- shoe" -> "horseshoe"
@@ -8707,7 +8725,9 @@ def _junk_share(text: str) -> float:
 # Old non-Unicode Indian fonts. Kruti Dev and friends (Hindi) map glyphs onto plain ASCII
 # ("dk;Z dj jgs gSa"), so the symbol share misses them; the font name does not.
 LEGACY_FONTS = re.compile(r"kruti|devlys|chanakya|shusha|walkman|shree.?dev|aps.?dv|priyaanka|pallavi|"
-                          r"natyamayuri|pragathi|anupama|tl-tt|hemalatha", re.I)
+                          r"natyamayuri|pragathi|anupama|tl-tt|hemalatha|"
+                          # Tamil (12-21): Bamini, TSCII, TAM-/TAB- and Vanavil fonts put Tamil glyphs on ASCII codes
+                          r"bamini|tsc_|tscu_|tscii|tam-|tab-|vanavil|saiindira|kalaham|elango", re.I)
 # common short words of Latin-script languages: real prose hits them every few words, font codes never
 _ANY_STOP = set("the and of to in is was he that it a an de la el en y que los las le les et des du un une "
                 "il est der die das und ist nicht ein eine den von zu mit het een van dat il di che non per "

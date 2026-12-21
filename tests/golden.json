@@ -366,6 +366,14 @@
   "imgs": 0,
   "words": 792
  },
+ "tamil_old_font": {
+  "path": "ocr",
+  "chapters": 1,
+  "headings": [],
+  "paragraphs": 3,
+  "imgs": 0,
+  "words": 324
+ },
  "portuguese_scan": {
   "path": "ocr",
   "chapters": 1,

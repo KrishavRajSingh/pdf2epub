@@ -1,6 +1,6 @@
 FROM python:3.11-slim
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends calibre mupdf-tools tesseract-ocr tesseract-ocr-eng tesseract-ocr-osd tesseract-ocr-tel tesseract-ocr-hin tesseract-ocr-por tesseract-ocr-spa tesseract-ocr-ara && rm -rf /var/lib/apt/lists/*  # ponytail: heavy but gold-standard fallback + OCR, drop if image too big
+RUN apt-get update && apt-get install -y --no-install-recommends calibre mupdf-tools tesseract-ocr tesseract-ocr-eng tesseract-ocr-osd tesseract-ocr-tel tesseract-ocr-hin tesseract-ocr-tam tesseract-ocr-por tesseract-ocr-spa tesseract-ocr-ara && rm -rf /var/lib/apt/lists/*  # ponytail: heavy but gold-standard fallback + OCR, drop if image too big
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app.py guides.py i18n.py translate.py book_translate.py ligfix.py notelinks.py tables.py pagelist.py ligwords.txt .
