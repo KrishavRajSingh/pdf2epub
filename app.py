@@ -2312,6 +2312,47 @@ def _exhibit_thumb(jpg: bytes, page) -> bytes:
     return buf.getvalue()
 
 
+def _opener_lines(inside: list) -> bool:
+    """A chapter's number and title set between two rules: "Chapter 2" / "James (32 Years): The Nightmare Back".
+
+    ponytail (Nardeen 12-22, Somatics): each of its 14 chapters opened on a picture of its own title."""
+    rows = [" ".join(w[4] for w in l["words"]) for l in inside]
+    return 1 < len(rows) <= 5 and bool(re.fullmatch(r"(chapter|part|lesson)\s*[\divxl]{1,5}\W*", rows[0].strip(), re.I))
+
+
+def _text_column(inside: list, lh: float) -> bool:
+    """One narrow column of running text fills the box: exercise steps beside their photos, no table.
+
+    ponytail (Nardeen 12-22, Somatics): each exercise is ruled off from the next, photos on the left and the
+    steps on the right. The rules and the photos' sides made "tables" of them: ~4,000 words of instructions
+    went into 60 pictures cut mid-sentence. A table has a second column of cells beside the first; a formula
+    has an equals sign."""
+    if any("=" in w[4] for l in inside for w in l["words"]):
+        return False
+    total = sum(len(l["words"]) for l in inside)
+    runs = []
+    for l in inside:  # by y0; a line of the run starts where the one above it does
+        for run in runs:
+            p = run[-1]
+            if abs(p["x0"] - l["x0"]) <= lh * 0.8 and -lh * 0.5 <= l["y0"] - p["y1"] <= lh * 2.5:
+                run.append(l)
+                break
+        else:
+            runs.append([l])
+    col = [l for run in runs if len(run) >= 2 and sum(len(l["words"]) for l in run) >= 2.5 * len(run) for l in run]
+    if not col:
+        return False
+    # words of the column, not figures; and nothing but a step's letter ("A.") beside it on the same height
+    ws = [w[4].strip(".,;:()'\"\u2018\u2019\u201c\u201d\u2014-") for l in col for w in l["words"]]
+    if sum(w.replace("-", "").replace("\u2014", "").isalpha() for w in ws) < 0.85 * len(ws) or len(ws) < 0.6 * total:
+        return False
+    x0, x1 = min(l["x0"] for l in col), max(l["x1"] for l in col)
+    if any(a["x0"] > b["x1"] or b["x0"] > a["x1"] for a in col for b in col if abs(a["y0"] - b["y0"]) < lh * 0.5):
+        return False  # two columns of text side by side: cells
+    beside = [l for l in inside if (l["x1"] < x0 + lh or l["x0"] > x1 - lh) and sum(len(w[4]) for w in l["words"]) > 3]
+    return len(beside) <= 1
+
+
 def _exhibit_boxes(page, img: bytes | None = None) -> list:
     """Formulas, tables, charts and diagrams on a scan page with an OCR layer, as page rects.
 
@@ -2428,6 +2469,8 @@ def _exhibit_boxes(page, img: bytes | None = None) -> list:
             # rules and three lines of prose: a picture mid-chapter and those lines twice. A table or a fraction
             # has figures or signs, or short cells under its rule; a chapter opener has prose there
             continue
+        if _opener_lines(inside) or _text_column(inside, lh):
+            continue
         if sum(not re.match(r"exhibit\b", " ".join(w[4] for w in l["words"]), re.I) for l in inside) < 2:
             continue  # an exhibit's title bar alone: its table is text, or it goes on over the page
         x0 = min([x0, cx0] + [l["x0"] for l in inside])
@@ -2508,6 +2551,10 @@ def _exhibits(doc, texts: list[str], figs: dict, pics: dict | None = None, thumb
         page, r = doc[i], doc[i].rect
         photos = [pymupdf.Rect(r.x0 + a * r.width, r.y0 + b * r.height, r.x0 + c * r.width, r.y0 + d * r.height)
                   for a, b, c, d in (pics or {}).get(i, [])]
+        # (Nardeen 12-22) the sides of three stacked photos made a box from the middle of one to the middle of the
+        # next, the steps beside them in it: a table never cuts a photo in two
+        boxes = [b for b in boxes if not any(0.05 * ph.get_area() < (b & ph).get_area() < 0.6 * ph.get_area()
+                                             and (ph.y0 < b.y0 - 4 or ph.y1 > b.y1 + 4) for ph in photos)]
         # (Esteban 12-16) an engraving's dark hatching made a box that took in the prose beside it, and that
         # box replaced the engraving's own crop: paragraphs became pictures. A box around a photo is that
         # photo only if the photos fill most of it (Exhibit 15.3's halves); otherwise the photo stands alone
@@ -2647,10 +2694,16 @@ def layer_pics(doc) -> dict:
                 inner = [b for b in imgs if 0.04 <= b.get_area() / A <= 0.85 and (b & q).get_area() > 0.8 * b.get_area()]
                 if inner:
                     rs[k] = max(inner, key=lambda b: b.get_area())
+        for q in rs:
+            # (Nardeen 12-22) the box's edge ran over the step's number in the next column ("2."), and painting the
+            # photo out took it off the page: the edge stops short of a word that stands mostly outside the box
+            for w in words:
+                if (w & q).get_area() > 0 and w.x0 > q.x0 + 0.85 * q.width and w.x1 > q.x1 - 2:
+                    q.x1 = min(q.x1, w.x0 - 1)
         for info in page.get_image_info():
             b = pymupdf.Rect(info["bbox"]) & page.rect
             if 0.04 <= b.width * b.height / A <= 0.85 and b.width >= 0.15 * page.rect.width \
-                    and b.height >= 0.15 * page.rect.height and not any((b & q).get_area() > 0.5 * b.get_area() for q in rs):
+                    and b.height >= 0.15 * page.rect.height and sum((b & q).get_area() for q in rs) <= 0.5 * b.get_area():
                 b = _art_box(b, words)
                 if b is not None and 0.04 <= b.width * b.height / A and b.width >= 0.15 * page.rect.width \
                         and b.height >= 0.15 * page.rect.height:
@@ -3099,6 +3152,9 @@ def _contents_entries(pages: list[str], bylines: list | None = None) -> list:
             body = m.group(1).strip()
         if len(_squash(body)) >= 3 and all(_squash(body) != k for k, _ in got):
             got.append((_squash(body), body))
+    # (Nardeen 12-22) "Chapter 2" alone on its line lost its 2 as if it were a page: the entry "Chapter" names
+    # nothing, and "Chapter 7" over the notes came out as "Chapter"
+    got = [e for e in got if e[0] not in ("chapter", "part")]
     return got if len(got) >= 3 else []
 
 
@@ -3359,6 +3415,103 @@ def _in_contents(para: str, keys: set) -> bool:
     # pages say ACKNOWLEDGMENTS and FOREWORD (11-22); a near spelling of a whole entry counts
     return len(k) >= 6 and any(abs(len(c) - len(k)) <= 3 and SequenceMatcher(None, c, k).ratio() >= 0.8
                                for c in keys)
+
+
+def _drop_opening_title(paras: list[str], title: str) -> list[str]:
+    """A chapter page's paragraphs without its own printed title, when a bookmark already set that title:
+    "Chapter 5" / "Alexander (81 Years):" / "Los Viejitos" under the bookmark "05: Alexander (81 Years): Los Viejitos".
+
+    ponytail (Nardeen 12-22, Somatics): six chapters opened twice, an empty one and one with the text."""
+    bare = lambda t: _squash(re.sub(r"^\s*(?:(?:chapter|part)\s+)?[\divxl]{1,5}\b[\s:.\-\u2013\u2014]*", "", t, flags=re.I))
+    want = bare(title)
+    k = 0
+    while k < min(2, len(paras)) and FOLIO.fullmatch(paras[k]):
+        k += 1
+    for n in range(1, 6):
+        lead = " ".join(paras[k:k + n])
+        if k + n > len(paras) or len(lead) > len(title) + 40:
+            break
+        # a note's number may hang on the printed title: "The Somatic Exercises1"
+        if len(want) >= 5 and want in (bare(lead), bare(re.sub(r"(?<=[^\W\d])[\d\u00b9\u00b2\u00b3]{1,2}$", "", lead))):
+            return paras[:k] + paras[k + n:]
+    return paras
+
+
+def _split_labels(pages: list[str]) -> list[str]:
+    """A step's label read onto the end of the step before ("... to the pelvis. C. MOVEMENT") on a line of its own,
+    when the book sets the same label word on its own line many times (Nardeen 12-22, Somatics: 10 of 90)."""
+    own = Counter(m.group(1) for txt in pages for q in _page_paras(txt) if (m := re.fullmatch(r"[A-Z\d]\d?\. ([A-Z]{4,})", q)))
+    words = [w for w, c in own.items() if c >= 5]
+    if not words:
+        return pages
+    pat = re.compile(r"(?<=[.!?)])\s+([A-Z\d]\d?\.\s+(?:%s))(?=\s*(?:\n\s*\n|$))" % "|".join(words))
+    return [pat.sub(r"\n\n\1", txt) for txt in pages]
+
+
+def _cut_open_title(txt: str, title: str) -> str:
+    """A page inside a chapter without the chapter's own title at its top: a head that only one page carries
+    ("The Muscular Reflexes of Stress", Somatics p. 47) has no second page to prove it, the bookmark does."""
+    want = _squash(re.sub(r"^\s*(?:(?:chapter|part)\s+)?[\divxl]{1,5}\s*[:.]\s*", "", title, flags=re.I))
+    m = re.match(r"\s*(?:\d{1,4}\s+)?", txt)
+    if len(want) < 10 or len(title.split()) < 3:
+        return txt
+    for w in re.finditer(r"\S+", txt[m.end():m.end() + len(title) + 40]):
+        end = m.end() + w.end()
+        got = _squash(txt[m.end():end])
+        if got == want:
+            num = re.match(r"\s+\d{1,4}(?=\s|$)", txt[end:])
+            return txt[:m.end()] + txt[end + (num.end() if num else 0):].lstrip()
+        if len(got) > len(want):
+            break
+    return txt
+
+
+def _drop_page_heads(pages: list[str]) -> list[str]:
+    """Pages without a running head that only a few of them carry, also when it is glued to the sentence below:
+    "Trauma: The Role of Injury 81 shoulder", "Barney (42 Years): The Tower of Pisa that is uninjured".
+
+    ponytail (Nardeen 12-22, Somatics, 14 chapters of 6-14 pages): each chapter's title heads its right-hand
+    pages, 2-5 of them, too few for _running_heads, and 62 stayed mid-sentence. The same three words or more
+    open pages a few apart; a page number beside them, or a third such page, tells a head from chance. The
+    page that prints it first may be the chapter's own opening, so it keeps it unless its number is there."""
+    word = lambda w: re.sub(r"[\W_]+", "", w).lower()
+    tops = []  # per page: (start of the head in the text, its words with their ends, number before it)
+    for txt in pages:
+        m = re.match(r"\s*(?:(\d{1,4})\s+(?:\1\s+)?)?", txt)
+        tops.append((m.end(), [(word(w.group()), m.end() + w.end()) for w in re.finditer(r"\S+", txt[m.end():m.end() + 160])
+                               if word(w.group())], bool(m.group(1))))
+
+    def shared(a, b):
+        n = 0
+        for (x, _), (y, _) in zip(tops[a][1], tops[b][1]):
+            if x != y:
+                break
+            n += 1
+        while n and tops[a][1][n - 1][0].isdigit():
+            n -= 1  # "Chapter 14 12": the number is not the head
+        return n if n >= 3 and sum(len(w) for w, _ in tops[a][1][:n]) >= 10 else 0
+
+    number = re.compile(r"\s+(\d{1,4})(?=\s|$)")
+    out = list(pages)
+    for i, txt in enumerate(pages):
+        if i < 4 or max((len(q.split()) for q in _page_paras(txt)), default=0) < 25 or i < 15 and IMPRINT.search(txt):
+            continue  # a title page, a copyright page, a list: they print the title as a title
+        near = {j: n for j in range(max(0, i - 4), min(len(pages), i + 5)) if j != i and (n := shared(i, j))}
+        if not near:
+            continue
+        n = min(near.values())
+        end = tops[i][1][n - 1][1]
+        brk = txt.rfind("\n\n", tops[i][0], end)
+        if brk > 0 and not re.match(r"[^\w\n]*(\n\s*\n|$)", txt[end:]) and not number.match(txt, end):
+            end = brk  # "PRIVATE GASPARD" / "A rumor was ...", "A well known ...": the A is the text's
+        after = number.match(txt, end)
+        mine = tops[i][2] or bool(after)
+        proof = mine or any(tops[j][2] or number.match(pages[j], tops[j][1][n - 1][1]) for j in near)
+        if not (proof or len(near) >= 2) or not mine and not any(j < i for j in near):
+            continue
+        rest = txt[after.end() if after else end:].lstrip()
+        out[i] = txt[:tops[i][0]] + ("\n\n" if tops[i][2] and rest else "") + rest
+    return out
 
 
 def _running_heads(pages: list[str]) -> set:
@@ -4237,7 +4390,13 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
     openers, mini_contents = _chapter_openers(pages) if latin else ({}, set())
     chapter_head = None  # the open chapter's running head, "CHAPTER 4: PAYMENT SYSTEMS"
     last_pos = [-1]  # the last contents entry (by its place in the contents) that opened a chapter
+    # cut last: everything above reads the heads off the pages as printed
+    cut = _split_labels(_drop_page_heads(pages)) if latin else pages
     for i, txt in enumerate(pages):
+        if i not in contents_pages and i not in index_pages:
+            txt = cut[i]
+            if toc and i not in toc and open_title:
+                txt = _cut_open_title(txt, open_title)
         if toc and i in toc:
             flush()
             cur.append(("h1", toc[i]))
@@ -4253,6 +4412,8 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
         # a "CHAPTER 1" running head under the page number is no chapter title either (Jon, 11-23)
         paras = _drop_caps(_page_paras(txt), lambda q: _head_key(q) in heads or _head_first(q) in heads
                            or bool(chapter_heads) and bool(HEAD_WORD.match(q)))
+        if toc and i in toc:
+            paras = _drop_opening_title(paras, toc[i])
         if subs:
             # (Snail 12-18) "2. ECONOMIC PREPARATIONS FOR THE WAR" / "AGAINST THE SOVIET UNION": a section title set
             # over two lines is one bookmark; join the lines so sub_title sees it whole
@@ -4263,7 +4424,7 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                 if len(a) <= 70 and len(b) <= 90 and a.upper() == a:
                     head = _bm_norm(re.sub(r"^\s*(?:[\dIVXl]{1,4}|\([a-z]{1,4}\))[.)]?\s+", "", a))
                     both = _bm_norm(re.sub(r"^\s*(?:[\dIVXl]{1,4}|\([a-z]{1,4}\))[.)]?\s+", "", a + " " + b))
-                    if len(head) >= 8 and any(k.startswith(head) and k != head and both.startswith(k[:len(k) - 2]) for k in keys):
+                    if len(head) >= 6 and any(k.startswith(head) and k != head and both.startswith(k[:len(k) - 2]) for k in keys):
                         paras[j:j + 2] = [a + " " + b]
                 j += 1
         if i in numchaps:
@@ -4290,6 +4451,8 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
             continue  # ponytail: the printed contents page; its "CHAPTER 1 ..." lines became chapters (11-21)
         if i in index_pages:
             # (K L 12-13) "current ratio, 285-286" lines matched contents words and made 17 chapters of the index
+            if not index_open and [t for _, t in cur] == ["Index"]:
+                index_open = True  # a bookmark on this page has just opened it
             if not index_open:
                 flush()
                 cur.append(("part", "Index"))
@@ -8472,11 +8635,17 @@ def _text_cover(raw, r) -> float:
                if "".join(s["text"] for s in ln["spans"]).strip()) / area
 
 
-def _lined(g, dark: int) -> bool:
-    """Printed lines leave blank pixel rows between them; a picture has almost none."""
+def _lined(g, dark: int, f: float = 1.0) -> bool:
+    """Printed lines leave blank pixel rows between them; a picture has almost none.
+
+    f: pixels per point. (Nardeen 12-22, Somatics) three photos stacked with white between them, or one with
+    a white margin in its box, have blank rows too; but a photo is one unbroken band of ink 30pt tall or more,
+    and a line of print never is."""
     w, px = g.width, g.tobytes()
-    blank = sum(1 for y in range(g.height) if sum(v < dark for v in px[y * w:(y + 1) * w]) < 0.01 * w)
-    return blank >= 0.2 * g.height
+    blank = [sum(v < dark for v in px[y * w:(y + 1) * w]) < 0.01 * w for y in range(g.height)]
+    bands = [len(b) for b in "".join("01"[b] for b in blank).split("1") if b]  # runs of rows with ink
+    # blurred print joins two or three lines into one such band, the rest of its lines stay apart
+    return sum(blank) >= 0.2 * g.height and sum(b for b in bands if b >= 30 * f) < 0.7 * sum(bands)
 
 
 def _pctl(hist, q):
@@ -8546,6 +8715,16 @@ def _scan_photos(page, raw, known: Counter) -> list:
             if _wordy_line("".join(s["text"] for s in ln["spans"]), known):
                 x0, y0, x1, y1 = ln["bbox"]
                 dr.rectangle([x0 * f - 2, y0 * f - 2, x1 * f + 2, y1 * f + 2], fill=0)
+    # (Nardeen 12-22, Somatics, 162-p scan) a thin rule across the page between two exercises joined the photo
+    # on its left to the text on its right: one box, and the steps in it were painted out before the read
+    mb, mw, off = mask.tobytes(), mask.width, max(3, round(3 * f))
+    for m in re.finditer(rb"\xff{%d,}" % max(40, int(mw * 0.12)), mb):
+        y, a, z = m.start() // mw, m.start() % mw, m.end() - m.start() // mw * mw
+        if z > mw:
+            continue  # ran over the end of the row: a dark page edge, not a rule
+        at = range(a, z, max(1, (z - a) // 40))
+        if all(sum(mb[yy * mw + x] > 0 for x in at) <= 0.2 * len(at) for yy in (y - off, y + off) if 0 <= yy < mask.height):
+            dr.rectangle([a, y, z, y], fill=0)
     C = max(4, round(8 * f))  # about 8pt
     W, H = mask.width // C, mask.height // C
     if not W or not H:
@@ -8576,13 +8755,15 @@ def _scan_photos(page, raw, known: Counter) -> list:
                 yield comp, core
 
     out = []
-    todo = [(comp, core, 5) for comp, core in comps(5)]
+    todo = [(comp, core, 5, 0.3) for comp, core in comps(5)]
     while todo:
-        comp, core, grow = todo.pop()
+        comp, core, grow, most = todo.pop()  # most: the share of OCR lines a picture may hold
         ys, xs = [k // W for k in core], [k % W for k in core]
         bw, bh = max(xs) - min(xs) + 1, max(ys) - min(ys) + 1
         # tiny marks; a tall narrow figure (a skeleton side view) still counts
-        if bh < H * 0.08 or bw < W * (0.05 if bh >= H * 0.25 else 0.12) or len(core) < 0.15 * bw * bh:
+        # and a low wide photo (a figure lying down, 45pt high) that fills its box
+        low = bw >= W * 0.25 and bh >= H * 0.06 and len(core) >= 0.6 * bw * bh
+        if bh < H * 0.08 and not low or bw < W * (0.05 if bh >= H * 0.25 else 0.12) or len(core) < 0.15 * bw * bh:
             continue
         if (min(xs) <= 1 or max(xs) >= W - 2) and bw < W * 0.25:
             continue  # a gutter shadow or the page edge of the scan
@@ -8590,9 +8771,11 @@ def _scan_photos(page, raw, known: Counter) -> list:
             continue  # light falling across an old page, top to bottom; printed pictures sit in the margins
         r = pymupdf.Rect(min(xs) * C / f, min(ys) * C / f, (max(xs) + 1) * C / f, (max(ys) + 1) * C / f) & page.rect
         cover = _text_cover(raw, r)
-        if cover >= (0.1 if bw * bh > 0.7 * W * H else 0.3):
-            if grow > 1 and bw * bh > 0.3 * W * H:  # pictures joined to a text panel: split with less growth
-                todo += [(c, k, grow - 2) for c, k in comps(grow - 2, set(comp))]
+        if cover >= min(most, 0.1 if bw * bh > 0.7 * W * H else 0.3):
+            if grow > 1 and bw * bh > 0.12 * W * H:  # pictures joined to a text panel: split with less growth
+                # a piece of a smaller blob must be clear of text: blurred print on brown paper splits into
+                # pieces too (A Century of Creepy Stories, p. 712)
+                todo += [(c, k, grow - 2, most if bw * bh > 0.3 * W * H else 0.02) for c, k in comps(grow - 2, set(comp))]
             continue  # print: a page of text (dark scan) or a tinted box of it
         # a tinted panel behind text is one flat tone filling its box; a picture spreads from
         # light to dark, and a line drawing in one ink colour leaves most of its box empty
@@ -8600,7 +8783,7 @@ def _scan_photos(page, raw, known: Counter) -> list:
         if ImageStat.Stat(lum.crop(box), mask.crop(box)).stddev[0] < 12 \
                 and ImageStat.Stat(mask.crop(box)).mean[0] > 255 * 0.5:
             continue
-        if not layered and _lined(lum.crop(box), lum_cut):
+        if not layered and _lined(lum.crop(box), lum_cut, f):
             continue  # printed lines the OCR layer does not sit on: blank rows between them
         out.append(r)
     return sorted(out, key=lambda r: (r.y0, r.x0))

@@ -43,7 +43,7 @@ def reread():
     assert inked and img[:2] == b"\xff\xd8", "blue ink not found on the annotated page"
     assert not pdf2epub._strip_pen(d[0])[1], "a clean page counted as inked"
     pix = pymupdf.Pixmap(img)
-    blue = sum(1 for k in range(0, len(pix.samples), pix.n) if pix.samples[k] < 128)
+    blue = sum(v < 128 for v in pix.samples[::pix.n])
     assert blue > 0, "print painted out with the ink"
 
     asked = []
@@ -696,7 +696,7 @@ def colour_book():
 
     def dark(img):
         pix = pymupdf.Pixmap(img)
-        return sum(1 for k in range(0, len(pix.samples), pix.n) if pix.samples[k] < 90)
+        return sum(v < 90 for v in pix.samples[::pix.n])
 
     kept, inked = pdf2epub._strip_pen(d[0], True)
     stripped, _ = pdf2epub._strip_pen(d[0])

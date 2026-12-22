@@ -10,6 +10,7 @@ Run:      python3 test_regression.py
 Accept:   python3 test_regression.py --update   (after a change you meant; review the diff)
 Add a kind: write a make_* function, add it to CASES with its rules, run --update.
 """
+from concurrent.futures import ProcessPoolExecutor
 import json, sys
 from pathlib import Path
 
@@ -1251,25 +1252,33 @@ def drift(old, new):
     return out
 
 
+def run_case(name):
+    """One kind of PDF, converted and checked: (summary, errors). Runs in its own process."""
+    make, rules = CASES[name]
+    doc = pymupdf.open(stream=make().tobytes(), filetype="pdf")
+    path, chapters = convert(doc)
+    s, text = summary(path, chapters)
+    # every contents entry, in order: chapter titles and outline sections
+    toc = [t for ch in chapters for k, t in ch if k in ("h1", "s2", "s3") and isinstance(t, str)]
+    errs = check(name, dict(rules, _layer=_ocr_layer(doc), _toc=toc), s, text)
+    items = [it for ch in chapters for it in ch]
+    for kind, key in (("p", "para"), ("fn", "fn")):  # whole paragraphs / notes, not phrases
+        errs += [f"no {kind} block {p!r}" for p in rules.get(key, []) if (kind, p) not in items]
+    if "cover" in rules and (got := cover_title_author(doc)) != tuple(rules["cover"]):
+        errs.append(f"title/author {got}, want {tuple(rules['cover'])}")
+    if "lang" in rules and (got := ocr_lang(doc)[1] if s["path"] == "ocr" else doc_lang(doc)) != rules["lang"]:
+        errs.append(f"epub language {got}, want {rules['lang']}")
+    return s, errs
+
+
 def main():
     update = "--update" in sys.argv
     golden = json.loads(GOLDEN.read_text()) if GOLDEN.exists() else {}
     fails, new = ai_page_checks(), {}
-    for name, (make, rules) in CASES.items():
-        doc = pymupdf.open(stream=make().tobytes(), filetype="pdf")
-        path, chapters = convert(doc)
-        s, text = summary(path, chapters)
+    with ProcessPoolExecutor(4) as ex:  # the cases do not depend on each other; map keeps their order
+        results = list(ex.map(run_case, CASES))
+    for (name, (_, rules)), (s, errs) in zip(CASES.items(), results):
         new[name] = s
-        # every contents entry, in order: chapter titles and outline sections
-        toc = [t for ch in chapters for k, t in ch if k in ("h1", "s2", "s3") and isinstance(t, str)]
-        errs = check(name, dict(rules, _layer=_ocr_layer(doc), _toc=toc), s, text)
-        items = [it for ch in chapters for it in ch]
-        for kind, key in (("p", "para"), ("fn", "fn")):  # whole paragraphs / notes, not phrases
-            errs += [f"no {kind} block {p!r}" for p in rules.get(key, []) if (kind, p) not in items]
-        if "cover" in rules and (got := cover_title_author(doc)) != tuple(rules["cover"]):
-            errs.append(f"title/author {got}, want {tuple(rules['cover'])}")
-        if "lang" in rules and (got := ocr_lang(doc)[1] if s["path"] == "ocr" else doc_lang(doc)) != rules["lang"]:
-            errs.append(f"epub language {got}, want {rules['lang']}")
         known = [e for e in errs if any(e.startswith(k) for k in rules.get("known", []))]
         errs = [e for e in errs if e not in known]
         for k in rules.get("known", []):
