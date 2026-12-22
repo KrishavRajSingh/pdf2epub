@@ -5435,7 +5435,7 @@ async function dlReady(u,name,anchor){let h=u;
  a=document.createElement('a');a.id='dlbtn';a.href=h;a.download=name;a.textContent='Download '+name;
  a.style.cssText='display:inline-block;margin:12px 8px 0 0;background:#6b4ce6;color:#fff;border:0;border-radius:4px;'
   +'padding:12px 18px;font:inherit;font-weight:650;cursor:pointer;text-decoration:none;word-break:break-word';
- a.onclick=()=>ev('dl_click');(anchor||document.getElementById('msg')).after(a);
+ a.onclick=()=>ev('dl_click',{why:name==='sample.epub'?'sample':window.previewDone?window.capKind:'full'});(anchor||document.getElementById('msg')).after(a);
  try{a.scrollIntoView({behavior:'smooth',block:'center'})}catch(e){}return h}
 // ponytail (12-12, user: "say it's running in the background and mail the book"): a free book still
 // converting after a minute offers to mail it; a paid one is mailed to the buyer anyway
@@ -5898,7 +5898,11 @@ function packBtn(kind,n){const c=cost(kind,n),b=Math.floor(500/c);
  +'<span style="font-size:14px;color:#5b564d">This book: '+c+' credits'+(b>1?', so the pack covers about '+b+' like it':'')+'. Credits never expire, no account.</span><br>'}
 // ponytail (11-22): over the limit there is no free part any more. Both wall sales (11-03 $5, 11-04 Shelf)
 // came from the hard wall (2 of 18 wall readers); since the free 150-page preview (11-07) 0 of 136 paid.
-function seen(){return window.previewDone?'Your first '+PN+' pages are downloaded. Open the EPUB and check the paragraphs and chapters.<br>':''}
+function seen(){return window.previewDone?'Your first '+PN+' pages are ready. Open them and check the paragraphs and chapters.<br>'+'<div id="dlslot" style="margin-bottom:16px"></div>':''}
+// 12-23: nothing downloads by itself since 12-20, and the button sat under the whole offer in the buy colour.
+// Now it moves into the offer, above the price, outlined so the buy button stays the main one
+function freeBtn(){const a=document.getElementById('dlbtn'),d=document.getElementById('dlslot');if(!a||!d)return;
+ a.textContent='Download your free '+PN+' pages';a.style.cssText=GHOST+';padding:12px 18px;font-weight:650;color:#6b4ce6;border:2px solid #6b4ce6';d.appendChild(a)}
 // 11-24: 62 readers saw this pitch in a week, 4 clicked. One tap says why the rest left.
 // 11-28: the old "free part" reason got 3 of 4 taps, but over the limit there is no free part since 11-22,
 // so the answer said nothing. Now: just looking, and can't pay online (most wall readers are outside the US).
@@ -6069,7 +6073,7 @@ async function convert(preview){
  const f=fi.files[0];
  if(!f){msg.className='err';msg.textContent='Choose a PDF first.';return}
  if(djvuDoor())return;
- msg.className='';msg.textContent=preview?'Reading the first '+PN+' pages...':'Converting...';go.disabled=true;{const d=document.getElementById('dlbtn');if(d)d.remove()}
+ msg.className='';msg.textContent=preview?'Reading the first '+PN+' pages...':'Converting...';go.disabled=true;{const d=document.getElementById('dlbtn');if(d)d.remove()}window.previewDone=false;
  ev('submit',preview?{why:'preview'}:{});
  const fd=new FormData();fd.append('f',f);
  fd.append('title',document.getElementById('title').value);
@@ -6098,7 +6102,7 @@ async function convert(preview){
   if(!preview&&(lc[0]==='pages'||lc[0]==='ocr'||lc[0]==='layer')){window.capKind=lc[0];window.capPages=+lc[1]||0;window.capName=(f&&f.name)||'book';
    PN=lc[0]==='pages'?'2,000':'__FREEOCR__';ev('preview_auto',{why:lc[0]});preview=true}
   if(preview&&window.capKind){window.previewDone=true;msg.className='';
-   msg.innerHTML=window.capKind==='layer'?pitchLayer(window.capPages):window.capKind==='ocr'?pitchOcr(window.capPages):pitchPages(window.capPages);ev('pitch',{why:window.capKind+'-seen'})}
+   msg.innerHTML=window.capKind==='layer'?pitchLayer(window.capPages):window.capKind==='ocr'?pitchOcr(window.capPages):pitchPages(window.capPages);freeBtn();ev('pitch',{why:window.capKind+'-seen'})}
   if(window.previewDone)try{msg.scrollIntoView({block:'center',behavior:'smooth'})}catch(x){}}
  catch(e){mailAsk(false);msg.className='err';msg.innerHTML=failHtml(e);ev('fail',{status:String(e.status||'net')});
   const n=+(e.message.match(/\((\d+) here\)/)||[])[1]||0;
@@ -7028,7 +7032,7 @@ def privacy():
             "Page visits are also counted by Cloudflare Web Analytics, which uses no cookies and does not track you across sites. No accounts, no ad trackers, nothing resold.</p><p><a href='/'>back</a></p>")
 
 BEACONS = {"view", "multi_wall", "pick", "submit", "done", "fail", "pitch", "return", "sample", "lead", "faq", "again",
-           "want_view", "translate_click", "desktop_click", "audio_click", "want_email", "djvu_pick", "kindle_click", "nobuy", "bilingual_click", "koreader_click", "telegram_click", "phoneapp_click", "author_lead", "nav_cta", "holiday_view", "holiday_close", "preview_auto", "later_open", "desktop_yes", "desktop_no", "phonesheet_show", "phonesheet_pay", "phonesheet_later", "phonesheet_close"}  # ponytail: want_* = fake doors; kindle (11-16): DropKind sells send-to-Kindle, new-Kindle wave from 11-28
+           "want_view", "translate_click", "desktop_click", "audio_click", "want_email", "djvu_pick", "kindle_click", "nobuy", "bilingual_click", "koreader_click", "telegram_click", "phoneapp_click", "author_lead", "nav_cta", "holiday_view", "holiday_close", "preview_auto", "later_open", "desktop_yes", "desktop_no", "phonesheet_show", "phonesheet_pay", "phonesheet_later", "phonesheet_close", "dl_click"}  # ponytail: want_* = fake doors; kindle (11-16): DropKind sells send-to-Kindle, new-Kindle wave from 11-28
 
 
 @app.get("/api/holiday")
