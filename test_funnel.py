@@ -774,7 +774,8 @@ def test_headline_split():
                    headers={"user-agent": "Mozilla/5.0 (Macintosh) Safari/605"})
     finally:
         a._write = real
-    assert r.status_code == 204 and seen and json.loads(seen[-1])["h"] == "b", seen
+    # 12-22: any line, not the last: a job left running by an earlier check can log at the same moment
+    assert r.status_code == 204 and any(json.loads(x).get("h") == "b" for x in seen), seen
     print("ok — headline split: B swapped in client-side, h logged on the view")
 
 
