@@ -5887,7 +5887,7 @@ __ALT__
       <p class="next-q">Seven things I might build next. Want one?</p>
       <button class="ghost-btn" data-want="kindle">Send it to my Kindle by email, no cable</button>
       <button class="ghost-btn" data-want="translate">Translate this book into another language</button>
-      <button class="ghost-btn" data-want="bilingual">Bilingual edition for learning a language: each paragraph with its translation under it</button>
+      <button class="ghost-btn" data-want="articles">Web articles and newsletters: the ones you save, as one EPUB every week</button>
       <button class="ghost-btn" data-want="desktop">Mac app: converts offline, no page limit</button>
       <button class="ghost-btn" data-want="audio">Listen to this book: audiobook with a voice per character</button>
       <button class="ghost-btn" data-want="telegram">Telegram bot: send it a PDF, get the EPUB back in the chat</button>
@@ -7195,7 +7195,7 @@ def privacy():
             "Page visits are also counted by Cloudflare Web Analytics, which uses no cookies and does not track you across sites. No accounts, no ad trackers, nothing resold.</p><p><a href='/'>back</a></p>")
 
 BEACONS = {"view", "multi_wall", "pick", "submit", "done", "fail", "pitch", "return", "sample", "lead", "faq", "again",
-           "want_view", "translate_click", "desktop_click", "audio_click", "want_email", "djvu_pick", "kindle_click", "nobuy", "bilingual_click", "koreader_click", "telegram_click", "phoneapp_click", "author_lead", "nav_cta", "holiday_view", "holiday_close", "preview_auto", "later_open", "desktop_yes", "desktop_no", "phonesheet_show", "phonesheet_pay", "phonesheet_later", "phonesheet_close", "dl_click"}  # ponytail: want_* = fake doors; kindle (11-16): DropKind sells send-to-Kindle, new-Kindle wave from 11-28
+           "want_view", "translate_click", "desktop_click", "audio_click", "want_email", "djvu_pick", "kindle_click", "nobuy", "bilingual_click", "articles_click", "koreader_click", "telegram_click", "phoneapp_click", "author_lead", "nav_cta", "holiday_view", "holiday_close", "preview_auto", "later_open", "desktop_yes", "desktop_no", "phonesheet_show", "phonesheet_pay", "phonesheet_later", "phonesheet_close", "dl_click"}  # ponytail: want_* = fake doors; kindle (11-16): DropKind sells send-to-Kindle, new-Kindle wave from 11-28
 
 
 @app.get("/api/holiday")
@@ -7407,7 +7407,7 @@ def stats(response: Response):
             d = by_cc.setdefault(kind, {})
             d[r["cc"]] = d.get(r["cc"], 0) + 1
     suspect = {}  # books whose structure looks broken (_suspect), by reason
-    wants = {"want_view": 0, "translate_click": 0, "desktop_click": 0, "audio_click": 0, "want_email": 0, "djvu_pick": 0, "kindle_click": 0, "bilingual_click": 0, "koreader_click": 0, "telegram_click": 0, "phoneapp_click": 0}
+    wants = {"want_view": 0, "translate_click": 0, "desktop_click": 0, "audio_click": 0, "want_email": 0, "djvu_pick": 0, "kindle_click": 0, "bilingual_click": 0, "articles_click": 0, "koreader_click": 0, "telegram_click": 0, "phoneapp_click": 0}
     try:
         for line in LOG.read_text().splitlines():
             try:

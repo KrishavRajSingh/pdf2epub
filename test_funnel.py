@@ -451,7 +451,7 @@ def main():
     client.post("/lead", data={"email": "door@e.com", "reason": "want:desktop"}, headers={"user-agent": mac["user-agent"]})
     st = client.get("/stats").json()
     assert st["wants"] == {"want_view": 2, "translate_click": 1, "desktop_click": 1, "audio_click": 1, "want_email": 1,
-                           "djvu_pick": 1, "kindle_click": 1, "bilingual_click": 0, "koreader_click": 0,
+                           "djvu_pick": 1, "kindle_click": 1, "bilingual_click": 0, "articles_click": 0, "koreader_click": 0,
                            "telegram_click": 0, "phoneapp_click": 0}, st["wants"]
     # weekly (11-16): Monday-start IST weeks; this week's human visits and conversions show up, bots don't
     wkly = st["weekly"]
@@ -621,7 +621,9 @@ def test_bilingual_door():
     html = TestClient(a.app).get("/").text
     # 12-15: KOReader door dropped (readout 12-14 FAIL); Telegram bot + phone app doors in its place
     assert "telegram_click" in a.BEACONS and "phoneapp_click" in a.BEACONS
-    assert 'data-want="bilingual"' in html and 'data-want="koreader"' not in html
+    # 12-22: bilingual door out (2 clicks, readout 12-08), web articles in: does anything bring readers back weekly?
+    assert "articles_click" in a.BEACONS and 'data-want="articles"' in html
+    assert 'data-want="bilingual"' not in html and 'data-want="koreader"' not in html
     assert 'data-want="telegram"' in html and 'data-want="phoneapp"' in html and "Seven things I might build next" in html
 
 
