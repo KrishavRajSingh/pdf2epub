@@ -53,9 +53,9 @@ is the honest fallback.</p>
 <h2>How often converters get these wrong</h2>
 <p>We ran 10 public PDFs (three novels, two research papers, a Supreme Court opinion, an IRS guide, a NIST
 standard, a magazine and a Fed report) through this converter and through Calibre on its default settings,
-and counted the four defects above. This converter: 9 of 10 books clean. Calibre: 0 of 10. In Calibre's
+and counted the four defects above. This converter: 10 of 10 books clean. Calibre: 0 of 10. In Calibre's
 A Christmas Carol, 1,023 of 1,866 paragraphs stop mid-sentence; its IRS guide kept 342 line-break hyphens.
-<a href="/guides/pdf-to-epub-converters-tested">Full results, and the one book we lose on</a>.</p>
+<a href="/guides/pdf-to-epub-converters-tested">Full results, and what we still miss</a>.</p>
 <h2>Scanned PDFs</h2>
 <p>A scan is photos of pages, so the words have to be read with OCR before any of the above can happen.
 Here OCR runs as part of the conversion and the paragraphs and chapters are rebuilt after it. Clean print
@@ -216,7 +216,7 @@ public PDFs and counted.</p>
 <h2>The numbers</h2>
 <ul>
 <li><b>10 public PDFs</b> (novels, papers, a court opinion, a tax guide, a standard, a magazine, a Fed report):
-this converter clean on 8, Calibre 8.5 on default settings clean on 0.
+this converter clean on 10, Calibre 8.5 on default settings clean on 0.
 <a href="/guides/pdf-to-epub-converters-tested">Full table</a>.</li>
 <li><b>Split paragraphs:</b> in Calibre's A Christmas Carol, 1,023 of 1,866 paragraphs stop mid-sentence and go
 on in the next one. Ours: 0.</li>
@@ -372,7 +372,7 @@ EPUB</a> and <a href="/guides/pdf-to-epub-vs-calibre">this converter vs Calibre<
     "pdf-to-epub-converters-tested": (
         "PDF to EPUB converters tested on 10 public PDFs (December 2026)",
         "We ran our converter, EpubCC, Convert2EPUB, QuickCatPDF, BoostPDF and Calibre 8.5 on 10 public PDFs and counted split paragraphs, "
-        "page numbers, running heads, hyphens and lost text. Full table, and the one book where we lose.",
+        "page numbers, running heads, hyphens and lost text. Full table, and what we still miss.",
         """
 <style>.tw{overflow-x:auto;margin:18px 0}.tw table{border-collapse:collapse;font-size:14px;min-width:980px}
 .tw th,.tw td{border:1px solid #e4ded2;padding:7px 9px;text-align:left;vertical-align:top;color:#3b3731}
@@ -381,27 +381,27 @@ EPUB</a> and <a href="/guides/pdf-to-epub-vs-calibre">this converter vs Calibre<
 WandPDF used in <a href="https://wandpdf.com/pdf-to-epub-converters-tested" rel="nofollow">their own
 test</a> (novels, research papers, a Supreme Court opinion, a tax guide, a standard, a magazine, a
 central-bank report), converted each one, and counted the defects that make an ebook annoying to read.</p>
-<p><b>Result: 9 of 10 books came out clean with this converter. EpubCC: 1 of 10. Convert2EPUB: 2 of 7. QuickCatPDF: 0 of 10. BoostPDF: 3 of 9. Calibre 8.5: 0 of 10.</b></p>
+<p><b>Result: 10 of 10 books came out clean with this converter. EpubCC: 1 of 10. Convert2EPUB: 2 of 7. QuickCatPDF: 0 of 10. BoostPDF: 3 of 9. Calibre 8.5: 0 of 10.</b></p>
 <p><a class="cta" href="/?s=seo-bench">Try it on your own PDF</a></p>
 <div class="tw"><table>
 <tr><th>Book</th><th>Pages</th><th>This site</th><th>EpubCC</th><th>Convert2EPUB</th><th>QuickCatPDF</th><th>BoostPDF</th><th>Calibre 8.5</th></tr>
 <tr><td>A Christmas Carol (Dickens)</td><td>106</td><td class="ok">clean</td><td class="ok">clean</td><td class="ok">clean</td><td>split paragraphs</td><td class="ok">clean</td><td>lines not joined, hyphens</td></tr>
 <tr><td>The Great Gatsby</td><td>193</td><td class="ok">clean</td><td>split paragraphs</td><td class="ok">clean</td><td>split paragraphs</td><td class="ok">clean</td><td>split paragraphs</td></tr>
 <tr><td>Heart of Darkness</td><td>131</td><td class="ok">clean</td><td>split paragraphs</td><td>split paragraphs</td><td>lines not joined</td><td class="ok">clean</td><td>split paragraphs, hyphens</td></tr>
-<tr><td>IRS Publication 501</td><td>31</td><td class="ok">clean</td><td>split paragraphs, page numbers, hyphens</td><td>lines not joined, page numbers, hyphens</td><td>lines not joined, page numbers, hyphens, text turned into headings</td><td>split paragraphs, page numbers, text turned into headings</td><td>lines not joined, running heads, hyphens</td></tr>
-<tr><td>LLaMA (research paper)</td><td>27</td><td class="ok">clean</td><td>split paragraphs, page numbers</td><td>not run: free mode asks for 31 credits</td><td>split paragraphs, page numbers, hyphens</td><td>split paragraphs, page numbers</td><td>lines not joined, hyphens</td></tr>
-<tr><td>Sentence-BERT (research paper)</td><td>11</td><td class="ok">clean</td><td>split paragraphs, page numbers, running heads</td><td>split paragraphs, page numbers, running heads, hyphens</td><td>split paragraphs, running heads, hyphens</td><td>page numbers, running heads</td><td>lines not joined, running heads, hyphens</td></tr>
-<tr><td>NIST SP 800-63B (standard)</td><td>80</td><td class="ok">clean</td><td>split paragraphs, page numbers, running heads, broken symbols</td><td>split paragraphs, page numbers, broken symbols</td><td>split paragraphs, page numbers, broken symbols</td><td>not run (free limit reached)</td><td>lines not joined, page numbers, running heads, hyphens, broken symbols</td></tr>
-<tr><td>303 Creative v. Elenis (Supreme Court)</td><td>70</td><td class="ok">clean</td><td>split paragraphs, lost text, broken symbols</td><td>split paragraphs, page numbers, running heads, lost text, broken symbols</td><td>split paragraphs, running heads, lost text</td><td>split paragraphs, running heads, lost text</td><td>lines not joined, page numbers, running heads, hyphens, broken symbols</td></tr>
-<tr><td>Full Circle Magazine #200</td><td>67</td><td class="ok">clean</td><td>lines not joined</td><td>not run: free mode asks for 77 credits</td><td>lines not joined, running heads, hyphens, text turned into headings</td><td>split paragraphs, page numbers, text turned into headings</td><td>lines not joined, running heads, hyphens</td></tr>
-<tr><td>Fed Financial Stability Report, Apr 2024</td><td>69</td><td>lost text (3%)</td><td>split paragraphs, page numbers, text turned into headings</td><td>not run: free mode asks for 36 credits</td><td>split paragraphs, page numbers, running heads, hyphens, text turned into headings</td><td>split paragraphs, page numbers, text turned into headings</td><td>lines not joined, page numbers, running heads, hyphens</td></tr>
+<tr><td>IRS Publication 501</td><td>31</td><td class="ok">clean</td><td>split paragraphs, hyphens</td><td>lines not joined, page numbers, hyphens</td><td>lines not joined, page numbers, hyphens, text turned into headings</td><td>split paragraphs, page numbers, text turned into headings</td><td>lines not joined, running heads, hyphens</td></tr>
+<tr><td>LLaMA (research paper)</td><td>27</td><td class="ok">clean</td><td>split paragraphs, page numbers</td><td>not run: free mode asks for 31 credits</td><td>split paragraphs, page numbers, hyphens</td><td>split paragraphs</td><td>lines not joined, hyphens</td></tr>
+<tr><td>Sentence-BERT (research paper)</td><td>11</td><td class="ok">clean</td><td>split paragraphs, running heads</td><td>split paragraphs, running heads, hyphens</td><td>split paragraphs, running heads, hyphens</td><td>running heads</td><td>lines not joined, running heads, hyphens</td></tr>
+<tr><td>NIST SP 800-63B (standard)</td><td>80</td><td class="ok">clean</td><td>split paragraphs, running heads, broken symbols</td><td>split paragraphs, page numbers, broken symbols</td><td>split paragraphs, broken symbols</td><td>not run (free limit reached)</td><td>lines not joined, page numbers, running heads, hyphens, broken symbols</td></tr>
+<tr><td>303 Creative v. Elenis (Supreme Court)</td><td>70</td><td class="ok">clean</td><td>split paragraphs, broken symbols</td><td>split paragraphs, page numbers, running heads, broken symbols</td><td>split paragraphs, running heads</td><td>split paragraphs, running heads</td><td>lines not joined, page numbers, running heads, hyphens, broken symbols</td></tr>
+<tr><td>Full Circle Magazine #200</td><td>67</td><td class="ok">clean</td><td>lines not joined</td><td>not run: free mode asks for 77 credits</td><td>lines not joined, running heads, hyphens, text turned into headings</td><td>split paragraphs, text turned into headings</td><td>lines not joined, running heads, hyphens</td></tr>
+<tr><td>Fed Financial Stability Report, Apr 2024</td><td>69</td><td class="ok">clean</td><td>split paragraphs, page numbers, text turned into headings</td><td>not run: free mode asks for 36 credits</td><td>split paragraphs, page numbers, running heads, hyphens, text turned into headings</td><td>split paragraphs, page numbers, text turned into headings</td><td>lines not joined, page numbers, running heads, hyphens</td></tr>
 </table></div>
 <p style="font-size:13px">Run on 5 December 2026 (Convert2EPUB's Standard mode re-run on 12 December 2026, signed in with its 30 free
 credits: same results as on 27 November; for the magazine, LLaMA and the Fed report its free mode now asks for
 more credits than that, so they weren't run. EpubCC's free converter, BoostPDF and QuickCatPDF, which converts inside your browser, on 12 December 2026;
 BoostPDF's free plan stopped after 9 files, so it has no NIST result). Calibre with
 default settings (<code>ebook-convert book.pdf book.epub</code>), the engine many online converters run.
-This site re-run on 12 December 2026 with the same code that runs on the converter. OCR off: all 10 PDFs already have text.</p>
+This site re-run on 23 December 2026 with the same code that runs on the converter. OCR off: all 10 PDFs already have text.</p>
 <h2>What the defects look like on a Kindle</h2>
 <ul>
 <li><b>Lines not joined / split paragraphs.</b> Each printed line, or each page, becomes its own paragraph,
@@ -413,12 +413,15 @@ middle of a sentence, once per printed page.</li>
 <li><b>Broken symbols.</b> Bullets drawn with a symbol font come out as empty boxes.</li>
 <li><b>Lost text.</b> Words in the PDF that never reach the EPUB.</li>
 </ul>
-<h2>Where we lose</h2>
-<p>On the three novels BoostPDF matches us: clean on all three. Beyond that, one book, and we'd rather say so. In the
-Fed report we drop 3% of the words: the "Source:" line under each chart, labels inside charts and tables, and two
-footnotes. The report's own text is all there. Calibre, EpubCC, QuickCatPDF and BoostPDF keep those words, as loose
-lines between paragraphs. If your PDF is a report full of charts and you need the chart credits, check them. We're
-working on it, and this table changes when it's fixed.</p>
+<h2>What we still miss</h2>
+<p>On the three novels BoostPDF matches us: clean on all three. In the Fed report 1.8% of the words don't reach our
+EPUB (it was 3% on 12 December). That is under the 2% line this test uses, so it counts as clean, but only just. If
+your PDF is a report full of charts and you need every chart credit, check them.</p>
+<p><b>Correction, 23 December 2026.</b> Our script had two mistakes, and both made other converters look worse. It
+read invisible soft hyphens in the Supreme Court PDF as word breaks, so it marked EpubCC, Convert2EPUB, QuickCatPDF
+and BoostPDF as losing text there. They didn't. It also counted single numbers in table cells as page numbers. We
+fixed the script, scored every EPUB again, and changed the cells it got wrong. No other
+converter's count of clean books changed.</p>
 <p>The magazine is fixed since the 5 December run, which dropped whole news items from its multi-column pages
 (about 4% of the words). The same code now keeps them.</p>
 <p>Two books we lost on the first run, on 28 November, are fixed: the Supreme Court opinion's running
@@ -745,6 +748,166 @@ text. <a href="/guides/scanned-pdf-to-epub-kobo-boox">Scans on Kobo and Boox</a>
         ],
         "How do I put my PDF books on my new Kobo?",
     ),
+    # 12-23: one narrow problem per page, each with our own counts (tests/bench31, scored 12-23). Broad "best ..."
+    # questions never named us; the pages other small sites get cited for answer one exact question with a number.
+    "research-paper-pdf-to-epub": (
+        "Two-column research paper PDF to EPUB: 2 arXiv papers, 6 converters (December 2026)",
+        "What happens to a two-column arXiv paper when you convert it to EPUB. LLaMA and Sentence-BERT through 6 "
+        "converters: which ones read across the columns, split words, and what happens to tables and equations.",
+        """
+<style>.tw{overflow-x:auto;margin:18px 0}.tw table{border-collapse:collapse;font-size:14px;min-width:560px}
+.tw th,.tw td{border:1px solid #e4ded2;padding:7px 9px;text-align:left;vertical-align:top;color:#3b3731}
+.tw th{background:#f4f0e7}.ok{color:#2f6b3a;font-weight:700}
+blockquote{margin:12px 0;padding:10px 16px;background:#fffdf8;border:1px solid #e4ded2;border-radius:6px;color:#3b3731}</style>
+<p><b>Short answer:</b> check one sentence near the column gap before you trust the file. Of the 6 converters we ran
+on two-column arXiv papers, two (Calibre on default settings and QuickCatPDF) read straight across both columns and
+mixed two sentences into one. <a href="/?s=seo-paper">ftak EPUB</a>, EpubCC, BoostPDF and Convert2EPUB kept the
+columns apart.</p>
+<p><a class="cta" href="/?s=seo-paper">Convert a paper</a></p>
+<h2>What reading across the columns looks like</h2>
+<p>From page 1 of Sentence-BERT (arXiv 1908.10084). The paper says:</p>
+<blockquote>it requires that both sentences are fed into the network, which causes a massive computational overhead</blockquote>
+<p>QuickCatPDF's EPUB says:</p>
+<blockquote>it requires that both sentences are fed sentences are passed to the transformer network into the network,
+which causes a massive com- and the target value is predicted.</blockquote>
+<p>The extra words belong to the other column. Calibre's file has the same mix, cut into separate paragraphs.</p>
+<h2>The numbers</h2>
+<div class="tw"><table>
+<tr><th>Converter</th><th>Columns kept apart</th><th>Cut sentences, LLaMA (27 pages)</th><th>Cut sentences, Sentence-BERT (11 pages)</th><th>Words left split ("com- putational"), both</th></tr>
+<tr><td>ftak EPUB (this site)</td><td class="ok">yes</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>BoostPDF</td><td class="ok">yes</td><td>29</td><td>9</td><td>0</td></tr>
+<tr><td>EpubCC</td><td class="ok">yes</td><td>20</td><td>13</td><td>4</td></tr>
+<tr><td>Convert2EPUB</td><td class="ok">yes</td><td>not run</td><td>35</td><td>5 (one paper)</td></tr>
+<tr><td>QuickCatPDF</td><td>no</td><td>51</td><td>30</td><td>33</td></tr>
+<tr><td>Calibre 8.5</td><td>no</td><td>439</td><td>256</td><td>182</td></tr>
+</table></div>
+<p style="font-size:13px">A cut sentence is a paragraph that stops mid-sentence and carries on in the next one. The other
+converters' files are from 5 and 12 December 2026, ours from 23 December. Counted by our own script, so run your own
+paper too. <a href="/guides/pdf-to-epub-converters-tested">All 10 test PDFs</a>.</p>
+<h2>Tables, figures and equations</h2>
+<ul>
+<li><b>Figures and most tables</b> stay as pictures, so the numbers in them are right but don't resize with the text.</li>
+<li><b>Equations on their own line</b> become pictures too. Symbols inside a sentence stay text.</li>
+<li><b>Chapters:</b> Sentence-BERT got its numbered sections in the contents list. LLaMA got only four entries, so on
+some papers you'll scroll or search instead.</li>
+</ul>
+<h2>Use something else when</h2>
+<ul>
+<li><b>arXiv's HTML version:</b> many newer papers have an HTML link next to the PDF. If yours does, it reads well on a phone as it is.</li>
+<li><b>The PDF itself:</b> the paper is mostly math, or you have a 10 inch or bigger screen.</li>
+</ul>
+""",
+        [
+            ("How do I know if a converter mixed the columns?",
+             "Open the EPUB at the first page with two columns and read three full sentences. If a sentence suddenly changes "
+             "subject and later comes back, the converter read across the gap."),
+            ("Can I read an arXiv paper on a Kindle?",
+             "Yes. Convert the PDF to EPUB, then send the EPUB with Send to Kindle. The text resizes; figures and most tables stay pictures."),
+            ("Is it free?",
+             "Yes, for papers with selectable text: up to 2,000 pages, no signup."),
+        ],
+        "How do I convert a two-column research paper from PDF to EPUB?",
+    ),
+    "page-numbers-in-text-after-pdf-to-epub": (
+        "Page numbers and headers in the middle of sentences after PDF to EPUB: 6 converters counted",
+        "Why page numbers and running headers end up inside the text of a converted EPUB, how many each of 6 converters "
+        "left in the same PDFs, and how to get rid of them.",
+        """
+<style>.tw{overflow-x:auto;margin:18px 0}.tw table{border-collapse:collapse;font-size:14px;min-width:560px}
+.tw th,.tw td{border:1px solid #e4ded2;padding:7px 9px;text-align:left;vertical-align:top;color:#3b3731}
+.tw th{background:#f4f0e7}.ok{color:#2f6b3a;font-weight:700}
+blockquote{margin:12px 0;padding:10px 16px;background:#fffdf8;border:1px solid #e4ded2;border-radius:6px;color:#3b3731}</style>
+<p><b>Short answer:</b> a PDF doesn't mark page numbers or headers as separate from the book, so a converter has to
+notice that they repeat and drop them. If yours didn't, convert the PDF again with one that does.
+<a href="/?s=seo-pagenum">ftak EPUB</a> left no page numbers and one header line in the two PDFs below; Calibre
+left 194 loose page numbers and 97 header lines in the same two.</p>
+<p><a class="cta" href="/?s=seo-pagenum">Convert the PDF again</a></p>
+<h2>What it looks like</h2>
+<p>From the Supreme Court opinion 303 Creative v. Elenis, converted with Calibre:</p>
+<blockquote>See, e.g., Hurley, 515 U. S., at 571,<br>Cite as: 600 U. S. ____ (2023) 5<br>Syllabus<br>578; Dale, 530 U. S., at 659.</blockquote>
+<p>The two middle lines are the top of page 5. They landed inside a citation.</p>
+<h2>How many each converter left</h2>
+<div class="tw"><table>
+<tr><th>Converter</th><th>Supreme Court opinion (70 pages): header lines</th><th>Same: loose page numbers</th><th>Fed report (69 pages): loose page numbers</th></tr>
+<tr><td>ftak EPUB (this site)</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>EpubCC</td><td>0</td><td>1</td><td>115</td></tr>
+<tr><td>BoostPDF</td><td>69</td><td>0</td><td>98</td></tr>
+<tr><td>QuickCatPDF</td><td>69</td><td>0</td><td>85</td></tr>
+<tr><td>Convert2EPUB</td><td>69</td><td>64</td><td>not run</td></tr>
+<tr><td>Calibre 8.5</td><td>69</td><td>8</td><td>186</td></tr>
+</table></div>
+<p style="font-size:13px">Loose page numbers = paragraphs that hold only a number, outside tables. In the Fed report some of
+those are numbers from chart axes, which break up the text the same way. The other converters' files are from 5 and 12
+December 2026, ours from 23 December. Our own script did the counting.
+<a href="/guides/pdf-to-epub-converters-tested">All 10 test PDFs</a>.</p>
+<h2>How to check your EPUB in ten seconds</h2>
+<p>Search it for the book's title or the author's name. If the result list shows a hit every page or two, the headers are still in there.</p>
+<h2>If you want to keep using Calibre</h2>
+<p>Open the convert dialog, go to Search &amp; replace, and add a pattern for your book's header, for example the
+exact title line. It works when the header is the same on every page. Each book needs its own pattern.</p>
+""",
+        [
+            ("Why are there random numbers in my converted ebook?",
+             "They are the printed page numbers. The converter copied them as text because a PDF doesn't label them."),
+            ("Can I remove them from an EPUB I already have?",
+             "Yes, by hand in an EPUB editor such as Sigil or Calibre's editor with search and replace. Converting the PDF "
+             "again is usually quicker."),
+            ("Is it free?",
+             "Yes for PDFs with selectable text, up to 2,000 pages, no signup. For scans the first 20 pages are free."),
+        ],
+        "Why are page numbers and headers in the middle of my EPUB text?",
+    ),
+    "broken-lines-and-split-words-after-pdf-to-epub": (
+        "PDF to EPUB broke every line? 1,023 cut sentences in one novel, and how to fix it",
+        "Lines that stop halfway and words like exam- ple after converting a PDF to EPUB: why it happens, how 6 "
+        "converters did on the same three novels, and the fix.",
+        """
+<style>.tw{overflow-x:auto;margin:18px 0}.tw table{border-collapse:collapse;font-size:14px;min-width:560px}
+.tw th,.tw td{border:1px solid #e4ded2;padding:7px 9px;text-align:left;vertical-align:top;color:#3b3731}
+.tw th{background:#f4f0e7}.ok{color:#2f6b3a;font-weight:700}
+blockquote{margin:12px 0;padding:10px 16px;background:#fffdf8;border:1px solid #e4ded2;border-radius:6px;color:#3b3731}</style>
+<p><b>Short answer:</b> the converter copied each printed line as its own paragraph. No reader setting repairs that;
+the lines have to be joined when the PDF is converted. <a href="/?s=seo-lines">ftak EPUB</a> left 0 cut sentences in
+A Christmas Carol. Calibre on default settings left 1,023 in the same PDF.</p>
+<p><a class="cta" href="/?s=seo-lines">Convert the PDF again</a></p>
+<h2>Cut sentences in three novels</h2>
+<div class="tw"><table>
+<tr><th>Converter</th><th>A Christmas Carol</th><th>The Great Gatsby</th><th>Heart of Darkness</th></tr>
+<tr><td>ftak EPUB (this site)</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>BoostPDF</td><td>0</td><td>1</td><td>0</td></tr>
+<tr><td>Convert2EPUB</td><td>4</td><td>8</td><td>13</td></tr>
+<tr><td>EpubCC</td><td>9</td><td>11</td><td>6</td></tr>
+<tr><td>QuickCatPDF</td><td>85</td><td>128</td><td>106</td></tr>
+<tr><td>Calibre 8.5</td><td>1,023</td><td>10</td><td>46</td></tr>
+</table></div>
+<p>Calibre did fine on Gatsby and badly on A Christmas Carol, both from the same free ebook site. So one good result
+doesn't tell you how the next PDF will come out.</p>
+<h2>Words split by a hyphen</h2>
+<p>When a printed word breaks over two lines, a plain copy gives you "exam- ple". In IRS Publication 501 (31 pages),
+Calibre left 342 of these, QuickCatPDF 162, Convert2EPUB 47, EpubCC 26, and BoostPDF and ftak EPUB none.</p>
+<p style="font-size:13px">A cut sentence is a paragraph that stops mid-sentence and carries on in the next one. The other
+converters' files are from 5 and 12 December 2026, ours from 23 December. Our own script did the counting, so try your
+own book as well. <a href="/guides/pdf-to-epub-converters-tested">All 10 test PDFs</a>.</p>
+<h2>How to fix it</h2>
+<ol>
+<li><b>Go back to the PDF.</b> Repairing a broken EPUB by hand takes far longer than converting again.</li>
+<li><b>Convert it with something that joins lines.</b> <a href="/?s=seo-lines">Ours</a> does it by itself.</li>
+<li><b>In Calibre,</b> tick Enable heuristic processing in the convert dialog and leave Unwrap lines on. It helps on
+some books (<a href="/guides/pdf-to-epub-vs-calibre">what it missed in one test</a>).</li>
+<li><b>Check one page.</b> Make the font bigger. Every line should refill the full width of the screen.</li>
+</ol>
+""",
+        [
+            ("Why does each line end halfway across the screen?",
+             "Each printed line became its own paragraph, so the text can't flow to fill your screen. The PDF has to be "
+             "converted again with the lines joined."),
+            ("Does Send to Kindle fix broken lines?",
+             "No. If the EPUB already has broken lines, Send to Kindle delivers them as they are."),
+            ("Is it free?",
+             "Yes for PDFs with selectable text, up to 2,000 pages, no signup. For scans the first 20 pages are free."),
+        ],
+        "Why does my EPUB have broken lines and split words after converting from PDF?",
+    ),
 }
 
 INDEX_BODY = """
@@ -764,6 +927,12 @@ INDEX_BODY = """
 <li><a href="/guides/best-pdf-to-epub-converter-for-kindle">Best tool to convert PDF to EPUB for Kindle</a></li>
 <li><a href="/guides/best-free-pdf-to-epub-converter">Best free PDF to EPUB converter</a></li>
 <li><a href="/guides/scanned-pdf-to-epub-kobo-boox">Scanned PDF to EPUB for Kobo, Boox and other e-readers</a></li>
+</ul>
+<h2>Fix a bad conversion</h2>
+<ul>
+<li><a href="/guides/broken-lines-and-split-words-after-pdf-to-epub">Broken lines and split words after PDF to EPUB</a></li>
+<li><a href="/guides/page-numbers-in-text-after-pdf-to-epub">Page numbers and headers in the middle of the text</a></li>
+<li><a href="/guides/research-paper-pdf-to-epub">Two-column research papers: 6 converters tested</a></li>
 </ul>
 <h2>New e-reader?</h2>
 <ul>

@@ -5848,6 +5848,7 @@ PAGE_HEAD = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="https://epub.ftak.net/og.png">
 __ALT__
 <script type="application/ld+json">__FAQLD__</script>
+<script type="application/ld+json">__APPLD__</script>
 <style>__CSS__</style>__CFB__</head><body>
 <aside class="hol" id="hol" hidden><p><span class="holtag">Christmas</span> <span id="holmsg">12 months of Shelf, paid once.</span> <a href="/go/holiday?why=banner">Get the pass</a></p><div class="laterslot" data-later="holiday"></div><button type="button" id="holx" aria-label="Close">&times;</button></aside>
 <div class="wrap">
@@ -6434,12 +6435,19 @@ def _page(lang: str = "en") -> str:
     faq_ld = json.dumps({"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
         {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in faq]},
         ensure_ascii=False).replace("</", "<\\/")
+    app_ld = json.dumps({"@context": "https://schema.org", "@type": "WebApplication", "name": "ftak EPUB",
+                         "alternateName": "pdf2epub", "url": "https://epub.ftak.net/",
+                         "applicationCategory": "UtilitiesApplication", "operatingSystem": "Any (web browser)",
+                         "description": "Converts PDF books and scans to EPUB with chapters, whole paragraphs and a table of contents.",
+                         "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD",
+                                    "description": f"Text PDFs up to 2,000 pages; first {FREE_OCR_PAGES} pages of a scan"}})
     tpl = PAGE_HEAD
     for en, tr in (LANGS[lang]["pairs"] if lang in LANGS else []):
         assert en in tpl, f"{lang}: English text changed, update i18n.py: {en[:60]}"
         tpl = tpl.replace(en, tr)
     return (tpl
             .replace("__ALT__", _alternates(lang))
+            .replace("__APPLD__", app_ld)
             .replace("__CSS__", PAGE_CSS)
             .replace("__PARAS__", str(pr["paras"]))
             .replace("__EPARAS__", str(pr["eparas"]))

@@ -58,6 +58,8 @@ def epub_blocks(path):
 
 
 def words(text):
+    # 12-23: a soft hyphen (U+00AD) is invisible, so it never splits a word (303 Creative hyphenates with it)
+    text = re.sub("\u00ad\\s*", "", text)
     return [w.lower() for w in re.findall(r"[^\W\d_]{4,}", unicodedata.normalize("NFKC", text))]
 
 
@@ -94,7 +96,9 @@ def score(pdf, epub):
     share = mid / n
     r["lines"] = int(share > 0.20 or brs > n * 0.5)
     r["split"] = int(not r["lines"] and (share >= 0.02 or mid >= 10))
-    r["pnum"] = sum(1 for t in paras if re.fullmatch(r"(page\s*)?\d{1,4}", t, re.I))
+    # 12-23: a number in a table cell is data ("2" exemptions), not a printed page number
+    r["pnum"] = sum(1 for tag, t, _ in blocks if tag not in ("td", "h1", "h2", "h3", "h4", "h5", "h6")
+                    and re.fullmatch(r"(page\s*)?\d{1,4}", t, re.I))
     norm = re.sub(r"\d+", "#", etext)
     bnorm = re.sub(r"\d+", "#", " ".join(body))  # the same words in the body are not heads
     r["heads"] = sum(max(0, norm.count(t) - bnorm.count(t)) for t in edge if len(t) >= 12)
