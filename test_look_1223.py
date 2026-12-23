@@ -123,5 +123,14 @@ got = [t for ch in app.ocr_chapters(tx, {}, {}, {}, lk) for k, t in ch if k == "
 ok("chapters stay chapters", got == ["PREFACE.", "1 A PAIR OF JACKS OR BETTER"], got)
 m = {"w": 1000, "h": 1500, "blobs": [(0, 700, 10, 760, 300), (300, 300, 600, 600, 30000)]}
 ok("empty shaded paper is no picture", pagelook.bare(m, (0, .45, 1, 1)) and not pagelook.bare(m, (.25, .15, .65, .45)))
+# lettering half read (Silver p. 215, the server's Tesseract): "VII" as "Ul", 64 sure. A picture, no heading
+row = lambda t, x, y, ww, hh, c: (x, y, x + ww, y + hh, c, t, None)
+line = lambda ws: {"words": ws, "x0": ws[0][0], "y0": min(w[1] for w in ws), "x1": ws[-1][2], "y1": max(w[3] for w in ws), "conf": sum(w[4] for w in ws) / len(ws)}
+letters = [line([row("Ul", 450, 300, 60, 70, 90)]), line([row(t, 200 + 130 * n, 400, 110, 70, 64) for n, t in enumerate(["CHE", "BA(DOE", "OF", "BABY", "FAC"])])]
+prose = [line([row("harbour", 100 + 100 * n, 700 + 45 * k, 90, 30, 96) for n in range(8)]) for k in range(6)]
+blobs = [(q[0], q[1], q[2], q[3], 2500) for ln in letters for q in ln["words"]]
+frame = {"pitch": 45, "size": 30, "L": lambda y: 100, "R": lambda y: 890}
+got = pagelook._pictures({"w": 1000, "h": 1500, "blobs": blobs}, frame, letters + prose)[0]
+ok("half-read lettering is one picture, numeral and all", len(got) == 1 and got[0][1] <= 300 and got[0][3] >= 470, got)
 print("FAILED" if bad else "ok: look")
 sys.exit(bool(bad))

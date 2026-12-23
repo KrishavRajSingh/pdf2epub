@@ -199,10 +199,14 @@ def _pictures(p: dict, f: dict, body: list, line: bool = False) -> tuple[list, b
     True with it when the drawing runs among the page's text, so the whole page is the picture."""
     w, h, pitch = p["w"], p["h"], f["pitch"]
 
-    def texty(ln):  # a poorly printed line of prose is still text
+    def huge(ln):
+        return med([_size(x) for x in ln["words"]]) >= 1.8 * f["size"]
+
+    def texty(ln):  # a poorly printed line of prose is still text; huge letters half read are lettering
+        if huge(ln):
+            return ln["conf"] >= 82
         return ln["conf"] >= SURE or ln["conf"] >= 45 and ln["y1"] - ln["y0"] < 1.6 * pitch \
-            and sum(len(_core(x[5])) for x in ln["words"]) >= (3 if len(ln["words"]) >= 5 else 6) * len(ln["words"]) \
-            and (len(ln["words"]) >= 5 or med([_size(x) for x in ln["words"]]) < 1.2 * f["size"])
+            and sum(len(_core(x[5])) for x in ln["words"]) >= (3 if len(ln["words"]) >= 5 else 6) * len(ln["words"])
 
     text = [ln for ln in body if texty(ln) and (len(ln["words"]) >= 3 or len(_core(_text(ln))) >= 7)]
     blobs = []
@@ -234,7 +238,7 @@ def _pictures(p: dict, f: dict, body: list, line: bool = False) -> tuple[list, b
         if ink < 900 or not line and not (y1 - y0 >= 1.5 * pitch or big >= 1.5 * f["size"]):
             continue
         for ln in body:  # the part's number over its lettering
-            if re.fullmatch(r"[IVXLT]{1,5}|\d{1,2}", _text(ln)) and -2 * pitch < _mid(ln) - (y0 if _mid(ln) < y0 else y1) < 2 * pitch:
+            if (re.fullmatch(r"[IVXLT]{1,5}|\d{1,2}", _text(ln)) or len(_text(ln)) <= 5 and huge(ln)) and -2 * pitch < _mid(ln) - (y0 if _mid(ln) < y0 else y1) < 2 * pitch:
                 x0, y0, x1, y1 = min(x0, ln["x0"]), min(y0, ln["y0"]), max(x1, ln["x1"]), max(y1, ln["y1"])
         pad = .3 * pitch
         y0, y1 = max(0, y0 - pad), min(h, y1 + pad)
@@ -423,7 +427,7 @@ def finish(pages: dict) -> dict:
         def gone(ln):  # read off a picture, or dust on a blank stretch
             c = ((ln["x0"] + ln["x1"]) / 2, _mid(ln))
             if any(a <= c[0] <= x and b <= c[1] <= y for a, b, x, y in figs):
-                return ln["conf"] < SURE or len(ln["words"]) < 4
+                return ln["conf"] < 90 or len(ln["words"]) < 4
             return ln["conf"] < 40 and len(_core(_text(ln))) <= 5
         body = [ln for ln in body if not gone(ln)]
         cols = _columns(body)
