@@ -132,5 +132,9 @@ blobs = [(q[0], q[1], q[2], q[3], 2500) for ln in letters for q in ln["words"]]
 frame = {"pitch": 45, "size": 30, "L": lambda y: 100, "R": lambda y: 890}
 got = pagelook._pictures({"w": 1000, "h": 1500, "blobs": blobs}, frame, letters + prose)[0]
 ok("half-read lettering is one picture, numeral and all", len(got) == 1 and got[0][1] <= 300 and got[0][3] >= 470, got)
+top = line([row("cre*", 400, 1010, 60, 50, 72), row("Menge,", 470, 1010, 90, 50, 72)])
+ring = [(400, 1015, 460, 1060, 1500), (470, 1015, 560, 1060, 1500), (300, 1050, 380, 1300, 6000), (600, 1050, 680, 1300, 6000)]
+got = pagelook._pictures({"w": 1000, "h": 1500, "blobs": ring}, frame, prose + [top])[0]
+ok("a spiral is whole, its half-read top too", len(got) == 1 and got[0][1] <= 1015, got)
 print("FAILED" if bad else "ok: look")
 sys.exit(bool(bad))

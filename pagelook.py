@@ -194,7 +194,7 @@ def _rule(b, f) -> bool:
     return b[3] - b[1] <= .7 * f["pitch"] and b[2] - b[0] >= .5 * (f["R"](m) - f["L"](m)) and b[4] < 9 * (b[2] - b[0])
 
 
-def _pictures(p: dict, f: dict, body: list, line: bool = False) -> tuple[list, bool]:
+def _pictures(p: dict, f: dict, body: list, line: bool = False, part: tuple = ()) -> tuple[list, bool]:
     """Boxes (pixels) of ink that is no readable line: lettering, handwriting, text in a spiral, a drawing.
     True with it when the drawing runs among the page's text, so the whole page is the picture."""
     w, h, pitch = p["w"], p["h"], f["pitch"]
@@ -208,7 +208,7 @@ def _pictures(p: dict, f: dict, body: list, line: bool = False) -> tuple[list, b
         return ln["conf"] >= SURE or ln["conf"] >= 45 and ln["y1"] - ln["y0"] < 1.6 * pitch \
             and sum(len(_core(x[5])) for x in ln["words"]) >= (3 if len(ln["words"]) >= 5 else 6) * len(ln["words"])
 
-    text = [ln for ln in body if texty(ln) and (len(ln["words"]) >= 3 or len(_core(_text(ln))) >= 7)]
+    text = [ln for ln in body if id(ln) not in part and texty(ln) and (len(ln["words"]) >= 3 or len(_core(_text(ln))) >= 7)]
     blobs = []
     for x0, y0, x1, y1, ink in p["blobs"]:
         m = (y0 + y1) / 2
@@ -247,6 +247,16 @@ def _pictures(p: dict, f: dict, body: list, line: bool = False) -> tuple[list, b
             y0 = max([y0] + [ln["y1"] for ln in text if _mid(ln) < y0 + pad])
             y1 = min([y1] + [ln["y0"] for ln in text if _mid(ln) > y1 - pad])
         out.append((max(0, x0 - pad), y0, min(w, x1 + pad), y1))
+    # the top of a spiral half read as a line of its own ("cre* out Menge,", Silver p. 23) is the picture's
+    more = {id(ln) for ln in text if ln["conf"] < 90 and len(ln["words"]) <= 4 and any(
+        ln["x0"] < x1 and ln["x1"] > x0 and ln["y0"] < y1 and ln["y1"] > y0 and y1 - y0 > 3 * pitch for x0, y0, x1, y1 in out)}
+    if more:
+        return _pictures(p, f, body, line, (*part, *more))
+    for ln in body:  # ink that counted as read is in no blob: the box takes in the line itself
+        for k, (x0, y0, x1, y1) in enumerate(out):
+            if (id(ln) in part or ln["conf"] >= SURE and not texty(ln)) and ln["x0"] < x1 and ln["x1"] > x0 and ln["y0"] < y1 and ln["y1"] > y0:
+                e = .12 * pitch
+                out[k] = (max(0, min(x0, ln["x0"] - e)), max(0, min(y0, ln["y0"] - e)), min(w, max(x1, ln["x1"] + e)), min(h, max(y1, ln["y1"] + e)))
     return out, False
 
 
