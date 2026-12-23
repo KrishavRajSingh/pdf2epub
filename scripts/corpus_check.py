@@ -92,11 +92,11 @@ def run_one(path: str) -> tuple[str, dict]:
                 kind, chapters = "text", app._structure(blocks, doc)
             else:
                 tlang, _ = app.ocr_lang(doc)
-                pics = {}
-                layout = app.ocr_doc(doc, layout=True, lang=tlang, pics=pics) or []
+                pics, look = {}, {}
+                layout = app.ocr_doc(doc, layout=True, lang=tlang, pics=pics, look=look) or []
                 kind = "ocr"
-                chapters = app.ocr_chapters([t for t, _ in layout], app._scan_figures(doc, layout, pics),
-                                            app.pdf_toc(doc))
+                chapters = app.ocr_chapters([t for t, _ in layout], app._scan_figures(doc, layout, pics, look),
+                                            app.pdf_toc(doc), look=look)
         m = measure(chapters, len(doc))
         m.update(kind=kind, pages=len(doc))
         return name, m

@@ -1198,12 +1198,12 @@ def convert(doc):
     blocks = _text_blocks(doc)
     if blocks:
         return "text", _structure(blocks, doc)
-    pics = {}
-    pages = ocr_doc(doc, layout=True, pics=pics) or []
+    pics, look = {}, {}
+    pages = ocr_doc(doc, layout=True, pics=pics, look=look) or []
     texts = [t for t, _ in pages]
     if not ocr_ok(texts):
         return "calibre", []  # the site falls back to calibre here: an image-only EPUB
-    return "ocr", ocr_chapters(texts, _scan_figures(doc, pages, pics), pdf_toc(doc))
+    return "ocr", ocr_chapters(texts, _scan_figures(doc, pages, pics, look), pdf_toc(doc), look=look)
 
 
 def summary(path, chapters):

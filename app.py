@@ -658,8 +658,11 @@ def _read_ital(read, img, lang):
     return t, getattr(_AI_TLS, "italics", [])
 
 
-def scan_italics(doc, ai: dict | None) -> list:
-    """The book's italic words for build_epub: an AI-read page's own, else the page's text layer's."""
+def scan_italics(doc, ai: dict | None, look: dict | None = None) -> list:
+    """The book's italic words for build_epub: an AI-read page's own, else the lean of the printed words
+    (pagelook), else the page's text layer's."""
+    if look:
+        ai = {**{i: k["ital"] for i, k in look.items()}, **(ai or {})}
     if not ai:
         return italic_runs(doc)
     out = []
@@ -832,7 +835,8 @@ def _drive_page(img: bytes, lang: str) -> str | None:
 
 
 def reread_pages(doc, layout: list, confs: dict, lang: str, key: str, drive=None, read=None,
-                 every: bool = False, raw: dict | None = None, italics: dict | None = None) -> int:
+                 every: bool = False, raw: dict | None = None, italics: dict | None = None,
+                 look: dict | None = None) -> int:
     """Paid keys: unsure OCR pages go to Drive's free OCR first, then pages Drive missed go to the
     AI re-read while the key has Library pages left. In place; returns pages swapped.
 
@@ -840,15 +844,20 @@ def reread_pages(doc, layout: list, confs: dict, lang: str, key: str, drive=None
     (11-18). Drive scored 0.95 vs Tesseract 0.87 on hard Telugu pages and costs nothing."""
     drive = drive or (_drive_page if DRIVE_REFRESH else None)
     done = 0
+    look = look or {}
+    first = {i: layout[i][0] for i in look if look[i]["figs"]}
+
+    def shot(i):  # a page's lettering, handwriting and drawings stay pictures: painted out before it is read again
+        p = doc[i]
+        img = p.get_pixmap(dpi=min(200, int(2000 * 72 / max(p.rect.width, p.rect.height)))).tobytes("jpg", jpg_quality=88)
+        return _blank_pics(p, img, look[i]["figs"]) if i in first else img
     if drive:
         # every=True (Arabic): Drive reads every page with words on it, sure or not
         todo = [i for i, (t, _) in enumerate(layout) if (every or confs.get(i, 100) < SHARP_CONF)
                 and (len(t.split()) >= 20 or confs.get(i) == 0)]
         imgs = {}
         for i in todo:  # pymupdf is not thread-safe: render here, upload in threads
-            p = doc[i]
-            dpi = min(200, int(2000 * 72 / max(p.rect.width, p.rect.height)))
-            imgs[i] = p.get_pixmap(dpi=dpi).tobytes("jpg", jpg_quality=88)
+            imgs[i] = shot(i)
         with ThreadPoolExecutor(DRIVE_THREADS) as ex:
             got = dict(zip(todo, ex.map(lambda i: drive(imgs.pop(i), lang), todo)))
         for i, text in got.items():  # confs updated in place: the caller lists what is still unsure
@@ -864,7 +873,10 @@ def reread_pages(doc, layout: list, confs: dict, lang: str, key: str, drive=None
         print(json.dumps({"t": datetime.now(timezone.utc).isoformat(), "drive": done, "asked": len(todo),
                           "pages": len(layout)}), flush=True)
     if sharp_left(key):
-        done += sharp_pages(doc, layout, confs, lang, key, read, italics=italics)
+        done += sharp_pages(doc, layout, confs, lang, key, read, img=shot if look else None, italics=italics)
+    for i, t in first.items():
+        if layout[i][0] != t:
+            layout[i] = (pagelook.put_figs(t, layout[i][0]), layout[i][1])
     return done
 
 
@@ -1945,6 +1957,7 @@ def _tess(png: bytes, page_w: int, page_h: int, lang: str = "eng", conf: bool = 
     ink = 0
     confs = []
     blocks, worded, wboxes = {}, set(), []
+    seen = []  # the words where they stand, for pagelook
     # ponytail: QUOTE_NONE. A word starting with " opened a csv quoted field and swallowed the next
     # rows, so "5 1 2 1 5 4 402 452 90 61 95.07" leaked into the book (Telugu novel, reddit 11-10)
     for row in csv.reader(r.stdout.decode("utf-8", "replace").splitlines(), delimiter="\t",
@@ -1965,6 +1978,7 @@ def _tess(png: bytes, page_w: int, page_h: int, lang: str = "eng", conf: bool = 
         wboxes.append((left, top, left + width, top + height))
         ink += width * height
         try:
+            seen.append(((int(row[2]), int(row[3]), int(row[4])), left, top, width, height, float(row[10]), row[11].strip()))
             confs.append(float(row[10]))
         except ValueError:
             pass
@@ -1985,8 +1999,98 @@ def _tess(png: bytes, page_w: int, page_h: int, lang: str = "eng", conf: bool = 
                 if b not in worded and w * h >= 0.04 * page_w * page_h and w >= 0.15 * page_w and h >= 0.08 * page_h \
                         and not _covers_text(x, y, x + w, y + h, wboxes):
                     pics.append((x / page_w, y / page_h, (x + w) / page_w, (y + h) / page_h))
+        _TESS_ROWS.__dict__.setdefault("reads", {})[text] = seen
         return text, cov, (sum(confs) / len(confs) if confs else 0.0), pics
     return text, cov
+
+
+_TESS_ROWS = threading.local()
+
+
+def _tess_strip(img, lang: str, psm: int = 7) -> list:
+    """The words of a cut-out piece of a page, as rows for pagelook."""
+    from PIL import ImageOps
+    pad, buf = 20, BytesIO()
+    ImageOps.expand(img, pad, 235).save(buf, "PNG")
+    try:
+        out = subprocess.run(["tesseract", "stdin", "stdout", "-l", lang, "--psm", str(psm), "tsv"], input=buf.getvalue(),
+                             capture_output=True, timeout=60, env={**os.environ, "OMP_THREAD_LIMIT": "1"}).stdout
+    except Exception:
+        return []
+    rows = [r for r in csv.reader(out.decode("utf-8", "replace").splitlines(), delimiter="\t", quoting=csv.QUOTE_NONE)
+            if len(r) >= 12 and r[0] == "5" and r[11].strip()]
+    return [((int(r[2]), int(r[3]), int(r[4])), int(r[6]) - pad, int(r[7]) - pad, int(r[8]), int(r[9]), float(r[10]),
+             r[11].strip()) for r in rows]
+
+
+CAP_MARK = "\ue017"  # a drop cap kept as a picture stands here, before the rest of its word
+
+
+def _read_cap(m: dict, cap: tuple, flat, lang: str) -> None:
+    """In place: the first word of a paragraph that opens on a decorated letter ("O" + "n", read as "\u00a9.").
+
+    ponytail (Silver): 9 of 15 chapters opened on a wrong word ("Dau stood over", "Me uncains with snow"). The rest
+    of the word is read without the letter. If the first read agrees with it ("Baby" / "aby") its letter is right;
+    if not, the letter is not guessed: it stays as the printed picture, the rest as text."""
+    (x0, y0, x1, y1), end, right, nxt, word, size = cap
+    top = int(y1 - 1.35 * size)
+    rest = _tess_strip(flat.crop((end, top, int(right) + 6, int(y1 + .3 * size))), lang)
+    if len(rest) < 2 or rest[0][5] < 60 or not rest[0][6][:1].islower():
+        return
+    follow = [pagelook._core(t) for t in nxt]
+    if pagelook._core(rest[1][6]) not in follow:
+        return
+    drop = follow.index(pagelook._core(rest[1][6]))  # pieces of the first word read as words of their own
+    tail = rest[0][6]
+    if word[1:] == tail and word[:1].isalpha():
+        return
+    buf = BytesIO()
+    flat.crop((max(0, x0 - 2), max(0, y0 - 2), end, y1 + 2)).save(buf, "PNG")
+    m["cap"] = buf.getvalue()
+    for ln in m["lines"]:
+        w = ln["words"][0]
+        if w[:4] == (x0, y0, x1, y1):
+            ln["words"][:1 + drop] = [(*w[:4], 90.0, CAP_MARK + tail, None)]
+
+
+def _tess_look(png: bytes, page_w: int, page_h: int, lang: str = "eng"):
+    """_tess_mixed plus how the page looks (pagelook.measure) as a fifth value, None when it can't be told.
+
+    ponytail (anotherlevl 12-23, Silver, a 402-page photo scan): the spine's shadow made Tesseract drop words
+    without a sign: 54 of the 65 on p. 80, every line of seven epigraph pages. When a page has ink that no line
+    accounts for, it is read once more with the shadow taken out, and the read with more sure words stays."""
+    from PIL import Image
+    _TESS_ROWS.reads = {}
+    r = _tess_mixed(png, page_w, page_h, lang)
+    try:
+        rows = _TESS_ROWS.reads.get(r[0])
+        if rows is None:
+            return (*r, None)  # the halves of a spread
+        img = Image.open(BytesIO(png)).convert("L")
+        m = pagelook.measure(rows, img)
+        if pagelook.unread(m):
+            flat, buf = pagelook.flatten(img), BytesIO()
+            flat.save(buf, "PNG")
+            t2, cov2, c2, pics2 = _tess(buf.getvalue(), page_w, page_h, lang, conf=True)
+            rows2 = _TESS_ROWS.reads.get(t2, [])
+            if pagelook.sure_words(rows2) > 1.02 * pagelook.sure_words(rows) + 1:
+                r, m, rows = (t2, cov2, pics2, c2), pagelook.measure(rows2, img), rows2
+            old = rows
+            for box in pagelook.missed(m):  # a line passed over (Silver p. 334, 360), read on its own
+                rows = pagelook.add_strip(m, rows, _tess_strip(pagelook.strip_image(m, flat, box), lang, 6), box)
+            if rows is not old:
+                m = pagelook.measure(rows, img)
+        if not pagelook.sure_words(rows):
+            r = (r[0], r[1], [], r[3])  # a blank leaf: Tesseract took its shaded paper for a picture
+        r = (r[0], r[1], [q for q in r[2] if not pagelook.bare(m, q)], r[3])
+        m["pics"] = r[2]
+        cap = pagelook.tall_cap(m, img)
+        if cap:
+            _read_cap(m, cap, pagelook.flatten(img), lang)
+        return (*r, m)
+    except Exception as e:  # the plain read is still a page
+        print(f"look: {type(e).__name__}: {str(e)[:120]}", flush=True)
+        return (*r, None)
 
 def _covers_text(x0, y0, x1, y1, wboxes) -> bool:
     """A word-free block that still has read words inside it is text, not a picture: the spine
@@ -2154,8 +2258,31 @@ def _clean_layer(page):
         return None
 
 
+def _apply_look(out: list, look: dict) -> None:
+    """In place: each measured page of ocr_doc's results gets its set-off lines, pictures and gaps (pagelook.finish)."""
+    measured = {i: r[4] for i, r in enumerate(out) if len(r) > 4 and r[4]}
+    try:
+        look.update(pagelook.finish(measured))
+    except Exception as e:
+        print(f"look: {type(e).__name__}: {str(e)[:120]}", flush=True)
+        look.clear()
+    for i, k in look.items():
+        r = out[i]
+        k["marked"] = len(k["figs"])
+        out[i] = (k["text"], r[1], k["figs"] + ([] if k["whole"] else list(r[2])), k["conf"])
+    if look:
+        toc, own = pagelook.contents(measured, [r[0] for r in out])
+        for i in own & look.keys():
+            look[i]["contents"] = True
+        for i, t in toc.items():
+            if i in look:
+                look[i]["chapter"] = t
+
+
 def ocr_doc(doc, layout: bool = False, lang: str | None = None, pics: dict | None = None,
-            confs: dict | None = None) -> list | None:
+            confs: dict | None = None, look: dict | None = None) -> list | None:
+    """look: filled with {page: how it looks} (pagelook.finish) for books in Latin letters; those pages' text then
+    carries picture marks, and set-off lines stand as paragraphs of their own."""
     # ponytail: 200dpi render + tesseract CLI, same subprocess pattern as calibre; swap engine if quality complaints
     if not shutil.which("tesseract"):
         return None
@@ -2163,6 +2290,7 @@ def ocr_doc(doc, layout: bool = False, lang: str | None = None, pics: dict | Non
     # ponytail: pymupdf is not thread-safe, so pages render one by one here and only tesseract runs
     # in parallel. a small window keeps at most a few rendered pages in memory at once
     out, window = [], []
+    read = _tess_look if look is not None and lang in LATIN_LANGS.values() else _tess_mixed
     with ThreadPoolExecutor(OCR_THREADS) as ex:
         for page in doc:
             layer = _clean_layer(page)
@@ -2171,13 +2299,15 @@ def ocr_doc(doc, layout: bool = False, lang: str | None = None, pics: dict | Non
                 continue
             try:
                 pix = page.get_pixmap(dpi=_ocr_dpi(page))
-                window.append(ex.submit(_tess_mixed, pix.tobytes("png"), pix.width, pix.height, lang))
+                window.append(ex.submit(read, pix.tobytes("png"), pix.width, pix.height, lang))
             except Exception:
                 window.append(None)
             if len(window) >= OCR_THREADS * 2:
                 out.extend(_done(w) for w in window)
                 window = []
         out.extend(_done(w) for w in window)
+    if look is not None:
+        _apply_look(out, look)
     if pics is not None:  # {page index: [picture boxes as page fractions]}
         pics.update({i: r[2] for i, r in enumerate(out) if len(r) > 2 and r[2]})
     if confs is not None:  # {page index: mean word confidence}; a clean text layer counts as 100
@@ -2222,7 +2352,7 @@ def _inked(pm) -> bool:
         return False
 
 
-def _scan_figures(doc, pages, pics: dict | None = None):
+def _scan_figures(doc, pages, pics: dict | None = None, look: dict | None = None):
     """Pictures from scan pages: low-ink pages (maps, plates, tables) whole, so OCR does not turn
     them into prose, and illustration boxes Tesseract found on text pages, cropped (magazines).
     Values are bytes for one picture or a list for several."""
@@ -2231,19 +2361,20 @@ def _scan_figures(doc, pages, pics: dict | None = None):
         if i >= len(doc):
             continue
         r, crops = doc[i].rect, []
-        for x0, y0, x1, y1 in boxes:
+        marked = (look or {}).get(i, {}).get("marked", 0)  # these have a mark in the text: none may drop out
+        for n, (x0, y0, x1, y1) in enumerate(boxes):
             if (x1 - x0) * (y1 - y0) >= 0.85:  # the whole page is a picture
                 crops = [doc[i].get_pixmap(dpi=SCAN_FIG_DPI)]
                 break
             clip = pymupdf.Rect(r.x0 + x0 * r.width, r.y0 + y0 * r.height, r.x0 + x1 * r.width, r.y0 + y1 * r.height)
             pm = doc[i].get_pixmap(dpi=SCAN_FIG_DPI, clip=clip)
-            if _inked(pm):
+            if n < marked or _inked(pm):
                 crops.append(pm)
         if crops:
             figs[i] = [_fig_bytes(pm) for pm in crops]
     for i, (text, cov) in enumerate(pages):
-        if i in figs:
-            continue
+        if i in figs or look and i in look and look[i]["conf"] >= pagelook.SURE:
+            continue  # (Silver) a dedication, an epigraph, a chapter's last lines: read well, so text
         clean = re.sub(r"\s+", " ", text).strip()
         if len(clean) < 3 or cov >= 0.12:
             continue
@@ -4272,11 +4403,50 @@ def _numeral_chapters(pages: list[str]) -> dict:
     return out
 
 
-def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None = None, subs: dict | None = None):
+def _settle_feet(ch: list) -> list:
+    """A chapter's rows with each page's footnotes ("foot", from under a printed rule) set after the paragraph that
+    runs over the page, not inside it; a note running over the page goes on in one piece."""
+    if not any(k == "foot" for k, _ in ch):
+        return ch
+    out, held, open_ = [], [], False
+    ended = lambda t: bool(SENT_END.search(t.rstrip("*\u2020 ")))
+
+    def drop():
+        out.extend(("foot", t) for t in held)
+        held.clear()
+    for k, t in ch:
+        if k == "foot":
+            if held and not ended(held[-1]) and not re.match(r"[*\u2020\u2021]", t):
+                held[-1] = _hy_glue(held[-1] + " " + t)
+            else:
+                held.append(t)
+            open_ = bool(out) and out[-1][0] == "p" and not ended(out[-1][1])
+            continue
+        if held and k == "brk" and not (out and out[-1][0] == "p" and ended(out[-1][1])):
+            continue
+        if held and open_ and k == "p" and out and out[-1][0] == "p":
+            out[-1] = ("p", _hy_glue(out[-1][1] + " " + t))
+        else:
+            if held and ended(held[-1]):
+                drop()
+            out.append((k, t))
+        open_ = False
+        if held and ended(held[-1]) and out[-1][0] == "p" and ended(out[-1][1]):
+            drop()
+    drop()
+    return out
+
+
+def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None = None, subs: dict | None = None,
+                 look: dict | None = None):
     """Tesseract text -> same (kind, text) rows the text path emits. toc: {page index: title}
     from the PDF's own bookmarks, used as chapter breaks when present; subs: {page index: [title]} its
     second level, the sections inside them."""
     subs = {i: [[t, _bm_norm(t), False] for t in ts] for i, ts in (subs or {}).items()}
+    look = look or {}
+    printed = {i: k["chapter"] for i, k in look.items() if k.get("chapter")} if not toc else {}
+    toc = toc or printed  # the printed contents, by its page numbers
+    _DROPS.caps = [k["cap"] for _, k in sorted(look.items()) if k.get("cap")]
 
     fold = str.maketrans("\u0391\u0392\u0395\u0396\u0397\u0399\u039a\u039c\u039d\u039f\u03a1\u03a4\u03a5\u03a7\u03bf\u03b9\u03bd",
                          "ABEZHIKMNOPTYXoiv")  # (Lowe 12-18) the bookmark "42: \u0399\u03bf" is Greek; the page reads "Io"
@@ -4330,6 +4500,7 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
     spread_heads = _spread_heads(pages)[0]
     pages, owner = _split_spreads(pages)
     if len(owner) != len(set(owner)):  # page indices are now halves: the shot's toc, sections and pictures go on its first
+        look = {}
         first = {}
         for k, o in enumerate(owner):
             first.setdefault(o, k)
@@ -4447,7 +4618,7 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
             continue
         if i in mini_contents:
             continue  # the opener's list of sections, run over onto the next page
-        if i in contents_pages:
+        if i in contents_pages or look.get(i, {}).get("contents"):
             continue  # ponytail: the printed contents page; its "CHAPTER 1 ..." lines became chapters (11-21)
         if i in index_pages:
             # (K L 12-13) "current ratio, 285-286" lines matched contents words and made 17 chapters of the index
@@ -4525,6 +4696,7 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
         # "THE FEASTING" was dropped as a head and "DEAD" stood alone (11-21). Heads sit over text.
         edges = _edges(paras) if any(len(p.split()) >= 8 for p in paras) else []
         placed = 0  # text paragraphs already taken from this page
+        styles, styled = look.get(i, {}).get("styles", []), set()
         is_head = lambda q: _head_len_ok(q) and (_head_key(q) in heads or _head_first(q) in heads
                                               or _mostly_head_words(q, head_words))
         top = _under_folio(paras, chapter_heads)
@@ -4612,6 +4784,8 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                 continue
             if len(para) <= 30 and _head_key(para) in heads and not entry:
                 continue  # ponytail: Drive OCR puts the footer between the columns ("చందమామ", "జూలై 2004", 11-11)
+            if para == GAP and look and not placed:
+                continue  # the space under the running head
             if para in (SCENE, GAP):
                 if cur and cur[-1][0] == "p":  # never twice, never first in a chapter or under a heading
                     cur.append(("brk", para))
@@ -4632,6 +4806,26 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
             nd = len(re.findall("[\u0966-\u096f\u0c66-\u0c6f\u0be6-\u0bef]", para))
             if nd >= 3 and nd >= 0.1 * len(para.replace(" ", "")):
                 continue  # ponytail: books print 0-9; native digits in bulk = a picture or cover OCR'd as text
+            st = pagelook.style_of(para, styles, styled) if styles and not (HEAD_WORD.match(para) and not printed) \
+                and not (contents and not printed and _in_contents(para, contents)) else None
+            if st and not printed and st[0] in ("head", "center") and (latin and _caps_head(_hy_glue(para)) or stories and NUMBERED.match(para)):
+                st = None  # no printed contents to go by: "PREFACE." or "1 A PAIR OF JACKS" may open a chapter, decided below
+            if st:
+                # (anotherlevl 12-23, Silver) "large fonts that are set off from the rest of the text should be treated
+                # as a header"; centred lines stay centred, a limerick keeps its lines and their indents
+                kind, t = st
+                if kind == "note":
+                    cur.append(("foot", _hy_glue(t)))
+                elif kind == "head" and printed and i < min(printed):
+                    cur.append(("pc", _hy_glue(t)))  # before the first chapter: a dedication, a half-title
+                elif kind == "head":
+                    if printed.get(i) and _same_title(para, printed[i]):
+                        continue
+                    cur.append(("s2", _hy_glue(t.replace(VERSE_BREAK, " "))))
+                else:
+                    cur.append(({"center": "pc", "verse": "pv", "quote": "pq"}[kind], _hy_glue(t)))
+                placed += 1
+                continue
             text = _hy_glue(para)  # "horse- shoe" -> "horseshoe"
             # Indian scripts: a word broken at the line end reads "చుట్టు -కున్న" (a real dash has spaces both sides)
             text = re.sub(r"(?<=[\u0900-\u0dff]) -(?=[\u0900-\u0dff])", "", text)
@@ -4655,7 +4849,9 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
             if contents and byline_book and not _in_contents(text, contents) and len(text) <= 120 \
                     and text.upper() == text and all(len(q) <= 50 for q in paras[:j]) and _entry_title(text, joins):
                 contents = contents | {_squash(text)}  # "THE LABOR OF WERGING ITE": a misread title, its entry is near
-            if contents:
+            if printed:
+                head = False  # the chapters are known; "WE ARE WHITE AND WE ARE BLACK." is none
+            elif contents:
                 # ponytail: the book's own contents page says what the chapters are. Without it an
                 # intro "Future Perfect" (not CAPS) was no chapter, while a frontispiece caption and
                 # the back-cover series ads were (Jon, Unpayable Debt, 11-21)
@@ -4801,6 +4997,8 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                     continue
                 cur.append(("h2" if sub else "p", text))
     flush()
+    if look:
+        chapters = [_settle_feet(ch) for ch in chapters]
     # (Snail 12-18) Drive joins a line that ends in a compound's hyphen with a space: "Major- General", "BA- MA",
     # "German- Soviet" (360 in one book). A capital after it is the compound's next half, never a cut word
     # "1941- 1945", "83- 124" (a range split at the line end) and "U- boats", "à- vis" go the same way
@@ -4881,7 +5079,7 @@ def pdf_subs(doc) -> dict:
 
 def _clean(t: str) -> str:
     # ponytail: PDF text can carry control chars, lxml refuses them in XML -> 500 on a good file
-    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ue010-\ue013\ue016]", "", t or "")
+    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ue010-\ue013\ue016\ue017]", "", t or "")
 
 
 IT_ON, IT_OFF = "\ue010", "\ue011"  # italic marks inside a paragraph's text, <i></i> in the EPUB
@@ -4997,7 +5195,7 @@ def _mark_italics(chapters, words, on=IT_ON, off=IT_OFF) -> list:
     if not words:
         return chapters
     rows = [(ci, ri) for ci, ch in enumerate(chapters) for ri, (k, t) in enumerate(ch)
-            if k in ("p", "fn") and isinstance(t, str)]
+            if k in ("p", "fn", "pc", "pv", "pq", "foot") and isinstance(t, str)]
     stream, where = [], []  # every word of the book's paragraphs: core, (row, start, end)
     for n, (ci, ri) in enumerate(rows):
         for m in re.finditer(r"\S+", chapters[ci][ri][1]):
@@ -5414,6 +5612,7 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
         refs, backs, ends = {}, {}, {}
     # ponytail (AClockworkLobster 12-17): the printed page numbers, for the reader's "go to page"
     starts, page_marks = {}, []
+    caps, cap_files = getattr(_DROPS, "caps", []), []
     try:
         starts = pagelist.find([ch for ch, _ in files], pages) if pages else {}
     except Exception as e:  # a book without page numbers beats no book
@@ -5430,6 +5629,14 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
         h = _ital(t)
         for _, lab in inside:
             h = h.replace(pagelist.MARK, page_tag(i, lab), 1)
+        while CAP_MARK in h:  # a decorated first letter, as printed
+            n = len(cap_files)
+            if n >= len(caps):
+                h = h.replace(CAP_MARK, "")
+                break
+            cap_files.append(f"cap{n + 1}.png")
+            book.add_item(epub.EpubItem(uid=f"cap{n + 1}", file_name=cap_files[-1], media_type="image/png", content=caps[n]))
+            h = h.replace(CAP_MARK, f'<img src="{cap_files[-1]}" style="height:1.9em;vertical-align:baseline" alt=""/>', 1)
         if (i, j) in refs:
             h = notelinks.mark_html(h, refs[i, j], ends)
         if (i, j) in backs:
@@ -5492,12 +5699,20 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
                 sections.append((int(k[1]), _clean(t)[:120], sid))
             elif k == "brk":
                 nk = next((kk for kk, _ in ch[j + 1:] if kk not in ("fn", "note")), None)
+                nk = "p" if nk in ("pc", "pv", "pq") else nk
                 if nk == "p" and t == GAP:  # the printed page's blank line, kept by readers that drop empty margins
                     parts.append('<p class="brk" style="text-indent:0;margin:0">&#160;</p>')
                 elif nk == "p":  # a break before a heading or at the chapter end shows nothing
                     parts.append('<p class="brk" style="text-align:center;text-indent:0;margin:.8em 0">* * *</p>')
             elif k == "tcap":
                 parts.append(f'<p class="tcap" style="text-align:center;font-size:.9em;margin:1.2em 0 .2em"><b>{prose(i, j, t)}</b></p>')
+            elif k == "foot":  # a page's footnote (pagelook), after the paragraph it belongs to
+                parts.append('<p class="note" style="font-size:.85em;margin:.8em 0 .8em 1.5em;border-left:2px solid #999;'
+                             f'padding-left:.6em;text-indent:0">{prose(i, j, t)}</p>')
+            elif k in ("pc", "pv", "pq"):  # set off in print (pagelook): centred, verse, an indented quotation
+                css_ = {"pc": "text-align:center;margin:1em 0", "pv": "text-align:left;margin:1em 0 1em 2em",
+                        "pq": "margin:1em 2em"}[k]
+                parts.append(f'<p style="text-indent:0;{css_}">' + prose(i, j, t).replace(VERSE_BREAK, "<br/>") + "</p>")
             else:
                 h = prose(i, j, t).replace(VERSE_BREAK, '<br/>')
                 opens = all(kk in ("h1", "h2", "part", "s2", "s3", "img") for kk, _ in ch[:j]) \
@@ -11021,21 +11236,21 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                 doc.select(range(FREE_OCR_PAGES))  # ponytail: the free taste of a long scan, then the wall
             if npages <= (min(PAID_OCR_MAX_PAGES, max_pages) if paid else FREE_OCR_PAGES) or cut:
                 tlang, elang = ocr_lang(doc)
-                pics, confs = {}, {}
-                pages = ocr_doc(doc, layout=True, lang=tlang, pics=pics, confs=confs) or []
+                pics, confs, look = {}, {}, {}
+                pages = ocr_doc(doc, layout=True, lang=tlang, pics=pics, confs=confs, look=look) or []
                 # ponytail (11-23): a $3/$5 one-book buyer has a checkout, not a key, so their scan stayed raw
                 # Tesseract ("many characters garbled", refund asked, 74-p scan 11-22). Every paid run gets
                 # Drive's free re-read of unsure pages; the AI pass still needs a Library key.
                 drive_raw, ital = {}, {}
                 if pages and (paid or elang in RTL_LANGS):
-                    reread_pages(doc, pages, confs, elang, key, every=elang in RTL_LANGS, raw=drive_raw, italics=ital)
+                    reread_pages(doc, pages, confs, elang, key, every=elang in RTL_LANGS, raw=drive_raw, italics=ital, look=look)
                 texts = [t for t, _ in pages]
                 if ocr_ok(texts):
-                    figs = _scan_figures(doc, pages, pics)
+                    figs = _scan_figures(doc, pages, pics, look)
                     cover = scan_cover(doc, texts, figs)
                     scan_title_pages(doc, texts, figs, safe_title)
                     chapters = arabic_chapters(texts, drive_raw, figs) if elang in RTL_LANGS \
-                        else ocr_chapters(texts, figs, pdf_toc(doc), pdf_subs(doc))
+                        else ocr_chapters(texts, figs, pdf_toc(doc), pdf_subs(doc), look)
                     weak = weak_pages(pages, confs)
                     if weak:
                         chapters.append(check_chapter(weak, len(texts)))
@@ -11045,7 +11260,7 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                         chapters.append([("h1", "The rest of this book"),
                             ("p", f"This is the free preview: the first {FREE_OCR_PAGES} of {total} pages. "
                                   f"The whole book is {price} at epub.ftak.net, converted on the spot.")])
-                    data = build_epub(chapters, safe_title, author[:120], elang, cover, scan_italics(doc, ital), cover_page=True,
+                    data = build_epub(chapters, safe_title, author[:120], elang, cover, scan_italics(doc, ital, look), cover_page=True,
                                       buy=buy if cut else None, pages=pagelist.of_doc(doc, texts),
                                   credit=not (key or book))
                     doc.close()
@@ -11552,7 +11767,8 @@ import translate  # noqa: E402  ponytail: ftak.net/translate-pdf backend, kept o
 app.include_router(translate.router)
 import notelinks  # noqa: E402  ponytail (12-17): tappable footnotes and endnotes
 import tables as tables_  # noqa: E402  ponytail (12-17): captioned tables as tables
-import pagelist  # noqa: E402  ponytail (12-18): the printed page numbers
+import pagelist
+import pagelook  # noqa: E402  ponytail (12-18): the printed page numbers
 import ligfix  # noqa: E402  ponytail (12-17): ligatures the text layer cuts to their first letter
 import book_translate  # noqa: E402  ponytail (12-16): "Translate this book" after a conversion
 app.include_router(book_translate.router)

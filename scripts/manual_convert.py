@@ -49,25 +49,26 @@ def convert(path: str, out: str | None = None, title: str = "", author: str = ""
     doc = pymupdf.open(stream=raw, filetype="pdf")
     doc = pdf2epub.ligfix.repair(doc, pdf2epub.LIG_KEYS, pdf2epub.LIG_WORDS)
     blocks = pdf2epub._text_blocks(doc)
-    lang = "en"
+    lang, look = "en", {}
     if not blocks:  # scanned or old-font text: OCR it
         tlang, lang = pdf2epub.ocr_lang(doc)
-        pics = {}  # ponytail: same pictures as the site; these scripts used to drop every figure
+        pics, look = {}, {}  # ponytail: same pictures as the site; these scripts used to drop every figure
         confs = {}
-        layout = pdf2epub.ocr_doc(doc, layout=True, lang=tlang, pics=pics, confs=confs) or []
+        layout = pdf2epub.ocr_doc(doc, layout=True, lang=tlang, pics=pics, confs=confs, look=look) or []
         if gdrive and layout:
             _gdrive_pages(doc, layout, confs, lang)
         pages = [t for t, _ in layout]
-        chapters = pdf2epub.ocr_chapters(pages, pdf2epub._scan_figures(doc, layout, pics), pdf2epub.pdf_toc(doc))
+        chapters = pdf2epub.ocr_chapters(pages, pdf2epub._scan_figures(doc, layout, pics, look), pdf2epub.pdf_toc(doc), look=look)
         kind = "ocr"
     else:
         chapters = pdf2epub._structure(blocks, doc)
         kind = "text"
         lang = pdf2epub.doc_lang(doc)
+    ital = pdf2epub.scan_italics(doc, None, look) if look else None
     doc.close()
     if not chapters:
         raise SystemExit("nothing readable in that file")
-    data = pdf2epub.build_epub(chapters, title or Path(path).stem, author, lang)
+    data = pdf2epub.build_epub(chapters, title or Path(path).stem, author, lang, italics=ital)
     dest = Path(out or Path(path).with_suffix(".epub"))
     dest.write_bytes(data)
     heads = [t for ch in chapters for k, t in ch if k in ("h1", "h2")]
