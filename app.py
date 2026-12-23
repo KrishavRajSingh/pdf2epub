@@ -4702,6 +4702,12 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
         top = _under_folio(paras, chapter_heads)
         imprint = i < _front(pages) and (any(IMPRINT.search(q) for q in paras)
                                          or bool(paras) and bool(ALSO_BY.match(paras[0])))
+        if look and not printed and latin:  # "I" set over "THE WOMAN WITH THE 'OILY EYES'": one title (Tales of Terror)
+            for j in range(min(3, len(paras) - 1)):
+                nxt_ = j + 2 if paras[j + 1] == GAP and j + 2 < len(paras) else j + 1
+                if re.fullmatch(r"[IVXLC]{1,5}\.?|\d{1,2}\.?", paras[j]) and _caps_head(paras[nxt_]):
+                    paras[j:nxt_ + 1] = [paras[j] + " " + paras[nxt_]]
+                    break
         for j, para in enumerate(paras):
             if chapter_head and HEAD_WORD.match(para):
                 # (K L 12-13) "CHAPTER 4: PAYMENT SYSTEMS" over every page of chapter 4 (84 such lines in the book),
@@ -4784,8 +4790,8 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                 continue
             if len(para) <= 30 and _head_key(para) in heads and not entry:
                 continue  # ponytail: Drive OCR puts the footer between the columns ("చందమామ", "జూలై 2004", 11-11)
-            if para == GAP and look and not placed:
-                continue  # the space under the running head
+            if para == GAP and look and (not placed or cur and cur[-1][0] == "h1"):
+                continue  # the space under the running head, or under the chapter's title
             if para in (SCENE, GAP):
                 if cur and cur[-1][0] == "p":  # never twice, never first in a chapter or under a heading
                     cur.append(("brk", para))

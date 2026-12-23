@@ -200,8 +200,9 @@ def _pictures(p: dict, f: dict, body: list, line: bool = False) -> tuple[list, b
     w, h, pitch = p["w"], p["h"], f["pitch"]
 
     def texty(ln):  # a poorly printed line of prose is still text
-        return ln["conf"] >= SURE or ln["conf"] >= 45 and len(ln["words"]) >= 5 and ln["y1"] - ln["y0"] < 1.6 * pitch \
-            and sum(len(x[5]) for x in ln["words"]) >= 3 * len(ln["words"])
+        return ln["conf"] >= SURE or ln["conf"] >= 45 and ln["y1"] - ln["y0"] < 1.6 * pitch \
+            and sum(len(_core(x[5])) for x in ln["words"]) >= (3 if len(ln["words"]) >= 5 else 6) * len(ln["words"]) \
+            and (len(ln["words"]) >= 5 or med([_size(x) for x in ln["words"]]) < 1.2 * f["size"])
 
     text = [ln for ln in body if texty(ln) and (len(ln["words"]) >= 3 or len(_core(_text(ln))) >= 7)]
     blobs = []
