@@ -809,10 +809,28 @@ _LATER_TR = {
            "'Dit is een gescand boek. Je __FREEOCR__ gratis pagina’s worden gelezen ('",
            "De app bestaat nog niet. Zou je er eenmalig US$9 voor betalen?", ">Ja, eenmalig US$9 is prima<", ">Nee, niets voor mij<", "Bedankt, dat helpt me beslissen."],
 }
+# 12-24 (P-wall-repeat): from the 2nd scan on, the year pass is the big button
+_MULTI_EN = ["'That is '+k+' books over the free limit. One pass covers them all, and every other book for a year.'",
+             ">Every book for a year - $", ">or just this book - $"]
+_MULTI_TR = {
+    "pt": ["'Já são '+k+' livros acima do limite grátis. Um único passe cobre todos eles e qualquer outro livro por um ano.'",
+           ">Todos os livros por um ano - US$", ">ou só este livro - US$"],
+    "es": ["'Ya son '+k+' libros por encima del límite gratis. Un solo pase los cubre todos, y cualquier otro libro durante un año.'",
+           ">Todos los libros durante un año - US$", ">o solo este libro - US$"],
+    "fr": ["'Cela fait '+k+' livres au-delà de la limite gratuite. Un seul pass les couvre tous, et tout autre livre pendant un an.'",
+           ">Tous les livres pendant un an - US$", ">ou seulement ce livre - US$"],
+    "de": ["'Das sind schon '+k+' Bücher über dem kostenlosen Limit. Ein Pass deckt sie alle ab, und jedes weitere Buch ein Jahr lang.'",
+           ">Alle Bücher ein Jahr lang - US$", ">oder nur dieses Buch - US$"],
+    "it": ["'Sono già '+k+' libri oltre il limite gratuito. Un solo pass li copre tutti, e ogni altro libro per un anno.'",
+           ">Tutti i libri per un anno - US$", ">oppure solo questo libro - US$"],
+    "nl": ["'Dat zijn al '+k+' boeken boven de gratis limiet. Eén pas dekt ze allemaal, en elk ander boek een jaar lang.'",
+           ">Alle boeken een jaar lang - US$", ">of alleen dit boek - US$"],
+}
 for _code in LANGS:
     assert len(_WALL_TR[_code]) == len(_WALL_EN), _code
     LANGS[_code]["pairs"] = ([p for p in LANGS[_code]["pairs"] if p[0] not in _RETIRED_1209]
-                             + list(zip(_WALL_EN, _WALL_TR[_code])) + list(zip(_LATER_EN, _LATER_TR[_code], strict=True)))
+                             + list(zip(_WALL_EN, _WALL_TR[_code])) + list(zip(_LATER_EN, _LATER_TR[_code], strict=True))
+                             + list(zip(_MULTI_EN, _MULTI_TR[_code], strict=True)))
 
 
 FAQS["fr"] = [

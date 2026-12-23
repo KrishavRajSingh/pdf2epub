@@ -6263,9 +6263,13 @@ function freeOffer(n){return fbUsed()?'':'<div style="margin:12px 0 6px;padding:
 // ponytail (11-16): a reader who hits the wall with a 2nd book in one visit is a multi-book reader (the only
 // buyers who come back: Shelf, Batch). 11-15 two of them left with no email (3 books in 4 min, 1,070 + 568 p).
 // From the 2nd walled file on, the free-book email box and the $10/30-day pass go on top of the pitch.
-function wallFiles(){try{return JSON.parse(sessionStorage.getItem('walls')||'[]')}catch(e){return window._walls||[]}}
-function multi(){const w=wallFiles(),nm=window.capName||'book';
- if(w.indexOf(nm)<0){w.push(nm);window._walls=w;try{sessionStorage.setItem('walls',JSON.stringify(w))}catch(e){}
+// 12-24 (P-wall-repeat): the list lives 14 days in this browser, so a reader who comes back tomorrow still counts.
+// Only a short hash of the file name is kept, never the name
+function wallFiles(){const t=Date.now()-12096e5;
+ try{return JSON.parse(localStorage.getItem('walls')||'[]').filter(x=>x&&x.t>t)}catch(e){return window._walls||[]}}
+function wallId(t){let h=5381;for(let i=0;i<t.length;i++)h=(h*33^t.charCodeAt(i))>>>0;return h.toString(36)}
+function multi(){const w=wallFiles(),id=wallId(window.capName||'book');
+ if(!w.some(x=>x.f===id)){w.push({f:id,t:Date.now()});window._walls=w;try{localStorage.setItem('walls',JSON.stringify(w))}catch(e){}
   if(w.length>=2)ev('multi_wall',{why:String(w.length)})}
  return w.length>=2?w.length:0}
 // 12-10 wall walk (P-wall-12-10): the wall offered "$10/month" while the banner sold 12 months for $9;
@@ -6273,9 +6277,6 @@ function multi(){const w=wallFiles(),nm=window.capName||'book';
 function shelfBtn(){const h=window.HOL;
  return h?'<a style="'+GHOST+'" href="/go/holiday?why=pages&v='+V+'">12 months, unlimited - $'+h.price+(h.left==null?'':' ('+h.left+' left)')+'</a>'
   :'<a style="'+GHOST+'" href="/go/shelf?why=pages&v='+V+'">A whole shelf? $10/month</a>'}
-function multiBox(n,k){return '<div style="margin:0 0 12px;padding:12px 14px;border:2px solid #6b4ce6;border-radius:6px">'
- +'<b>Converting several books?</b> This is your '+(k===2?'second':k===3?'third':k+'th')+' over the free limit today. '
- +'The 500-credit pack below covers several books, and the credits never expire.</div>'}
 // 11-25 credits: what this book costs from a $5 pack of 500 (past the free part), and the pack button
 function cost(kind,n){n=+n||0;return kind==='ocr'?Math.max(1,n-__FREEOCR__):Math.max(1,Math.ceil((n-(kind==='layer'?__FREEOCR__:2000))/10))}
 function packBtn(kind,n){const c=cost(kind,n),b=Math.floor(500/c);
@@ -6344,15 +6345,23 @@ function pitchPages(n){multi();const s=short(n),w=window.previewDone?'pages-seen
  return seen()+wallHead((n||'Over 2,000')+' pages · the free converter stops at 2,000')
  +'<a style="'+BIG+'" href="'+(s?buy3(w):buy(w))+'">Get the full book - $'+(s?3:5)+'</a><br>'
  +holLine('pages')+laterBox(s?'short':'onebook')+refundNote()+nobuy()}
+// 12-24 (P-wall-repeat): 11 readers hit the limit on 2+ books in 14 days, 3 paid, and both who paid after a 2nd
+// book took the pass. From the 2nd scan on, while the pass is on sale, it is the big button and this book the small link
+function passFirst(k,n,one,price){const h=window._hol;if(k<2||!h||!h.on||n>2000)return '';
+ return '<div style="margin-bottom:12px">'+'That is '+k+' books over the free limit. One pass covers them all, and every other book for a year.'+'</div>'
+ +'<a style="'+BIG+'" href="/go/holiday?why=multi&v='+V+'">Every book for a year - $'+h.price+'</a><br>'
+ +'<a style="display:inline-block;margin-top:12px;font-size:15px" href="'+one+'">or just this book - $'+price+'</a>'+laterBox('holiday')}
 // 11-25 test b: a scan that already has a text layer gets the whole book for $1 (rival ~$0.35)
-function pitchLayer(n){multi();
+function pitchLayer(n){const k=multi();
  return seen()+wallHead('Scanned book, '+(n||'many')+' pages · free reads the first __FREEOCR__')
- +'<a style="'+BIG+'" href="/go/layer?why='+(window.previewDone?'layer-seen':'layer')+'&v='+V+'">Get the full book - $1</a><br>'
- +holLine('layer')+laterBox('layer')+refundNote()+nobuy()}
-function pitchOcr(n){multi();const s=short(n),w=window.previewDone?'ocr-seen':'ocr';
+ +(passFirst(k,n,'/go/layer?why=multi-one&v='+V,1)
+ ||'<a style="'+BIG+'" href="/go/layer?why='+(window.previewDone?'layer-seen':'layer')+'&v='+V+'">Get the full book - $1</a><br>'
+ +holLine('layer')+laterBox('layer'))+refundNote()+nobuy()}
+function pitchOcr(n){const k=multi(),s=short(n),w=window.previewDone?'ocr-seen':'ocr';
  return seen()+wallHead('Scanned book, '+(n||'many')+' pages · free OCR covers __FREEOCR__')
- +'<a style="'+BIG+'" href="'+(s?buy3(w):buy(w))+'">Get the full book - $'+(s?3:5)+'</a><br>'
- +holLine('ocr')+laterBox(s?'short':'onebook')+refundNote(' Hard-to-read pages are listed at the end of your book.')+nobuy()}
+ +(passFirst(k,n,s?buy3('multi-one'):buy('multi-one'),s?3:5)
+ ||'<a style="'+BIG+'" href="'+(s?buy3(w):buy(w))+'">Get the full book - $'+(s?3:5)+'</a><br>'
+ +holLine('ocr')+laterBox(s?'short':'onebook'))+refundNote(' Hard-to-read pages are listed at the end of your book.')+nobuy()}
 document.addEventListener('click',async(e)=>{
  if(e.target.dataset&&e.target.dataset.nobuy){ev('nobuy',{why:e.target.dataset.nobuy});
   const b=document.getElementById('nobuy');if(b)b.textContent='Thanks, that helps.';return}
