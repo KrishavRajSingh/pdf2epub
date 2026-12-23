@@ -79,6 +79,12 @@ def sure_words(rows: list) -> int:
     return sum(r[5] >= 60 and len(_core(r[6])) >= 2 for r in rows)
 
 
+def _lettering(ln: dict, usual: float) -> bool:
+    """Drawn letters: far bigger than the page's type and read as mostly capitals. A pen line under prose is tall too."""
+    t = [c for c in _text(ln) if c.isalpha()]
+    return med([_size(x) for x in ln["words"]]) >= 1.8 * usual and sum(c.isupper() for c in t) >= .4 * len(t)
+
+
 def measure(rows: list, img: Image.Image) -> dict:
     """rows: (line key, left, top, width, height, confidence, word) in Tesseract's order. img: the page it read.
     {"w","h","lines":[{"x0","y0","x1","y1","conf","words":[(x0,y0,x1,y1,conf,text,slant)]}],"blobs":[(x0,y0,x1,y1,ink)]}"""
@@ -102,8 +108,7 @@ def measure(rows: list, img: Image.Image) -> dict:
     left = dark.copy()  # the ink no sure line accounts for
     usual = med([_size(x) for ln in lines if ln["conf"] >= 90 for x in ln["words"]] or [1e9])
     for ln in lines:
-        big = med([_size(x) for x in ln["words"]]) >= 1.8 * usual  # half-read lettering is still ink to explain
-        if ln["conf"] >= (82 if big else SURE):
+        if ln["conf"] >= (82 if _lettering(ln, usual) else SURE):  # half-read lettering is still ink to explain
             for x0, y0, x1, y1, c, word, _ in ln["words"]:
                 left[max(0, y0 - 5):y1 + 6, max(0, x0 - 5):x1 + 6] = False
     gh, gw = H // CELL, W // CELL
@@ -202,7 +207,7 @@ def _pictures(p: dict, f: dict, body: list, line: bool = False, part: tuple = ()
     w, h, pitch = p["w"], p["h"], f["pitch"]
 
     def huge(ln):
-        return med([_size(x) for x in ln["words"]]) >= 1.8 * f["size"]
+        return _lettering(ln, f["size"])
 
     def texty(ln):  # a poorly printed line of prose is still text; huge letters half read are lettering
         if huge(ln):
