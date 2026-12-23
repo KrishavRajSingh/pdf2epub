@@ -6035,6 +6035,9 @@ padding:9px 12px;color:var(--dim);background:var(--panel);transition:border-colo
 footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);color:var(--faint);
 font-size:12.5px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
 footer .mono{font-size:11.5px}
+#demo{display:block;width:100%;max-width:340px;height:auto;aspect-ratio:9/13;margin:4px auto 0}
+.democap{margin:10px 0 0;font-size:13px;line-height:1.55;color:#5b564d}
+.lines{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}.lines summary{cursor:pointer;font-size:13px;color:var(--txt)}.lines[open] summary{margin-bottom:12px}
 .pane-t{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--faint);margin:0 0 7px}
 .pane-t .v{font-family:var(--mono);font-size:11.5px}
 .pdfpage{background:var(--well);border:1px solid var(--line);border-radius:4px;padding:10px 14px 9px;font-family:var(--serif)}
@@ -6166,6 +6169,9 @@ __ALT__
 
   <div class="card proof">
     <h2>The actual output</h2>
+    <video id="demo" width="720" height="1040" muted loop playsinline preload="none" poster="/demo.jpg" src="/demo.mp4" aria-label="__DEMOCAP__"></video>
+    <p class="democap">__DEMOCAP__</p>
+    <details class="lines"><summary>__DEMOSUM__</summary>
     <div class="pane-t"><span>The sample PDF, page 1</span><span class="v">__PARAS__ printed lines</span></div>
     <div class="pdfpage">
       <div class="cut"><s>__RUNHEAD__</s><em>removed</em></div>
@@ -6175,6 +6181,7 @@ __ALT__
     </div>
     <div class="pane-t" style="margin-top:12px"><span>The same page in the EPUB</span><span class="v">__EPARAS__ paragraphs, __TOCN__ chapters</span></div>
     <div class="book"><h3>__HEAD1__</h3>__BOOKPARAS__</div>
+    </details>
   </div>
 </div></div>
 <p class="reads mono" aria-label="Opens on">Kindle <i></i> Kobo <i></i> Apple Books <i></i> Boox <i></i> KOReader</p>
@@ -6561,6 +6568,11 @@ smp.onclick=async()=>{
 fetch('/stats').then(r=>r.json()).then(s=>{const el=document.getElementById('st');
  if(s.conversions_ok>=50){el.textContent=s.conversions_ok+' books converted';el.hidden=false}}).catch(()=>{});
 document.querySelectorAll('[data-go]').forEach(a=>a.href+='&v='+V);
+// 12-24: a real 1913 scan, PDF then our EPUB. Fetched only when it scrolls into view; one event per visit after 3 s of play
+{const d=document.getElementById('demo');let said=0;
+ if(d){d.addEventListener('timeupdate',()=>{if(!said&&d.currentTime>3){said=1;ev('hero_video_play')}});
+  if(matchMedia('(prefers-reduced-motion:reduce)').matches||!window.IntersectionObserver)d.controls=true;
+  else new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)d.play().catch(()=>{d.controls=true});else d.pause()}),{threshold:.4}).observe(d)}}
 // ponytail: which objection people open is the cheapest research we get
 document.querySelectorAll('.faq details').forEach((d,i)=>d.addEventListener('toggle',()=>{if(d.open)ev('faq',{why:'q'+(i+1)})}));
 // fake doors (11-07, audio 11-08): translation, a Mac app and audiobooks are not built; clicks + emails decide if they get built
@@ -6684,6 +6696,18 @@ def _alternates(lang: str) -> str:
     return "\n".join(links)
 
 
+# the demo video's caption and the fold under it. The video itself only says PDF and EPUB, so one file serves all languages
+DEMO_TXT = {
+    "en": ("A scan of The Poison Belt from 1913 on a small e-reader screen, drawn in a browser. First the PDF, then the same page from our EPUB, unedited.", "See the sample PDF line by line"),
+    "pt": ("Um livro escaneado de 1913, The Poison Belt, numa tela pequena de e-reader, simulada no navegador. Primeiro o PDF, depois a mesma página no nosso EPUB, sem retoques.", "Ver o PDF de exemplo linha por linha"),
+    "es": ("Un libro escaneado de 1913, The Poison Belt, en una pantalla pequeña de e-reader, simulada en el navegador. Primero el PDF, después la misma página en nuestro EPUB, sin retoques.", "Ver el PDF de ejemplo línea por línea"),
+    "fr": ("Un livre scanné de 1913, The Poison Belt, sur un petit écran de liseuse, simulé dans un navigateur. D’abord le PDF, puis la même page dans notre EPUB, sans retouche.", "Voir le PDF d’exemple ligne par ligne"),
+    "de": ("Ein gescanntes Buch von 1913, The Poison Belt, auf einem kleinen E-Reader-Bildschirm, im Browser nachgestellt. Erst das PDF, dann dieselbe Seite aus unserem EPUB, unbearbeitet.", "Das Beispiel-PDF Zeile für Zeile ansehen"),
+    "it": ("Un libro scansionato del 1913, The Poison Belt, su un piccolo schermo di e-reader, simulato nel browser. Prima il PDF, poi la stessa pagina nel nostro EPUB, senza ritocchi.", "Vedi il PDF di esempio riga per riga"),
+    "nl": ("Een gescand boek uit 1913, The Poison Belt, op een klein e-readerscherm, nagebootst in de browser. Eerst de pdf, dan dezelfde pagina uit onze EPUB, niet bijgewerkt.", "Bekijk de voorbeeld-pdf regel voor regel"),
+}
+
+
 def _page(lang: str = "en") -> str:
     pr = _proof()
     pdflines = "".join(f'<div class="ln"><span>{html.escape(t)}</span><i aria-label="line break">&crarr;</i></div>'
@@ -6710,6 +6734,8 @@ def _page(lang: str = "en") -> str:
             .replace("__ALT__", _alternates(lang))
             .replace("__APPLD__", app_ld)
             .replace("__CSS__", PAGE_CSS)
+            .replace("__DEMOCAP__", html.escape(DEMO_TXT[lang][0]))
+            .replace("__DEMOSUM__", html.escape(DEMO_TXT[lang][1]))
             .replace("__PARAS__", str(pr["paras"]))
             .replace("__EPARAS__", str(pr["eparas"]))
             .replace("__TOCN__", str(len(pr["toc"])))
@@ -7436,6 +7462,15 @@ def font_file(name: str):
                     headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
+@app.get("/demo.mp4")
+@app.get("/demo.jpg")
+def demo_file(request: Request):
+    # FileResponse answers Range requests; iPhone Safari plays no video without them
+    name = request.url.path.lstrip("/")
+    return FileResponse(BRAND_DIR / name, media_type="video/mp4" if name.endswith("4") else "image/jpeg",
+                        headers={"Cache-Control": "public, max-age=86400"})
+
+
 @app.get("/healthz")
 @app.get("/health")
 def healthz():
@@ -7464,7 +7499,7 @@ def privacy():
             "Page visits are also counted by Cloudflare Web Analytics, which uses no cookies and does not track you across sites. No accounts, no ad trackers, nothing resold.</p><p><a href='/'>back</a></p>")
 
 BEACONS = {"view", "multi_wall", "pick", "submit", "done", "fail", "pitch", "return", "sample", "lead", "faq", "again",
-           "want_view", "translate_click", "desktop_click", "audio_click", "want_email", "djvu_pick", "kindle_click", "nobuy", "bilingual_click", "articles_click", "koreader_click", "telegram_click", "phoneapp_click", "author_lead", "nav_cta", "holiday_view", "holiday_close", "preview_auto", "later_open", "desktop_yes", "desktop_no", "phonesheet_show", "phonesheet_pay", "phonesheet_later", "phonesheet_close", "dl_click"}  # ponytail: want_* = fake doors; kindle (11-16): DropKind sells send-to-Kindle, new-Kindle wave from 11-28
+           "want_view", "translate_click", "desktop_click", "audio_click", "want_email", "djvu_pick", "kindle_click", "nobuy", "bilingual_click", "articles_click", "koreader_click", "telegram_click", "phoneapp_click", "author_lead", "nav_cta", "holiday_view", "holiday_close", "preview_auto", "later_open", "desktop_yes", "desktop_no", "phonesheet_show", "phonesheet_pay", "phonesheet_later", "phonesheet_close", "dl_click", "hero_video_play"}  # ponytail: want_* = fake doors; kindle (11-16): DropKind sells send-to-Kindle, new-Kindle wave from 11-28
 
 
 @app.get("/api/holiday")
