@@ -2082,6 +2082,8 @@ def _tess_look(png: bytes, page_w: int, page_h: int, lang: str = "eng"):
                 m = pagelook.measure(rows, img)
         if not pagelook.sure_words(rows):
             r = (r[0], r[1], [], r[3])  # a blank leaf: Tesseract took its shaded paper for a picture
+            if sum(b[4] for b in m["blobs"]) < 400 and len(r[0]) < 12:
+                r, m["lines"] = ("", r[1], [], 100.0), []  # one grain of dust read as a word: still blank
         r = (r[0], r[1], [q for q in r[2] if not pagelook.bare(m, q)], r[3])
         m["pics"] = r[2]
         cap = pagelook.tall_cap(m, img)

@@ -100,8 +100,10 @@ def measure(rows: list, img: Image.Image) -> dict:
                       "y1": max(w[3] for w in out), "words": out,
                       "conf": sum(w[4] * len(w[5]) for w in out) / sum(len(w[5]) for w in out)})
     left = dark.copy()  # the ink no sure line accounts for
+    usual = med([_size(x) for ln in lines if ln["conf"] >= 90 for x in ln["words"]] or [1e9])
     for ln in lines:
-        if ln["conf"] >= SURE:
+        big = med([_size(x) for x in ln["words"]]) >= 1.8 * usual  # half-read lettering is still ink to explain
+        if ln["conf"] >= (82 if big else SURE):
             for x0, y0, x1, y1, c, word, _ in ln["words"]:
                 left[max(0, y0 - 5):y1 + 6, max(0, x0 - 5):x1 + 6] = False
     gh, gw = H // CELL, W // CELL
@@ -235,6 +237,8 @@ def _pictures(p: dict, f: dict, body: list, line: bool = False, part: tuple = ()
     for bs in bands:
         x0, y0, x1, y1 = min(b[0] for b in bs), min(b[1] for b in bs), max(b[2] for b in bs), max(b[3] for b in bs)
         ink, big = sum(b[4] for b in bs), max(b[3] - b[1] for b in bs)
+        if line and y1 < .1 * h and big < 1.5 * f["size"]:
+            continue  # a running head badly read
         if ink < 900 or not line and not (y1 - y0 >= 1.5 * pitch or big >= 1.5 * f["size"]):
             continue
         for ln in body:  # the part's number over its lettering
@@ -248,7 +252,7 @@ def _pictures(p: dict, f: dict, body: list, line: bool = False, part: tuple = ()
             y1 = min([y1] + [ln["y0"] for ln in text if _mid(ln) > y1 - pad])
         out.append((max(0, x0 - pad), y0, min(w, x1 + pad), y1))
     # the top of a spiral half read as a line of its own ("cre* out Menge,", Silver p. 23) is the picture's
-    more = {id(ln) for ln in text if ln["conf"] < 90 and len(ln["words"]) <= 4 and any(
+    more = {id(ln) for ln in text if ln["conf"] < (90 if len(ln["words"]) <= 4 else 85) and any(
         ln["x0"] < x1 and ln["x1"] > x0 and ln["y0"] < y1 and ln["y1"] > y0 and y1 - y0 > 3 * pitch for x0, y0, x1, y1 in out)}
     if more:
         return _pictures(p, f, body, line, (*part, *more))
