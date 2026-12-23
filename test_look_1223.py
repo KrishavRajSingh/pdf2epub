@@ -160,5 +160,7 @@ ok("a photo box ends short of the line it cut", pagelook.trim(m, (.3, .2, .7, .4
 heads = {i: {"heads": ["Silver" if i % 2 else "Matthew Remski"]} for i in range(20)}
 ok("author from the running heads", app.running_author(heads, "Silver") == "Matthew Remski" and app.running_author(heads, "Gold") == "")
 ok("a scanning program's title is none", app._JUNK_TITLE.match("IrfanView Thumbnails (402)") and not app._JUNK_TITLE.match("Images of Christ"))
+logo = pagelook._pictures({"w": 1000, "h": 1500, "blobs": [(300, 300, 700, 480, 20000)]}, frame, prose + [ln("INSOMNIAC PRESS OF TORONTO", 300, 700, 476)])[0]
+ok("a drawing's box stops at the name under it", len(logo) == 1 and logo[0][3] < 476, logo)
 print("FAILED" if bad else "ok: look")
 sys.exit(bool(bad))

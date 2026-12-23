@@ -306,7 +306,9 @@ def _pictures(p: dict, f: dict, body: list, line: bool = False, part: tuple = ()
             if (re.fullmatch(r"[IVXLT]{1,5}|\d{1,2}", _text(ln)) or len(_text(ln)) <= 5 and huge(ln)) and -2 * pitch < _mid(ln) - (y0 if _mid(ln) < y0 else y1) < 2 * pitch:
                 x0, y0, x1, y1 = min(x0, ln["x0"]), min(y0, ln["y0"]), max(x1, ln["x1"]), max(y1, ln["y1"])
         pad = .3 * pitch
-        y0, y1 = max(0, y0 - pad), min(h, y1 + pad)
+        near = [ln for ln in text if ln["conf"] >= 85 and ln["x0"] < x1 and ln["x1"] > x0]  # its padding stops at print
+        y0, y1 = max([0, y0 - pad] + [ln["y1"] + 1 for ln in near if ln["y1"] <= y0 + CELL + 2]), \
+            min([h, y1 + pad] + [ln["y0"] - 1 for ln in near if ln["y0"] >= y1 - CELL - 2])
         if line and big < 1.5 * f["size"]:  # a line of type nobody could read: all its width, and none of its neighbours
             x0, x1 = min(x0, f["L"](y0)), max(x1, f["R"](y0))
             y0 = max([y0] + [ln["y1"] for ln in text if _mid(ln) < y0 + pad])
@@ -528,7 +530,7 @@ def finish(pages: dict) -> dict:
         cols = _columns(body)
         if not cols:
             body.sort(key=_mid)
-        paras, styles, titles = [], [], set()
+        paras, styles, titles, drawn = [], [], set(), 0
 
         def put(kind, text):
             paras.append((kind, text))
@@ -570,6 +572,7 @@ def finish(pages: dict) -> dict:
                 figs.append((max(0, min(ln["x0"] for ln in bl) - e), max(0, min(ln["y0"] for ln in bl) - e),
                              min(w, max(ln["x1"] for ln in bl) + e), min(h, max(ln["y1"] for ln in bl) + e)))
                 titles.update(id(x) for ln in bl for x in ln["words"])
+                drawn += 1
                 continue
             if st:
                 if st[0] == "head":
@@ -610,7 +613,7 @@ def finish(pages: dict) -> dict:
             if ln is not ls[0]:
                 put(None, _text(ln))
         words = [x for ln in body + foot for x in ln["words"]]
-        if i < 12 and not frames[i] and sum(k == "head" for k, _, _ in styles) >= 2 and len(body) <= 10:
+        if i < 12 and not frames[i] and drawn + sum(k == "head" for k, _, _ in styles) >= 2 and len(body) <= 10:
             # the title page is lettering: its picture, not "SILUE(" (see app.scan_title_pages)
             out[i] = {"text": "", "figs": [(0, 0, 1, 1)], "whole": True, "styles": [], "ital": [], "conf": 100.0}
             continue
