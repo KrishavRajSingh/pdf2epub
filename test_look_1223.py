@@ -47,8 +47,9 @@ def page(doc, parts, folio, shade=False):
             size = 16 if kind == "head" else 11
             y += 18
             for ln in t.split("/"):
-                w = pymupdf.get_text_length(ln, "tiro", size)
-                p.insert_text((210 - w / 2, y), ln, fontname="tiro", fontsize=size)
+                f, ln = "tiit" if ln.startswith("_") else "tiro", ln.replace("_", "")
+                w = pymupdf.get_text_length(ln, f, size)
+                p.insert_text((210 - w / 2, y), ln, fontname=f, fontsize=size)
                 y += size * 1.3
             y += 16
         elif kind == "verse":
@@ -57,6 +58,8 @@ def page(doc, parts, folio, shade=False):
                 p.insert_text((90 + 12 * (len(ln) - len(ln.lstrip(">"))), y), ln.lstrip(">"), fontname="tiro", fontsize=11)
                 y += 14
             y += 14
+        elif kind == "disc":
+            p.draw_circle((210, y + 160), 70, fill=(0, 0, 0))
         elif kind == "bang":
             p.insert_text((200, y + 90), "!", fontname="hebo", fontsize=120)
             y += 120
@@ -78,6 +81,8 @@ page(doc, [P, ("head", "The Keeper Counts the Ropes/in the Winter of the Flood")
 page(doc, [P, ("verse", "There was a young keeper of Dover/>Whose lamp had been tilted right over/He said with a sigh/>>As the boats drifted by/I should have grown barley and clover"), P], 9)
 page(doc, [P, ("bang", ""), P], 10)
 page(doc, [("prose", PROSE.replace("each night for thirty years", "_each_ _night_ _for_ _thirty_ _years_")), P], 11)
+page(doc, [P, ("head", "What the Tide Said"), ("center", "_Nobody_ _ever_ _counted_ _the_ _waves_ _twice._/The harbour book"), P], 12)
+page(doc, [("head", "The Lamp Goes Out"), ("disc", "")], 0)
 page(doc, [], 0, shade=True)
 page(doc, [("center", "The tide keeps no promises to anyone./A harbour song")], 0, shade=True)
 
@@ -98,19 +103,20 @@ def ok(what, cond, got=None):
 
 
 ok("title is a heading in one piece", "The Keeper Counts the Ropes in the Winter of the Flood" in kinds("s2"), kinds("s2"))
-ok("no other heading", len(kinds("s2")) == 1, kinds("s2"))
+ok("no other heading", len(kinds("s2")) == 3, kinds("s2"))
+ok("a title over a lone picture stays, the picture under it", any(rows[n] == ("s2", "The Lamp Goes Out") and rows[n + 1][0] == "img" for n in range(len(rows) - 1)), [r if r[0] != "img" else "img" for r in rows[-8:]])
 ok("centred lines keep their break", any(re.fullmatch("All ropes are equal in the dark.\u2028Old saying", t) for t in kinds("pc")), kinds("pc"))
 v = (kinds("pv") or [""])[0].split("\u2028")
 ok("limerick keeps five lines", len(v) == 5, v)
 ok("and its indents", [len(x) - len(x.lstrip("\u2003")) for x in v] == [0, 1, 0, 2, 0], v)
-ok("one picture, the exclamation mark", len(kinds("img")) == 1 and sorted(figs) == [9], sorted(figs))
+ok("two pictures, the exclamation mark and the disc", len(kinds("img")) == 2 and sorted(figs) == [9, 12], sorted(figs))
 j = next((n for n, r in enumerate(rows) if r[0] == "img"), 0)
 ok("in its place between the paragraphs", j and rows[j - 1][0] == "p" and rows[j + 1][0] == "p")
 ok("shaded page is read", any("The tide keeps no promises to anyone." in t for _, t in rows if isinstance(t, str)))
 data = app.build_epub(chapters, "T", "", "en", None, app.scan_italics(doc, {}, look))
 z = zipfile.ZipFile(BytesIO(data))
 h = "".join(z.read(n).decode() for n in z.namelist() if re.search(r"ch\d+\.xhtml", n))
-ok("italics, only those", re.findall(r"<i>(.*?)</i>", h) == ["each night for thirty years"], re.findall(r"<i>(.*?)</i>", h))
+ok("italics, only those, the line under a title too", [t.strip(".") for t in re.findall(r"<i>(.*?)</i>", h)] == ["each night for thirty years", "Nobody ever counted the waves twice"], re.findall(r"<i>(.*?)</i>", h))
 ok("centred in the EPUB", 'text-align:center;margin:1em 0">All ropes' in h)
 ok("prose is whole", len(re.findall("wanted fish for his cat", h)) == sum(t.count("wanted fish") for t in texts) >= 28, len(re.findall("wanted fish for his cat", h)))
 # a book with no printed contents: its chapters are still found by the old rules, whatever the look says
@@ -136,5 +142,23 @@ top = line([row("cre*", 400, 1010, 60, 50, 72), row("Menge,", 470, 1010, 90, 50,
 ring = [(400, 1015, 460, 1060, 1500), (470, 1015, 560, 1060, 1500), (300, 1050, 380, 1300, 6000), (600, 1050, 680, 1300, 6000)]
 got = pagelook._pictures({"w": 1000, "h": 1500, "blobs": ring}, frame, prose + [top])[0]
 ok("a spiral is whole, its half-read top too", len(got) == 1 and got[0][1] <= 1015, got)
+# paragraphs by their printed indent, whatever Tesseract grouped
+ln = lambda t, x0, x1, y: line([row(q, int(x0 + n * (x1 - x0) / len(t.split())), y, int((x1 - x0) / len(t.split())) - 8, 30, 96) for n, q in enumerate(t.split())])
+a, b, c = ln("taps thrown in to the very end here", 100, 898, 100), ln("Every night is a dream", 132, 500, 145), ln("and the line runs on to the end", 100, 898, 145)
+ok("an indented line opens a paragraph", pagelook._opens(a, b, frame, .04, False))
+ok("a line at the margin under a full one does not", not pagelook._opens(a, c, frame, .04, True))
+bar = lambda *t: [((1, 1, 1), 40 * n, 0, 30, 30, 90, q) for n, q in enumerate(t)]
+ok("a lone bar is the word I", [r[6] for r in pagelook.bars(bar("queen,", "|", "will", "come"))][1] == "I")
+ok("a table's bars stay", [r[6] for r in pagelook.bars(bar("tea", "|", "two", "|", "cups"))].count("|") == 2)
+two = pagelook.agree(bar("Siiiiilllvermr..."), bar("Siiiiilllverrrr..."))
+ok("two reads alike are sure", two[0][5] >= pagelook.SURE)
+said = [ln("\u201cIf this book wins no prize then", 250, 740, 100), ln("the jurors are gutless wonders.\u201d", 280, 710, 145), ln("\u2014 The Globe and Mail", 380, 610, 190)]
+big = {**frame, "size": 24}
+ok("a quote with its source is no title", pagelook._style(said, big, .04, False, False)[0] == "center")
+m = {"w": 1000, "h": 1500, "lines": [ln("INSOMNIAC PRESS OF TORONTO", 300, 700, 600)]}
+ok("a photo box ends short of the line it cut", pagelook.trim(m, (.3, .2, .7, .41))[3] < .4)
+heads = {i: {"heads": ["Silver" if i % 2 else "Matthew Remski"]} for i in range(20)}
+ok("author from the running heads", app.running_author(heads, "Silver") == "Matthew Remski" and app.running_author(heads, "Gold") == "")
+ok("a scanning program's title is none", app._JUNK_TITLE.match("IrfanView Thumbnails (402)") and not app._JUNK_TITLE.match("Images of Christ"))
 print("FAILED" if bad else "ok: look")
 sys.exit(bool(bad))

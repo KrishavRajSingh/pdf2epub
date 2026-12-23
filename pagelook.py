@@ -69,6 +69,18 @@ def flatten(img: Image.Image) -> Image.Image:
     return Image.fromarray(np.clip(g / np.maximum(_paper(g), 1) * 235, 0, 255).astype(np.uint8))
 
 
+def bars(rows: list) -> list:
+    """An upright bar standing alone among English words is the word I ("Sweet queen, | will come"); a row with two
+    or more bars is a table."""
+    n = Counter(r[0] for r in rows if r[6] == "|")
+    out = list(rows)
+    for k, r in enumerate(rows):
+        if r[6] == "|" and n[r[0]] == 1 and k + 1 < len(rows) and re.match(r"[a-z]{2}", rows[k + 1][6]) \
+                and (rows[k + 1][0] == r[0] or k and rows[k - 1][0] == r[0]):
+            out[k] = (*r[:6], "I")
+    return out
+
+
 def unread(m: dict) -> bool:
     """Ink away from the page's edges that no line accounts for, more than dust: words may have been missed."""
     w, h = m["w"], m["h"]
@@ -185,20 +197,64 @@ def _running(pages: dict) -> set:
     return {k for k, c in n.items() if k and c >= 3}
 
 
+def _beside(a, b) -> bool:
+    return min(a["y1"], b["y1"]) - max(a["y0"], b["y0"]) > .5 * min(a["y1"] - a["y0"], b["y1"] - b["y0"]) \
+        and (a["x1"] < b["x0"] or b["x1"] < a["x0"])
+
+
 def _columns(ls: list) -> bool:
     """Three or more lines standing side by side: columns, a timeline, a diagram."""
-    n = 0
-    for a, b in ((a, b) for k, a in enumerate(ls) for b in ls[k + 1:]):
-        if min(a["y1"], b["y1"]) - max(a["y0"], b["y0"]) > .5 * min(a["y1"] - a["y0"], b["y1"] - b["y0"]) \
-                and (a["x1"] < b["x0"] or b["x1"] < a["x0"]):
-            n += 1
-    return n >= 3
+    return sum(_beside(a, b) for k, a in enumerate(ls) for b in ls[k + 1:]) >= 3
+
+
+def _opens(a, b, f: dict, indent: float, new: bool) -> bool:
+    """Does line b open a paragraph under line a? By the printed indent when it is plain, else as Tesseract said (new)."""
+    W = f["R"](_mid(b)) - f["L"](_mid(b))
+    la, lb = (a["x0"] - f["L"](_mid(a))) / W, (b["x0"] - f["L"](_mid(b))) / W
+    t = _text(b)
+    if a["conf"] < SURE or b["conf"] < SURE:
+        return new
+    if abs(la) < .3 * indent and .6 * indent < lb < 1.6 * indent and not t[:1].islower():
+        return True
+    if abs(lb) < .3 * indent and (f["R"](_mid(a)) - a["x1"]) / W < .03 and -.3 * indent < la < 1.6 * indent:
+        return False  # a full line, and the next one starts at the margin
+    return new
 
 
 def _rule(b, f) -> bool:
     """A thin printed line at least half the column wide."""
     m = (b[1] + b[3]) / 2
     return b[3] - b[1] <= .7 * f["pitch"] and b[2] - b[0] >= .5 * (f["R"](m) - f["L"](m)) and b[4] < 9 * (b[2] - b[0])
+
+
+def _odd(ln) -> bool:
+    """A dotted row ("Asphaltum ....... 8 ounces") or l e t t e r s set apart, run together by the reader."""
+    return ln["conf"] < 90 and bool(re.search(r"\.{4}", _text(ln))) \
+        or any(len(_core(x[5])) >= 20 and not re.search(r"[-/\u2014@]|www", x[5]) for x in ln["words"])
+
+
+def _with_odd(box: tuple, body: list, pitch: float) -> tuple:
+    """An unread row's box with the like rows next to it, so a list or a stretched line is one picture."""
+    x0, y0, x1, y1 = box
+    todo = [ln for ln in body if _odd(ln)]
+    while near := [ln for ln in todo if -pitch < ln["y0"] - y1 < .6 * pitch or -pitch < y0 - ln["y1"] < .6 * pitch]:
+        x0, y0 = min(x0, *(ln["x0"] - 9 for ln in near)), min(y0, *(ln["y0"] - 5 for ln in near))
+        x1, y1 = max(x1, *(ln["x1"] + 9 for ln in near)), max(y1, *(ln["y1"] + 5 for ln in near))
+        todo = [ln for ln in todo if ln not in near]
+    return max(0, x0), max(0, y0), x1, y1
+
+
+def trim(m: dict, pic: tuple) -> tuple:
+    """A photo box that cuts through a line of print ends short of it: the line is in the text."""
+    a, b, c, d = pic
+    for ln in m["lines"]:
+        y0, y1 = ln["y0"] / m["h"], ln["y1"] / m["h"]
+        if ln["conf"] >= 85 and len(_core(_text(ln))) >= 4 and ln["x0"] < c * m["w"] and ln["x1"] > a * m["w"]:
+            if y0 < d < y1 + .004 and y0 - b > .5 * (d - b):
+                d = y0 - .002
+            elif y0 - .004 < b < y1 and d - y1 > .5 * (d - b):
+                b = y1 + .002
+    return a, b, c, d
 
 
 def _pictures(p: dict, f: dict, body: list, line: bool = False, part: tuple = ()) -> tuple[list, bool]:
@@ -259,6 +315,7 @@ def _pictures(p: dict, f: dict, body: list, line: bool = False, part: tuple = ()
     # the top of a spiral half read as a line of its own ("cre* out Menge,", Silver p. 23) is the picture's
     more = {id(ln) for ln in text if ln["conf"] < (90 if len(ln["words"]) <= 4 else 85) and any(
         ln["x0"] < x1 and ln["x1"] > x0 and ln["y0"] < y1 and ln["y1"] > y0 and y1 - y0 > 3 * pitch for x0, y0, x1, y1 in out)}
+    out = [_with_odd(q, body, pitch) for q in out]
     if more:
         return _pictures(p, f, body, line, (*part, *more))
     for ln in body:  # ink that counted as read is in no blob: the box takes in the line itself
@@ -298,7 +355,8 @@ def _style(bl: list, f: dict, indent: float, first: bool, last: bool):
                 else:
                     joined[-1] += " " + texts[k + 1]
             texts = joined
-        if big and len(bl) <= 5 and sum(map(len, texts)) <= 220:
+        said = re.match("[\u201c\"]", texts[0]) and (len(texts) > 1 and re.match("[\u2014\u2013-]", texts[-1]) or len(bl) > 2)
+        if big and len(bl) <= 5 and sum(map(len, texts)) <= 220 and not said:  # not a quote with its source
             return ("head", texts, [0] * len(bl))
         return ("center", texts, [0] * len(texts))
     if len(bl) < 2 or min(li) < (max(.03, 1.7 * indent) if first or last else max(.025, .75 * indent)):
@@ -323,7 +381,7 @@ def _style(bl: list, f: dict, indent: float, first: bool, last: bool):
 
 
 def _italics(pages: dict, run: set) -> dict:
-    """{page: [(word, italic)]} in reading order. How far each word leans is compared with what its letters do when
+    """The ids of the word boxes set in italics. How far each word leans is compared with what its letters do when
     upright (an f or a 7 always leans a little), learned from this book; then a line of words is italic or not as
     a run, so one unclear short word goes with its neighbours."""
     abc = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
@@ -331,11 +389,13 @@ def _italics(pages: dict, run: set) -> dict:
     seq = {}
     for i, p in pages.items():
         ls = sorted(p["lines"], key=_mid)
-        seq[i] = [x for n, ln in enumerate(ls) for x in ln["words"] if not (
-            n in (0, len(ls) - 1) and re.sub(r"[\W\d_]", "", _text(ln).lower()) in run)]
+        ends = {id(ln) for ln in ls[:1] + ls[-1:] if re.sub(r"[\W\d_]", "", _text(ln).lower()) in run}
+        if _columns([ln for ln in ls if ln["conf"] >= SURE]):
+            ls = p["lines"]  # as Tesseract read them, one column after the other
+        seq[i] = [x for ln in ls for x in ln["words"] if id(ln) not in ends]
     fit = [x for ws in seq.values() for x in ws if x[6] is not None and x[4] >= 60 and any(c in at for c in x[5])]
     if len(fit) < 500:
-        return {i: [] for i in pages}
+        return set()
 
     def row(t):  # its letters, and its pairs of small letters ("ey", "ay": the tail of the y runs on)
         v = np.zeros(len(abc) + 1 + 676, dtype=np.float32)
@@ -363,6 +423,18 @@ def _italics(pages: dict, run: set) -> dict:
             if x[6] is not None and len(_core(x[5])) <= 5 and any(c in at for c in x[5]):
                 own.setdefault(re.sub(r"\W", "", x[5]), []).append(lean(x))
     own = {t: med(v) for t, v in own.items() if len(v) >= 8 and np.percentile(v, 85) - np.percentile(v, 15) < 7 * sd}
+    caps = lambda x: len(_core(x[5])) > 1 and x[5].upper() == x[5] and any(c.isalpha() for c in x[5])
+
+    def alone(ws, k, z):
+        """One word between upright ones is italic only when it leans clearly, more so if its letters are slanted
+        strokes anyway (cozy, waxy); a number, or a capital word among capitals, never."""
+        t = _core(ws[k][5])
+        if not any(c.isalpha() for c in t) or ws[k][4] < SURE:
+            return False
+        if caps(ws[k]) and any(0 <= q < len(ws) and caps(ws[q]) for q in (k - 1, k + 1)):
+            return False
+        return z >= (11 if 2 * sum(c in "vwxyz" for c in t) >= len(t) else 7 if len(t) >= 4 else 9)
+
     def mark(way):
         out = {}
         for i, ws in seq.items():
@@ -391,16 +463,18 @@ def _italics(pages: dict, run: set) -> dict:
                 st = b1 if st else b0
             res.reverse()
             for k, x in enumerate(ws):  # one word alone needs to lean clearly
-                if res[k] and not (k and res[k - 1]) and not (k + 1 < len(res) and res[k + 1]) \
-                        and (zs[k] < (7 if len(_core(x[5])) >= 4 else 9) or x[4] < SURE):
+                if res[k] and not (k and res[k - 1]) and not (k + 1 < len(res) and res[k + 1]) and not alone(ws, k, zs[k]):
                     res[k] = 0
-            out[i] = [(x[5], bool(k)) for x, k in zip(ws, res)]
+            out[i] = [(id(x), bool(k)) for x, k in zip(ws, res)]
         return out
 
     out, back = mark(1), mark(-1)
     hits = [sum(f for ws in o.values() for _, f in ws) for o in (out, back)]
     # nothing is printed leaning backwards: finding that too means the scan is too rough to tell
-    return out if hits[1] <= .2 * hits[0] else {i: [(t, False) for t, _ in ws] for i, ws in out.items()}
+    if hits[1] > .2 * hits[0]:
+        return set()
+    many = {i: (sum(f for _, f in out[i]), sum(f for _, f in back[i])) for i in out}  # a page scrawled over in pen, too
+    return {t for i, ws in out.items() if 2 * many[i][1] <= many[i][0] for t, f in ws if f}
 
 
 GAP = "\ue015"  # app.GAP
@@ -421,22 +495,24 @@ def finish(pages: dict) -> dict:
         ind += [x for ln in p["lines"] if ln["conf"] >= SURE and len(ln["words"]) >= 6
                 if .015 < (x := (ln["x0"] - f["L"](_mid(ln))) / W) < .12]
     indent = med(ind, .04)
+    lines = sum(len(p["lines"]) for p, _ in good)  # does the book open its paragraphs with an indent?
+    indented = sum(.6 * indent < x < 1.6 * indent for x in ind) >= max(8, .03 * lines)
     run = _running(pages)
     ital, out = _italics(pages, run), {}
     for i, p in pages.items():
         w, h = p["w"], p["h"]
         f = frames[i]
+        ls = sorted(p["lines"], key=_mid)
+        heads = [ln for ln in ls[:1] + ls[-1:] if re.sub(r"[\W\d_]", "", _text(ln).lower()) in run]
         if not f:
             # few words: the column is where the book has it, moved so its middle is this page's
             half = (frac["r"] - frac["l"]) * w / 2
-            mids = [(ln["x0"] + ln["x1"]) / 2 for ln in p["lines"] if ln["conf"] >= SURE]
+            mids = [(ln["x0"] + ln["x1"]) / 2 for ln in p["lines"] if ln["conf"] >= SURE and ln not in heads]
             c = med(mids, (frac["l"] + frac["r"]) * w / 2)
             if abs(c - (frac["l"] + frac["r"]) * w / 2) > .12 * w:
                 c = (frac["l"] + frac["r"]) * w / 2
             f = {"L": lambda y, c=c, half=half: c - half, "R": lambda y, c=c, half=half: c + half,
                  "pitch": frac["pitch"] * h, "size": frac["size"] * h}
-        ls = sorted(p["lines"], key=_mid)
-        heads = [ln for ln in ls[:1] + ls[-1:] if re.sub(r"[\W\d_]", "", _text(ln).lower()) in run]
         body = [ln for ln in p["lines"] if ln not in heads]
         figs, whole = _pictures(p, f, body, line=bool(frames[i]))  # a line nobody could read is kept as its picture
         if whole:
@@ -446,13 +522,13 @@ def finish(pages: dict) -> dict:
         def gone(ln):  # read off a picture, or dust on a blank stretch
             c = ((ln["x0"] + ln["x1"]) / 2, _mid(ln))
             if any(a <= c[0] <= x and b <= c[1] <= y for a, b, x, y in figs):
-                return ln["conf"] < 90 or len(ln["words"]) < 4
+                return ln["conf"] < 90 or len(ln["words"]) < 4 or _odd(ln)
             return ln["conf"] < 40 and len(_core(_text(ln))) <= 5
         body = [ln for ln in body if not gone(ln)]
         cols = _columns(body)
         if not cols:
             body.sort(key=_mid)
-        paras, styles = [], []
+        paras, styles, titles = [], [], set()
 
         def put(kind, text):
             paras.append((kind, text))
@@ -468,20 +544,48 @@ def finish(pages: dict) -> dict:
         if foot:
             body = [ln for ln in body if ln not in foot]
         todo = sorted(enumerate(figs), key=lambda e: e[1][1])
-        blocks = [body] if cols else _blocks(body, f)
+        top = []
+        if cols:  # the title and the lead-in over the columns
+            y = min(min(a["y0"], b["y0"]) for k, a in enumerate(body) for b in body[k + 1:] if _beside(a, b))
+            top = sorted((ln for ln in body if ln["y1"] <= y + 9), key=_mid)
+            body = top + [ln for ln in body if ln not in top]
+        blocks = ([[ln] for ln in top[:1]] + [top[1:], body[len(top):]] if top else [body]) if cols else _blocks(body, f)
+        blocks = [bl for bl in blocks if bl]
+        if top and not frames[i]:  # the columns' outer edges are the page's
+            sure = [ln for ln in body if ln["conf"] >= SURE]
+            a, z = min(ln["x0"] for ln in sure), max(ln["x1"] for ln in sure)
+            f = {**f, "L": lambda y, a=a: a, "R": lambda y, z=z: z}
+        spots = [q for q in p.get("pics", ()) if (q[2] - q[0]) * (q[3] - q[1]) < .85] if len(body) < 9 and not cols else []
         for b, bl in enumerate(blocks):
             while todo and bl and todo[0][1][1] < bl[0]["y0"] and not cols:
                 put(None, FIG % todo.pop(0)[0])
-            st = None if cols else _style(bl, f, indent, b == 0, b == len(blocks) - 1)
+            st = _style(bl, f, indent, b == 0, b == len(blocks) - 1) if not cols or top and b == 0 else None
+            if cols and st and st[0] != "head":
+                st = None
+            if st and st[0] == "head" and sum(ln["conf"] for ln in bl) < 80 * len(bl) \
+                    and not re.match(r"(chapter|part|book|prologue|epilogue)\b|[\dIVXL]+\b", st[1][0], re.I):
+                # a title in type the reader does not know (blackletter, Silver p. 25): the title as printed
+                e = .15 * f["pitch"]
+                put(None, FIG % len(figs))
+                figs.append((max(0, min(ln["x0"] for ln in bl) - e), max(0, min(ln["y0"] for ln in bl) - e),
+                             min(w, max(ln["x1"] for ln in bl) + e), min(h, max(ln["y1"] for ln in bl) + e)))
+                titles.update(id(x) for ln in bl for x in ln["words"])
+                continue
             if st:
+                if st[0] == "head":
+                    titles.update(id(x) for ln in bl for x in ln["words"])
                 styles.append(st)
                 put("st", " ".join(st[1]))
                 continue
             if b and paras and paras[-1][0] == "tx" and not cols and frames[i]:
                 put(None, GAP)
-            key, cur = None, []
+            key, cur, was = None, [], None
             for ln in bl:
-                if key is not None and (ln["key"][:2] != key or len(ln["key"]) > 3 and ln["key"][3]):
+                new = key is not None and (ln["key"][:2] != key or len(ln["key"]) > 3 and ln["key"][3])
+                if was and indented and frames[i] and not cols:
+                    new = _opens(was, ln, f, indent, new)
+                was = ln
+                if new:
                     put("tx", "\n".join(cur))
                     cur = []
                 key = ln["key"][:2]
@@ -490,6 +594,9 @@ def finish(pages: dict) -> dict:
                 put("tx", "\n".join(cur))
         for n, _ in todo:
             put(None, FIG % n)
+        low = [n for n, q in enumerate(p.get("pics", ())) if q in spots and body and q[1] * h > max(map(_mid, body))]
+        for n in low:  # "Dorothy's Fatal Wound" over its black circle: not the circle first
+            put(None, FIG % (len(figs) + n))
         notes = []
         for ln in foot:  # under the rule: the page's footnotes, one a star or number opens each
             t = _text(ln)
@@ -507,7 +614,9 @@ def finish(pages: dict) -> dict:
             # the title page is lettering: its picture, not "SILUE(" (see app.scan_title_pages)
             out[i] = {"text": "", "figs": [(0, 0, 1, 1)], "whole": True, "styles": [], "ital": [], "conf": 100.0}
             continue
-        out[i] = {"cap": p.get("cap"), "text": "\n\n".join(t for _, t in paras), "whole": False, "styles": styles, "ital": ital[i],
+        out[i] = {"heads": [re.sub(r"^[\W\d_]+|[\W\d_]+$", "", _text(ln)) for ln in heads], "cap": p.get("cap"), "text": "\n\n".join(t for _, t in paras), "whole": False, "styles": styles,
+                  # a title is no paragraph: its words between two italic lines would hide both from app._mark_italics
+                  "ital": [(x[5], id(x) in ital) for x in words if id(x) not in titles],
                   "figs": [(a / w, b / h, x / w, y / h) for a, b, x, y in figs],
                   "conf": sum(x[4] for x in words) / len(words) if words else 100.0}
     return out
@@ -618,20 +727,31 @@ def missed(m: dict) -> list:
     return out[:12]
 
 
-def strip_image(m: dict, flat: Image.Image, box: tuple) -> Image.Image:
-    """The strip on its own: the lines already read are painted out, and a leaning page is set straight."""
+def strip_image(m: dict, flat: Image.Image, box: tuple, more: int = 6) -> Image.Image:
+    """The strip on its own, with some more above and below (on a leaning page the next line's low end cuts into the
+    box): the lines already read are painted out, and a leaning page is set straight."""
     from PIL import ImageDraw
     x0, y0, x1, y1 = box
-    im = flat.crop((x0, y0 - 6, x1, y1 + 6))
+    im = flat.crop((x0, y0 - more, x1, y1 + more))
     d = ImageDraw.Draw(im)
     for ln in m["lines"]:
         if ln["conf"] >= SURE:
             for w in ln["words"]:
-                if w[3] > y0 - 6 and w[1] < y1 + 6 and not (w[1] >= y0 and w[3] <= y1):
-                    d.rectangle((w[0] - x0 - 3, w[1] - y0 + 2, w[2] - x0 + 3, w[3] - y0 + 9), fill=235)
+                if w[3] > y0 - more and w[1] < y1 + more and not (w[1] >= y0 and w[3] <= y1):
+                    d.rectangle((w[0] - x0 - 3, w[1] - y0 + more - 4, w[2] - x0 + 3, w[3] - y0 + more + 3), fill=235)
     f = _frame(m)
     lean = float(np.degrees(np.arctan((f["L"](1000) - f["L"](0)) / 1000)))
     return im.rotate(-lean, Image.BICUBIC, fillcolor=235) if abs(lean) > .6 else im
+
+
+def agree(a: list, b: list) -> list:
+    """The surer of two reads of one strip, counted as sure when both have the same letters ("Siiiiiilllverrrr...")."""
+    from difflib import SequenceMatcher
+    ta, tb = ("".join(_core(r[6]) for r in q) for q in (a, b))
+    best = max((a, b), key=lambda q: sum(r[5] * len(r[6]) for r in q) / max(1, sum(len(r[6]) for r in q)))
+    if min(len(ta), len(tb)) >= 4 and SequenceMatcher(None, ta, tb, autojunk=False).ratio() >= .85:
+        return [(*r[:5], max(r[5], SURE + 5), r[6]) for r in best]
+    return a
 
 
 def add_strip(m: dict, rows: list, strip: list, box: tuple) -> list:
@@ -640,8 +760,8 @@ def add_strip(m: dict, rows: list, strip: list, box: tuple) -> list:
     strip = [r for r in strip if r[5] >= 30 or len(_core(r[6])) > 3]
     good = [r for r in strip if len(_core(r[6])) >= 1]
     n = sum(len(r[6]) for r in good)
-    if not f or n < 6 or sum(r[5] * len(r[6]) for r in good) < 70 * n \
-            or sum(c.isalpha() for r in good for c in r[6]) < .75 * n or n < 2.2 * len(good):
+    if not f or n < (4 if min((r[5] for r in good), default=0) >= 75 else 6) or sum(r[5] * len(r[6]) for r in good) < 70 * n \
+            or sum(c.isalpha() for r in good for c in r[6]) < (.75 if len(good) > 1 else .6) * n or n < 2.2 * len(good):
         return rows
     x0, y0, x1, y1 = box
     inside = lambda r: y0 <= r[2] + r[4] / 2 <= y1 and x0 <= r[1] + r[3] / 2 <= x1

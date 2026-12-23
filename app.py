@@ -2023,6 +2023,17 @@ def _tess_strip(img, lang: str, psm: int = 7) -> list:
              r[11].strip()) for r in rows]
 
 
+def _read_strip(img, lang: str) -> list:
+    """A missed line's words; when unsure, read again at twice the size, and two reads alike are sure."""
+    rows = _tess_strip(img, lang, 6)
+    n = sum(len(r[6]) for r in rows)
+    if not 4 <= n <= 90 or sum(r[5] * len(r[6]) for r in rows) >= pagelook.SURE * n:
+        return rows
+    two = [(k, x // 2, y // 2, w // 2, h // 2, c, t)
+           for k, x, y, w, h, c, t in _tess_strip(img.resize((img.width * 2, img.height * 2)), lang, 6)]
+    return pagelook.agree(rows, two)
+
+
 CAP_MARK = "\ue017"  # a drop cap kept as a picture stands here, before the rest of its word
 
 
@@ -2066,6 +2077,8 @@ def _tess_look(png: bytes, page_w: int, page_h: int, lang: str = "eng"):
         rows = _TESS_ROWS.reads.get(r[0])
         if rows is None:
             return (*r, None)  # the halves of a spread
+        if lang.startswith("eng"):
+            rows = pagelook.bars(rows)
         img = Image.open(BytesIO(png)).convert("L")
         m = pagelook.measure(rows, img)
         if pagelook.unread(m):
@@ -2073,18 +2086,21 @@ def _tess_look(png: bytes, page_w: int, page_h: int, lang: str = "eng"):
             flat.save(buf, "PNG")
             t2, cov2, c2, pics2 = _tess(buf.getvalue(), page_w, page_h, lang, conf=True)
             rows2 = _TESS_ROWS.reads.get(t2, [])
+            rows2 = pagelook.bars(rows2) if lang.startswith("eng") else rows2
             if pagelook.sure_words(rows2) > 1.02 * pagelook.sure_words(rows) + 1:
                 r, m, rows = (t2, cov2, pics2, c2), pagelook.measure(rows2, img), rows2
             old = rows
             for box in pagelook.missed(m):  # a line passed over (Silver p. 334, 360), read on its own
-                rows = pagelook.add_strip(m, rows, _tess_strip(pagelook.strip_image(m, flat, box), lang, 6), box)
+                more = max(6, (box[3] - box[1]) // 3)
+                strip = _read_strip(pagelook.strip_image(m, flat, box, more), lang)
+                rows = pagelook.add_strip(m, rows, [(*r[:2], r[2] - more, *r[3:]) for r in strip], box)
             if rows is not old:
                 m = pagelook.measure(rows, img)
         if not pagelook.sure_words(rows):
             r = (r[0], r[1], [], r[3])  # a blank leaf: Tesseract took its shaded paper for a picture
             if sum(b[4] for b in m["blobs"]) < 400 and len(r[0]) < 12:
                 r, m["lines"] = ("", r[1], [], 100.0), []  # one grain of dust read as a word: still blank
-        r = (r[0], r[1], [q for q in r[2] if not pagelook.bare(m, q)], r[3])
+        r = (r[0], r[1], [pagelook.trim(m, q) for q in r[2] if not pagelook.bare(m, q)], r[3])
         m["pics"] = r[2]
         cap = pagelook.tall_cap(m, img)
         if cap:
@@ -2372,8 +2388,10 @@ def _scan_figures(doc, pages, pics: dict | None = None, look: dict | None = None
             pm = doc[i].get_pixmap(dpi=SCAN_FIG_DPI, clip=clip)
             if n < marked or _inked(pm):
                 crops.append(pm)
-        if crops:
-            figs[i] = [_fig_bytes(pm) for pm in crops]
+            elif i in (look or {}):
+                crops.append(None)  # its place is kept: the marks in the text count on it
+        if any(crops):
+            figs[i] = [pm and _fig_bytes(pm) for pm in crops]
     for i, (text, cov) in enumerate(pages):
         if i in figs or look and i in look and look[i]["conf"] >= pagelook.SURE:
             continue  # (Silver) a dedication, an epigraph, a chapter's last lines: read well, so text
@@ -4580,7 +4598,8 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
             for n, fig in enumerate(page_figs):
                 if n not in placed_figs and fig:
                     cur.append(("img", (fig, "")))
-            if not _wordy(FIG_MARK.sub("", txt)):
+            if not _wordy(FIG_MARK.sub("", txt)) and not (
+                    i in look and (look[i]["figs"] or look[i]["styles"]) and look[i]["conf"] >= pagelook.SURE):
                 continue  # ponytail: a map or plate OCRs to junk, the picture alone carries it
         # a "CHAPTER 1" running head under the page number is no chapter title either (Jon, 11-23)
         paras = _drop_caps(_page_paras(txt), lambda q: _head_key(q) in heads or _head_first(q) in heads
@@ -4721,7 +4740,7 @@ def ocr_chapters(pages: list[str], figures: dict | None = None, toc: dict | None
                         continue
             fm = FIG_MARK.fullmatch(para)
             if fm:
-                if int(fm.group(1)) < len(page_figs):
+                if int(fm.group(1)) < len(page_figs) and page_figs[int(fm.group(1))]:
                     cur.append(("img", (page_figs[int(fm.group(1))], "")))  # a formula, table or diagram in place
                 continue
             if j <= top:
@@ -5428,7 +5447,8 @@ def _frag_later(epub_bytes: bytes, ref: str, pages: int, kind: str):
     threading.Thread(target=run, daemon=True).start()
 
 
-_JUNK_TITLE = re.compile(r"^(isbn[_ -]?\d|\d[\d -]{6,}$|microsoft word|untitled|document\d*$)", re.I)
+_JUNK_TITLE = re.compile(r"^(isbn[_ -]?\d|\d[\d -]{6,}$|microsoft word|untitled|document\d*$|irfanview\b|camscanner\b|adobe scan\b"
+                         r"|(?:scan|scanned (?:document|image)s?|image|img)[ _-]*\d*$)", re.I)
 _NOT_TITLE = re.compile(r"^(chapter|part|book|section|contents|table of contents|introduction|prologue|preface|foreword|"
                         r"acknowledg|dedication|copyright|index|appendix|[ivxlc]+\.?$|\d)", re.I)
 _NAME_WORD = re.compile(r"^(?:[A-Z][\w'’.-]*|[A-Z]\.)$")
@@ -5484,6 +5504,15 @@ def cover_title_author(doc) -> tuple[str, str]:
         if author:
             break
     return title, author
+
+
+def running_author(look: dict, title: str) -> str:
+    """The author from the running heads: the title over one page, the name over the other ("Silver" / "Matthew Remski")."""
+    n = Counter(h for k in look.values() for h in k.get("heads", []))
+    top = [h for h, c in n.most_common(4) if c >= max(5, .15 * len(look))]
+    own = lambda h: _bm_norm(h) == _bm_norm(re.split(r"[(:]", title)[0])
+    names = [h for h in top if not own(h) and 2 <= len(h.split()) <= 4 and all(_NAME_WORD.match(w) for w in h.split())]
+    return names[0] if len(names) == 1 and any(own(h) for h in top) else ""
 
 
 FILE_CHARS = 60_000  # ponytail: ~180 KB of Telugu UTF-8 per xhtml file
@@ -11186,15 +11215,18 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
         meta = doc.metadata or {}
         # ponytail: most PDFs carry their own /Title and /Author, so the two fields are usually a no-op
         meta_title = (meta.get("title") or "").strip()
+        meta_author = (meta.get("author") or "").strip()
         if _JUNK_TITLE.match(meta_title):
+            if re.match(r"irfanview|camscanner|adobe scan", meta_title, re.I):
+                meta_author = ""  # (Silver) the scanning program's own user, not who wrote the book
             meta_title = ""
-        guess_t, guess_a = ("", "") if (title and author) or (meta_title and (meta.get("author") or "").strip()) \
+        guess_t, guess_a = ("", "") if (title and author) or (meta_title and meta_author) \
             else cover_title_author(doc)
         safe_title = (title or meta_title or guess_t
                       or (f.filename or "book").rsplit(".", 1)[0])[:120] or "book"
         if "_" in safe_title and " " not in safe_title:
             safe_title = safe_title.replace("_", " ")  # "Into_the_Blue" on the Kindle shelf -> "Into the Blue"
-        author = (author or (meta.get("author") or "").strip() or guess_a)[:120]
+        author = (author or meta_author or guess_a)[:120]
         if DRIVE_REFRESH and _ocr_layer(doc):
             # ponytail (11-21): a scan with someone else's OCR layer is a scan, so it is read again
             # (layer_scan_pages) under the scan limits: 20 free pages, the whole book paid. Its old
@@ -11266,6 +11298,7 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                     figs = _scan_figures(doc, pages, pics, look)
                     cover = scan_cover(doc, texts, figs)
                     scan_title_pages(doc, texts, figs, safe_title)
+                    author = author or running_author(look, safe_title)
                     chapters = arabic_chapters(texts, drive_raw, figs) if elang in RTL_LANGS \
                         else ocr_chapters(texts, figs, pdf_toc(doc), pdf_subs(doc), look)
                     weak = weak_pages(pages, confs)
