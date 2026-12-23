@@ -11869,6 +11869,20 @@ async def translate_cors(request: Request, call_next):
         resp.headers["Vary"] = "Origin"
     return resp
 
+PRIVATE_PATHS = ("/thanks", "/onebook")
+
+
+@app.middleware("http")
+async def no_private_index(request: Request, call_next):
+    # ponytail (12-24): Google had listed /thanks?checkout_id=... and /onebook?checkout_id=...; a paid checkout id
+    # opens the buyer's key there, and ?k= carries the key itself. Never index or pass on those addresses.
+    resp = await call_next(request)
+    if request.url.path in PRIVATE_PATHS or {"checkout_id", "k"} & set(request.query_params):
+        resp.headers["X-Robots-Tag"] = "noindex, noarchive"
+        resp.headers["Referrer-Policy"] = "same-origin"
+    return resp
+
+
 class HeadAsGet:
     """ponytail (Ahrefs audit 12-06): every page answered HEAD with 405, so link checkers and some crawlers
     saw the site as broken. A HEAD runs the GET route and sends its headers with no body."""
