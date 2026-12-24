@@ -6245,13 +6245,11 @@ __ALT__
     <figcaption><b>A buyer</b>, after a 368-page scanned book</figcaption></figure>
   <figure><blockquote>&ldquo;The first file I processed was a short book, and the conversion was great.&rdquo;</blockquote>
     <figcaption><b>A Holiday pass buyer</b></figcaption></figure>
-  <figure><blockquote>&ldquo;Hey mate - amazing! Looks great.&rdquo;</blockquote>
-    <figcaption><b>A reader</b>, about a book we fixed for them by hand</figcaption></figure>
   <figure><blockquote>&ldquo;in total is very good&rdquo;</blockquote>
     <figcaption><b>IulianXD</b> on <a href="https://www.reddit.com/r/ebooks/comments/1ykes5d/_/19u9vkah0b5sw/" rel="nofollow noopener" target="_blank">Reddit</a>, after a book in Romanian</figcaption></figure>
 </div>
 <script>
-// 12-24: the quotes drift sideways, slowly, in a loop. Hover, focus or touch stops them; a swipe scrolls by hand.
+// 12-24: the quotes drift sideways, slowly, in a loop. Hover, focus or touch stops them; a swipe moves them.
 // Reduced motion, or no script: a plain row to swipe.
 (function(){const r=document.querySelector('.said');
 if(!r||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
