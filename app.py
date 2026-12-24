@@ -6526,7 +6526,13 @@ let PN='__FREEOCR__';
  msg.className='';msg.textContent='Picking up '+p.name+' where you left it...';go.disabled=true;
  try{const u=await pollJob(p.j,n=>{msg.textContent='Still converting '+p.name+' ('+clock(n)+')...'});
   await dlReady(u,p.name.replace(/\.pdf$/i,'')+'.epub');ev('done',{why:'resume'});
-  msg.className='ok';msg.textContent='Done. '+p.name.replace(/\.pdf$/i,'')+'.epub is ready.'}
+  // 12-24: a reload during the wait came back to "Done", with no word that it is only the free pages and no offer
+  const lc=(window.lastCap||'').split(':');
+  if(lc[0]==='pages'||lc[0]==='ocr'||lc[0]==='layer'){window.capKind=lc[0];window.capPages=+lc[1]||0;window.capName=p.name;
+   PN=lc[0]==='pages'?'2,000':'__FREEOCR__';window.previewDone=true;msg.className='';
+   msg.innerHTML=lc[0]==='layer'?pitchLayer(window.capPages):lc[0]==='ocr'?pitchOcr(window.capPages):pitchPages(window.capPages);
+   freeBtn();ev('pitch',{why:lc[0]+'-seen'})}
+  else{msg.className='ok';msg.textContent='Done. '+p.name.replace(/\.pdf$/i,'')+'.epub is ready.'}}
  catch(e){msg.className='err';if(e.status===502)msg.textContent='That conversion is gone (over an hour old). Upload it again.';else msg.innerHTML=failHtml(e)}
  go.disabled=false})();
 function freePart(kind,n,f){window.capKind=kind;window.capPages=n;window.capName=(f&&f.name)||'book';
