@@ -274,16 +274,16 @@ FAQS = {
          "e a maioria dos leitores de celular abrem o EPUB direto."),
         ("É grátis mesmo?",
          "Sim, até 2.000 páginas por PDF, sem cadastro e sem marca d’água. Livros escaneados têm OCR grátis nas primeiras "
-         "__FREEOCR__ páginas. Livro maior que isso custa US$5, uma vez, e vale para até 2.000 páginas."),
+         "__FREEOCR__ páginas. Livro maior que isso custa US$1, US$3 ou US$5, uma vez, e vale para até 2.000 páginas."),
         ("Qual a diferença para os outros conversores grátis?",
          "A maioria copia o PDF linha por linha, então cada linha impressa vira uma linha solta no leitor e o texto fica "
          "picado. Aqui as linhas voltam a ser parágrafos, os títulos viram capítulos e o cabeçalho e o número de página saem "
          "do texto. Teste com o PDF de exemplo e compare."),
         ("Meu arquivo fica guardado?",
-         "Não. O PDF nunca é salvo, e o EPUB pronto é apagado dez minutos depois que você baixa (ou depois de uma hora, se não baixar). Não há conta nem biblioteca do nosso lado."),
+         "Não. O PDF nunca é salvo, e o EPUB pronto é apagado dez minutos depois que você baixa (ou depois de uma hora, se não baixar). O EPUB de um livro pago fica 7 dias. As páginas escaneadas são enviadas ao OCR do Google, e as difíceis podem passar por um modelo de IA. Não há conta nem biblioteca do nosso lado."),
         ("Meu PDF é um livro escaneado. Funciona?",
          "Sim. As páginas escaneadas passam por OCR e depois são divididas em capítulos e parágrafos como qualquer PDF. "
-         "Escaneados até __FREEOCR__ páginas são grátis. Um escaneado maior custa US$5, uma vez, pelo livro inteiro, com reembolso total se não gostar."),
+         "Escaneados até __FREEOCR__ páginas são grátis. Um escaneado maior custa US$1, US$3 ou US$5, uma vez, pelo livro inteiro, com reembolso total se não gostar."),
         ("O que acontece com notas de rodapé e mapas?",
          "As notas vão para o fim do capítulo, numa seção de notas. Mapas, figuras e páginas que são quase só imagem "
          "entram como imagens."),
@@ -291,7 +291,7 @@ FAQS = {
          "Não. Livros de loja têm DRM e não são PDFs. Ele converte PDFs que você mesmo consegue abrir."),
         ("Tem limite de páginas?",
          "PDFs com texto convertem grátis até 2.000 páginas, então quase qualquer livro passa inteiro. Escaneados são grátis nas "
-         "primeiras __FREEOCR__ páginas; o escaneado inteiro custa US$5, uma vez, até 2.000 páginas, com reembolso total se não gostar. "
+         "primeiras __FREEOCR__ páginas; o escaneado inteiro custa US$1, US$3 ou US$5, uma vez, até 2.000 páginas, com reembolso total se não gostar. "
          "Acima disso: mande um e-mail e aumentamos o limite para o seu livro."),
         ("E se a conversão paga não ficar boa?",
          "Me mande um e-mail em até 30 dias e eu devolvo o valor inteiro, sem perguntas."),
@@ -301,10 +301,10 @@ FAQS = {
          "Sí. Envía el EPUB a tu Kindle con Send to Kindle de Amazon (por correo, la app o la web) y aparece en tu "
          "biblioteca. Kobo, Apple Books y la mayoría de lectores del móvil lo abren tal cual."),
         ("¿Se guarda mi archivo?",
-         "No. El PDF nunca se guarda, y el EPUB terminado se borra en cuanto lo descargas (o tras una hora si no lo haces). No hay cuenta ni biblioteca de nuestro lado."),
+         "No. El PDF nunca se guarda, y el EPUB terminado se borra en cuanto lo descargas (o tras una hora si no lo haces). El EPUB de un libro pagado se guarda 7 días. Las páginas escaneadas se envían al OCR de Google, y las difíciles pueden ir a un modelo de IA. No hay cuenta."),
         ("Mi PDF es un libro escaneado. ¿Funciona?",
          "Sí. Las páginas escaneadas pasan por OCR y luego se dividen en capítulos y párrafos como cualquier PDF. "
-         "Los escaneos de hasta __FREEOCR__ páginas son gratis. Un escaneo más largo cuesta US$5, una vez, por el libro entero, con reembolso total si no te convence."),
+         "Los escaneos de hasta __FREEOCR__ páginas son gratis. Un escaneo más largo cuesta US$1, US$3 o US$5, una vez, por el libro entero, con reembolso total si no te convence."),
         ("¿Qué pasa con las notas al pie y los mapas?",
          "Las notas pasan al final de su capítulo, en una sección de notas. Los mapas, las figuras y las páginas que son "
          "casi solo imagen salen como imágenes."),
@@ -312,7 +312,7 @@ FAQS = {
          "No. Los libros de tienda llevan DRM y no son PDF. Convierte los PDF que tú mismo puedes abrir."),
         ("¿Hay un límite de páginas?",
          "Los PDF con texto se convierten gratis hasta 2.000 páginas, así que casi cualquier libro pasa entero. Los escaneos son gratis en "
-         "las primeras __FREEOCR__ páginas; el escaneo entero cuesta US$5, una vez, hasta 2.000 páginas, con reembolso total si no te convence. "
+         "las primeras __FREEOCR__ páginas; el escaneo entero cuesta US$1, US$3 o US$5, una vez, hasta 2.000 páginas, con reembolso total si no te convence. "
          "Si es más grande: escríbenos y subimos el límite para tu libro."),
         ("¿Y si la conversión de pago no queda bien?",
          "Escríbeme en un plazo de 30 días y te devuelvo el importe completo, sin preguntas."),
@@ -858,17 +858,17 @@ FAQS["fr"] = [
      "et la plupart des applis de lecture ouvrent l'EPUB directement."),
     ("C'est vraiment gratuit ?",
      "Oui, jusqu'à 2 000 pages par PDF, sans inscription et sans filigrane. Pour les livres scannés, l'OCR est gratuit sur les "
-     "__FREEOCR__ premières pages. Un livre plus long coûte 5 US$, une seule fois, jusqu'à 2 000 pages."),
+     "__FREEOCR__ premières pages. Un livre plus long coûte 1, 3 ou 5 US$, une seule fois, jusqu'à 2 000 pages."),
     ("Quelle différence avec les autres convertisseurs gratuits ?",
      "La plupart recopient le PDF ligne par ligne : chaque ligne imprimée devient une ligne isolée sur la liseuse et le texte "
      "sort haché. Ici, les lignes redeviennent des paragraphes, les titres deviennent des chapitres, et l'en-tête et le numéro "
      "de page sortent du texte. Essayez avec le PDF d'exemple pour comparer."),
     ("Mon fichier est-il conservé ?",
-     "Non. Le PDF n'est jamais enregistré, et l'EPUB est supprimé dix minutes après le téléchargement (ou au bout d'une heure). "
+     "Non. Le PDF n'est jamais enregistré, et l'EPUB est supprimé dix minutes après le téléchargement (ou au bout d'une heure). Celui d'un livre payé est gardé 7 jours. Les pages scannées sont envoyées à l'OCR de Google, et les plus difficiles peuvent passer par un modèle d'IA. "
      "Pas de compte, pas de bibliothèque chez nous."),
     ("Mon PDF est un livre scanné. Ça marche ?",
      "Oui. Les pages scannées passent par l'OCR, puis sont découpées en chapitres et paragraphes comme n'importe quel PDF. "
-     "Les scans jusqu'à __FREEOCR__ pages sont gratuits. Un scan plus long coûte 5 US$, une fois, pour le livre entier, "
+     "Les scans jusqu'à __FREEOCR__ pages sont gratuits. Un scan plus long coûte 1, 3 ou 5 US$, une fois, pour le livre entier, "
      "remboursé intégralement s'il ne vous convient pas."),
     ("Et les notes de bas de page et les cartes ?",
      "Les notes vont à la fin de leur chapitre, dans une section de notes. Les cartes, figures et pages presque entièrement "
@@ -877,7 +877,7 @@ FAQS["fr"] = [
      "Non. Les livres des boutiques ont des DRM et ne sont pas des PDF. Convertissez les PDF que vous pouvez ouvrir vous-même."),
     ("Y a-t-il une limite de pages ?",
      "Les PDF avec du texte se convertissent gratuitement jusqu'à 2 000 pages : presque tous les livres passent en entier. "
-     "Les scans sont gratuits sur les __FREEOCR__ premières pages ; le scan entier coûte 5 US$, une fois, jusqu'à 2 000 pages, "
+     "Les scans sont gratuits sur les __FREEOCR__ premières pages ; le scan entier coûte 1, 3 ou 5 US$, une fois, jusqu'à 2 000 pages, "
      "remboursé intégralement s'il ne vous convient pas. Au-delà : écrivez-nous et on augmente la limite pour votre livre."),
     ("Et si la conversion payante n'est pas bonne ?",
      "Écrivez-moi sous 30 jours et je vous rembourse entièrement, sans questions."),
@@ -892,17 +892,17 @@ FAQS["de"] = [
      "Kobo und Apple Books öffnen das EPUB ebenfalls direkt."),
     ("Ist das wirklich kostenlos?",
      "Ja, bis 2.000 Seiten pro PDF, ohne Anmeldung und ohne Wasserzeichen. Bei gescannten Büchern ist die OCR für die ersten "
-     "__FREEOCR__ Seiten kostenlos. Ein längeres Buch kostet einmalig 5 US$, bis 2.000 Seiten."),
+     "__FREEOCR__ Seiten kostenlos. Ein längeres Buch kostet einmalig 1, 3 oder 5 US$, bis 2.000 Seiten."),
     ("Was ist anders als bei anderen kostenlosen Konvertern?",
      "Die meisten kopieren das PDF Zeile für Zeile. Dann wird jede gedruckte Zeile auf dem E-Reader zu einer eigenen Zeile "
      "und der Text zerfällt. Hier werden aus den Zeilen wieder Absätze, aus Überschriften Kapitel, und Kopfzeile und "
      "Seitenzahl verschwinden aus dem Text. Probier es mit dem Beispiel-PDF aus und vergleiche."),
     ("Wird meine Datei gespeichert?",
-     "Nein. Das PDF wird nie gespeichert, und das EPUB wird zehn Minuten nach dem Download gelöscht (oder nach einer Stunde). "
+     "Nein. Das PDF wird nie gespeichert, und das EPUB wird zehn Minuten nach dem Download gelöscht (oder nach einer Stunde). Bei einem bezahlten Buch bleibt es 7 Tage. Gescannte Seiten gehen an die Texterkennung von Google, schwierige eventuell an ein KI-Modell. "
      "Kein Konto, keine Bibliothek bei uns."),
     ("Mein PDF ist ein gescanntes Buch. Geht das?",
      "Ja. Gescannte Seiten laufen durch die OCR und werden danach wie jedes andere PDF in Kapitel und Absätze aufgeteilt. "
-     "Scans bis __FREEOCR__ Seiten sind kostenlos. Ein längerer Scan kostet einmalig 5 US$ für das ganze Buch, mit voller "
+     "Scans bis __FREEOCR__ Seiten sind kostenlos. Ein längerer Scan kostet einmalig 1, 3 oder 5 US$ für das ganze Buch, mit voller "
      "Rückerstattung, wenn es dir nicht gefällt."),
     ("Was passiert mit Fußnoten und Karten?",
      "Fußnoten kommen ans Ende ihres Kapitels, in einen eigenen Anmerkungsteil. Karten, Abbildungen und Seiten, die fast nur "
@@ -911,7 +911,7 @@ FAQS["de"] = [
      "Nein. Bücher aus den Shops haben DRM und sind keine PDFs. Wandle PDFs um, die du selbst öffnen kannst."),
     ("Gibt es eine Seitengrenze?",
      "PDFs mit Text werden bis 2.000 Seiten kostenlos umgewandelt, fast jedes Buch geht also ganz durch. Scans sind auf den ersten "
-     "__FREEOCR__ Seiten kostenlos; der ganze Scan kostet einmalig 5 US$, bis 2.000 Seiten. Gefällt es dir nicht, bekommst du "
+     "__FREEOCR__ Seiten kostenlos; der ganze Scan kostet einmalig 1, 3 oder 5 US$, bis 2.000 Seiten. Gefällt es dir nicht, bekommst du "
      "innerhalb von 30 Tagen dein Geld zurück, ohne Rückfragen."),
 ]
 
@@ -922,17 +922,17 @@ FAQS["it"] = [
      "lettura aprono l'EPUB direttamente."),
     ("È davvero gratis?",
      "Sì, fino a 2.000 pagine per PDF, senza registrazione e senza filigrana. Per i libri scansionati l'OCR è gratis sulle "
-     "prime __FREEOCR__ pagine. Un libro più lungo costa 5 US$, una volta sola, fino a 2.000 pagine."),
+     "prime __FREEOCR__ pagine. Un libro più lungo costa 1, 3 o 5 US$, una volta sola, fino a 2.000 pagine."),
     ("Che differenza c'è con gli altri convertitori gratuiti?",
      "Quasi tutti copiano il PDF riga per riga, così ogni riga stampata diventa una riga a sé sull'e-reader e il testo esce "
      "spezzato. Qui le righe tornano paragrafi, i titoli diventano capitoli, e intestazione e numero di pagina escono dal "
      "testo. Prova con il PDF di esempio e confronta."),
     ("Il mio file viene salvato?",
-     "No. Il PDF non viene mai salvato, e l'EPUB viene cancellato dieci minuti dopo il download (o dopo un'ora). Nessun "
+     "No. Il PDF non viene mai salvato, e l'EPUB viene cancellato dieci minuti dopo il download (o dopo un'ora). Quello di un libro pagato resta 7 giorni. Le pagine scansionate vengono inviate all'OCR di Google e quelle difficili possono passare a un modello di IA. Nessun "
      "account, nessuna libreria da parte nostra."),
     ("Il mio PDF è un libro scansionato. Funziona?",
      "Sì. Le pagine scansionate passano dall'OCR e poi vengono divise in capitoli e paragrafi come qualsiasi PDF. Le "
-     "scansioni fino a __FREEOCR__ pagine sono gratis. Una scansione più lunga costa 5 US$, una volta, per il libro intero, "
+     "scansioni fino a __FREEOCR__ pagine sono gratis. Una scansione più lunga costa 1, 3 o 5 US$, una volta, per il libro intero, "
      "con rimborso completo se non ti convince."),
     ("E le note a piè di pagina e le mappe?",
      "Le note vanno alla fine del loro capitolo, in una sezione di note. Mappe, figure e pagine quasi solo immagine escono "
@@ -941,7 +941,7 @@ FAQS["it"] = [
      "No. I libri dei negozi hanno il DRM e non sono PDF. Converti i PDF che puoi aprire tu."),
     ("C'è un limite di pagine?",
      "I PDF con testo si convertono gratis fino a 2.000 pagine, quindi quasi ogni libro passa intero. Le scansioni sono gratis "
-     "sulle prime __FREEOCR__ pagine; la scansione intera costa 5 US$, una volta, fino a 2.000 pagine, con rimborso completo se "
+     "sulle prime __FREEOCR__ pagine; la scansione intera costa 1, 3 o 5 US$, una volta, fino a 2.000 pagine, con rimborso completo se "
      "non ti convince. Oltre: scrivici e alziamo il limite."),
     ("E se la conversione a pagamento non viene bene?",
      "Scrivimi entro 30 giorni e ti rimborso tutto, senza domande."),
@@ -956,17 +956,17 @@ FAQS["nl"] = [
      "in je Kindle-bibliotheek."),
     ("Is het echt gratis?",
      "Ja, tot 2.000 pagina's per PDF, zonder account en zonder watermerk. Bij gescande boeken is de OCR gratis voor de eerste "
-     "__FREEOCR__ pagina's. Een langer boek kost eenmalig 5 US$, tot 2.000 pagina's."),
+     "__FREEOCR__ pagina's. Een langer boek kost eenmalig 1, 3 of 5 US$, tot 2.000 pagina's."),
     ("Wat is het verschil met andere gratis converters?",
      "De meeste kopiëren de PDF regel voor regel. Dan wordt elke gedrukte regel op je e-reader een eigen regel en valt de "
      "tekst uit elkaar. Hier worden de regels weer alinea's, koppen worden hoofdstukken, en kopregel en paginanummer "
      "verdwijnen uit de tekst. Probeer het met de voorbeeld-PDF en vergelijk."),
     ("Wordt mijn bestand bewaard?",
-     "Nee. De PDF wordt nooit opgeslagen, en de EPUB wordt tien minuten na het downloaden verwijderd (of na een uur). Geen "
+     "Nee. De PDF wordt nooit opgeslagen, en de EPUB wordt tien minuten na het downloaden verwijderd (of na een uur). Die van een betaald boek blijft 7 dagen staan. Gescande pagina's gaan naar de OCR van Google, moeilijke soms naar een AI-model. Geen "
      "account, geen bibliotheek bij ons."),
     ("Mijn PDF is een gescand boek. Werkt dat?",
      "Ja. Gescande pagina's gaan door de OCR en worden daarna net als elke andere PDF in hoofdstukken en alinea's verdeeld. "
-     "Scans tot __FREEOCR__ pagina's zijn gratis. Een langere scan kost eenmalig 5 US$ voor het hele boek, met je geld "
+     "Scans tot __FREEOCR__ pagina's zijn gratis. Een langere scan kost eenmalig 1, 3 of 5 US$ voor het hele boek, met je geld "
      "terug als je niet blij bent."),
     ("Wat gebeurt er met voetnoten en kaarten?",
      "Voetnoten gaan naar het eind van hun hoofdstuk, in een eigen notendeel. Kaarten, afbeeldingen en pagina's die bijna "
@@ -975,6 +975,6 @@ FAQS["nl"] = [
      "Nee. Boeken uit de winkels hebben DRM en zijn geen PDF's. Zet PDF's om die je zelf kunt openen."),
     ("Is er een paginalimiet?",
      "PDF's met tekst worden gratis omgezet tot 2.000 pagina's, dus bijna elk boek gaat er helemaal door. Scans zijn gratis "
-     "voor de eerste __FREEOCR__ pagina's; de hele scan kost eenmalig 5 US$, tot 2.000 pagina's. Ben je niet blij met het boek, "
+     "voor de eerste __FREEOCR__ pagina's; de hele scan kost eenmalig 1, 3 of 5 US$, tot 2.000 pagina's. Ben je niet blij met het boek, "
      "dan krijg je binnen 30 dagen je geld terug, zonder vragen."),
 ]

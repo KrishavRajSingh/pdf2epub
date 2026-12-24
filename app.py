@@ -42,7 +42,7 @@ FAQ = {"en": [
      "Yes. Send the EPUB to your Kindle with Amazon's Send to Kindle (by email, the app or the web page) and it "
      "lands in your library. Kobo, Apple Books and most phone readers open it as it is."),
     ("Is my file kept anywhere?",
-     "No. The PDF is never saved, and the finished EPUB is deleted ten minutes after you download it, so a second tap still works (or after an hour if you never do). There is no account and no library on this side."),
+     "No. We don't keep your PDF, and the finished EPUB is deleted ten minutes after you download it, so a second tap still works (or after an hour if you never do). A paid book's EPUB stays for 7 days so you can download it again. To read a scan, its pages are sent to Google's OCR, and hard pages can also go to an AI model. The same goes for a word that a PDF stores as a picture. There is no account."),
     ("My PDF is a scanned book. Does that work?",
      "Yes. Scanned pages are read with OCR (English, Portuguese, Spanish, Hindi, Telugu and Arabic), then split into chapters and paragraphs like any other PDF. "
      "Scans up to __FREEOCR__ pages are free. A longer scan is $5 once for the whole book, full refund if you are not happy."),
@@ -7055,7 +7055,7 @@ def _sample_pdf() -> bytes:
         ("Chapter Three", [
             "Scanned books take a different road. There are no text blocks to read, only pixels, so the pages go through OCR first and the same structure pass runs on the result.",
             "The first twenty pages of a scan are free. It is slower, because a machine is reading photographs of paper, but the output is the same EPUB with the same chapters and the same paragraphs.",
-            "Nothing you upload is kept. The PDF is never saved, the EPUB is handed back as a download, and then it is gone. No account, no library, no copy on a disk somewhere waiting to be sold.",
+            "We don't keep your PDF. A free EPUB is deleted after you download it, a paid one after 7 days. Scanned pages are sent to Google's OCR to be read, and hard ones can go to an AI model. No account, and nothing is sold.",
         ]),
     ]
     for i, (head, paras) in enumerate(chapters):
@@ -7148,8 +7148,7 @@ b{{color:var(--txt)}}a{{color:var(--acc)}}code{{font-family:ui-monospace,Menlo,m
 <p>{next_step}</p>
 <p>A file the converter chokes on? Email it to <code>{SHELF_MAIL}</code> with the book title in the subject line
 and we will rerun it on the big-file converter.</p>
-<p>Nothing is stored. The PDF is never saved and the EPUB is deleted after the download, same as the
-<a href="/">free converter</a>.</p>
+<p>We don't keep your PDF. A free EPUB is deleted after the download, a paid one after 7 days. <a href="/privacy">How files are handled</a>.</p>
 </div>
 <p>Questions about the plan, or a file that is over 1GB? Same address.</p>
 </div><script>{TRACK_JS}
@@ -7226,7 +7225,7 @@ b{{color:var(--txt)}}a{{color:#553bc4}}code{{font-family:ui-monospace,Menlo,mono
 <body><div class="wrap">
 <a class="mark" href="/"><span class="dot"></span>ftak EPUB</a>
 <h1>One book.</h1>
-<p>Paid once. Nothing is stored: the PDF is never saved and the EPUB is deleted after the download.</p>
+<p>Paid once. We don't keep your PDF; the EPUB stays for 7 days so you can download it again.</p>
 {main}
 <p><a href="/">Back to the free converter</a></p>
 </div><script>{TRACK_JS}
@@ -7383,7 +7382,7 @@ hit the free page cap. Shelf is for that reader.</p>
 <li><b>No monthly limit.</b> Convert as many books as you like.</li>
 <li><b>Whole scans go through.</b> The free converter reads the first {FREE_OCR_PAGES} pages of a scan. Shelf reads whole scans, up to 2,000 pages per file.</li>
 <li>Repair: re-run and fix a conversion as many times as you want.</li>
-<li>Nothing stored. The PDF is never saved and the EPUB is deleted after the download, same as the free tier.</li>
+<li>We don't keep your PDF. A paid EPUB stays for 7 days so you can download it again.</li>
 </ul>
 <blockquote style="margin:14px 0 4px;padding:2px 0 2px 14px;border-left:3px solid var(--acc);color:var(--txt);font-family:var(--serif);font-size:17px;line-height:1.5">
 "So far I've been really impressed. I have a huge collection of old PDFs that are clamouring to make the transition to the age of the tiny e-reader."</blockquote>
@@ -7477,7 +7476,7 @@ def llms_txt():
     faq = "\n".join(f"- {q} {a}".replace("__FREEOCR__", str(FREE_OCR_PAGES)) for q, a in FAQ["en"])
     body = f"""# ftak EPUB (epub.ftak.net)
 
-> ftak EPUB (earlier called pdf2epub; not related to pdf2epub.ai) is a free PDF to EPUB converter at https://epub.ftak.net. It rebuilds real paragraphs (not one line per printed line), turns headings into chapters with a clickable table of contents, drops running headers and page numbers, moves footnotes to the end of each chapter, and reads scanned books with OCR. Output is EPUB3 for Kindle (via Send to Kindle), Kobo, Apple Books and phone readers. No account, no watermark; PDFs are never saved and the EPUB is deleted after the download.
+> ftak EPUB (earlier called pdf2epub; not related to pdf2epub.ai) is a free PDF to EPUB converter at https://epub.ftak.net. It rebuilds real paragraphs (not one line per printed line), turns headings into chapters with a clickable table of contents, drops running headers and page numbers, moves footnotes to the end of each chapter, and reads scanned books with OCR. Output is EPUB3 for Kindle (via Send to Kindle), Kobo, Apple Books and phone readers. No account, no watermark; PDFs are not kept; a free EPUB is deleted after the download, a paid one after 7 days. A whole scanned book costs $1 (scan with a text layer), $3 (up to 400 pages) or $5 (up to 2,000), paid once; the first 20 pages are free.
 
 ## Pricing
 
@@ -7564,7 +7563,7 @@ def brand_file(request: Request):
 
 @app.get("/privacy", response_class=HTMLResponse)
 def privacy():
-    return ("<h1>Privacy</h1><p>PDFs are never saved. The finished EPUB waits on the server until you download it (an hour at most), then it is deleted. Counts (pages, bytes) and your country (looked up from your IP address, which is not stored; IP geolocation by DB-IP.com) logged to conversions.log. "
+    return ("<h1>Privacy</h1><p>We don't keep your PDF. A free EPUB is deleted after you download it, or after an hour. A paid one stays for 7 days so you can download it again.</p><p>To read a scan, its pages are sent to Google's OCR (Google Drive) and the copy there is deleted once the text is read. Pages that are hard to read, and words that a PDF stores as a picture, can also go to an AI model through OpenRouter.</p><p>Counts (pages, bytes) and your country (looked up from your IP address, which is not stored; IP geolocation by DB-IP.com) logged to conversions.log. "
             "If you type an email we keep it in the same log, used only to contact you about the paid tier, to send you a link you asked for, and to email you a file "
             "if a conversion needs a queue. The page keeps a random id in your browser's localStorage so we can count "
             "how many people get from upload to download; it is not a cookie and is never linked to your name. "

@@ -63,8 +63,8 @@ reads well; faded pages and tiny footnotes still produce mistakes you'll see. Mo
 <a href="/guides/scanned-pdf-to-epub">scanned PDF to EPUB</a>.</p>
 <h2>Price and privacy</h2>
 <p>Free up to 2,000 pages, no signup, no watermark. A whole scanned book is $1, $3 or $5 once, by length and scan type (up to 2,000 pages), with a full
-refund if you're not happy. The PDF is converted and never saved; the EPUB is deleted after you download
-it, an hour at most.</p>
+refund if you're not happy. We don't keep your PDF. A free EPUB is deleted after you download it, a paid
+one after 7 days. <a href="/privacy">How files are handled</a>.</p>
 """,
         [
             ("How do I convert a PDF to EPUB?",
@@ -93,9 +93,17 @@ that opens on a Kindle (through Send to Kindle), a Kobo, Apple Books and most ph
 <p><a class="cta" href="/?s=seo-scan">Convert a scanned PDF</a></p>
 <p><b>Free: the first 20 pages.</b> Try it on your own scan before you pay anything. No account,
 and no watermark.</p>
-<p><b>$1, $3 or $5 once: the whole book</b>, up to 2,000 pages. You pay, come back to the upload box, and
+<p><b>The whole book is a one-time payment</b>, up to 2,000 pages. A scan that already has a text layer costs $1.
+A picture-only scan costs $3 up to 400 pages and $5 above that. You pay, come back to the upload box, and
 the converter runs on the full book straight away. Full refund within 30 days if the result isn't
 good enough. For comparison, AI page reading elsewhere costs $5-10 per 100 pages and needs an account.</p>
+<ul>
+<li>Free: the first 20 pages of a scan, no account</li>
+<li>Longest book: 2,000 pages</li>
+<li>Reads: English, Portuguese, Spanish, Hindi, Tamil, Telugu and Arabic</li>
+<li>Comics and manga: each page stays a picture</li>
+<li>Opens on: Kobo, Apple Books, Boox, and Kindle through Send to Kindle</li>
+</ul>
 <h2>What OCR gets right, and what it doesn't</h2>
 <p>OCR reads the pixels on a page and guesses the letters. On clean printed text it does well. It
 struggles with broken letters, stains, decorative capitals and small footnote type, so the EPUB
@@ -120,8 +128,9 @@ the paragraphs from it instead of keeping one line per printed line.</p>
 they become the book.</li>
 </ul>
 <h2>Your file</h2>
-<p>The PDF is never saved. The finished EPUB is deleted after you download it, or after an hour
-if you don't.</p>
+<p>We don't keep your PDF. To read a scan, its pages are sent to Google's OCR, and pages that are hard to
+read can also go to an AI model. A free EPUB is deleted after you download it, or after an hour. A paid one
+stays for 7 days so you can download it again.</p>
 <p>Next: <a href="/guides/send-pdf-to-kindle">get the EPUB onto a Kindle, Kobo or Boox</a>.</p>
 """,
         [
@@ -277,7 +286,7 @@ Seven do OCR, paragraphs and chapters in one pass, and their free limits differ 
 <p><a class="cta" href="/?s=seo-compare">Try this converter on your PDF</a></p>
 <div class="tw"><table>
 <tr><th>Tool</th><th>Runs on</th><th>Scanned books (OCR)</th><th>Chapters and table of contents</th><th>Free</th><th>Paid</th><th>Your file</th></tr>
-<tr><td><b>ftak EPUB</b> (this site)</td><td>Our server</td><td>Yes, built in, one step</td><td>Yes, from the headings</td><td>Text PDFs up to 2,000 pages; scans: first 20 pages. No account</td><td>A whole scanned book $1 (scan that already has text), $3 (up to 400 pages) or $5 (up to 2,000) once, full refund if unhappy; Shelf $10 a month</td><td>PDF never saved; EPUB deleted 10 minutes after download, an hour at most</td></tr>
+<tr><td><b>ftak EPUB</b> (this site)</td><td>Our server</td><td>Yes, built in, one step</td><td>Yes, from the headings</td><td>Text PDFs up to 2,000 pages; scans: first 20 pages. No account</td><td>A whole scanned book $1 (scan that already has text), $3 (up to 400 pages) or $5 (up to 2,000) once, full refund if unhappy; Shelf $10 a month</td><td>PDF not kept; EPUB deleted 10 minutes after download, an hour at most</td></tr>
 <tr><td>Calibre</td><td>Your computer (desktop app)</td><td>No (needs a plugin)</td><td>Yes, with the right settings</td><td>Free, open source</td><td>None</td><td>Never leaves your computer</td></tr>
 <tr><td>Convert2EPUB</td><td>Their server</td><td>Yes, first 10 pages per book free</td><td>Yes</td><td>Text PDFs free with no page limit, up to 100 MB; formulas and tables rebuilt for credits (5 to 77 on our test books), with no way to turn that off</td><td>1 credit per OCR page, 30 free on sign-up: packs from $5.95 for 500, or monthly from $4.95</td><td>Deleted automatically (no time stated)</td></tr>
 <tr><td>EpubCC</td><td>Their server</td><td>Yes: one scanned PDF a day free</td><td>Yes, from the outline or headings</td><td>Text PDFs free, up to 5,000 pages, 10 files an hour, up to 200 MB, no account</td><td>24-hour pass $1.99, or Pro $3 a month ($24 a year)</td><td>EPUB deleted 1 hour after first download (24 hours at most)</td></tr>
@@ -557,7 +566,7 @@ page numbers and line-break hyphens of the print book usually stay in the text, 
             ("What about scanned PDFs?",
              "They need OCR first; see the scanned PDF to Kindle answer. The first 20 scanned pages are free here."),
             ("Is my file kept?",
-             "No. The PDF is never saved and the EPUB is deleted after the download."),
+             "We don't keep your PDF. A free EPUB is deleted after the download, a paid one after 7 days. Scanned pages are sent to Google's OCR to be read, and hard ones can go to an AI model."),
         ],
         "What's the best tool to convert PDF to EPUB for Kindle?",
     ),
