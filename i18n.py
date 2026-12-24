@@ -826,11 +826,29 @@ _MULTI_TR = {
     "nl": ["'Dat zijn al '+k+' boeken boven de gratis limiet. Eén pas dekt ze allemaal, en elk ander boek een jaar lang.'",
            ">Alle boeken een jaar lang - US$", ">of alleen dit boek - US$"],
 }
+# 12-24: comics keep their pages as pictures
+_COMIC_EN = ["This looks like a comic, so every page is kept as drawn.", "'Your first '+PN+' pages are ready.'+",
+             "'Not a comic? Get the text instead'", "'Is this a comic? Keep every page as drawn'"]
+_COMIC_TR = {
+    "pt": ["Parece ser um quadrinho, então cada página ficou como foi desenhada.", "'Suas primeiras '+PN+' páginas estão prontas.'+",
+           "'Não é quadrinho? Converter o texto'", "'É um quadrinho? Manter cada página como foi desenhada'"],
+    "es": ["Parece un cómic, así que cada página queda como fue dibujada.", "'Tus primeras '+PN+' páginas están listas.'+",
+           "'¿No es un cómic? Convertir el texto'", "'¿Es un cómic? Dejar cada página como fue dibujada'"],
+    "fr": ["Cela ressemble à une BD : chaque page reste telle qu’elle est dessinée.", "'Vos '+PN+' premières pages sont prêtes.'+",
+           "'Ce n’est pas une BD ? Convertir le texte'", "'C’est une BD ? Garder chaque page telle quelle'"],
+    "de": ["Das sieht nach einem Comic aus, deshalb bleibt jede Seite so, wie sie gezeichnet ist.", "'Deine ersten '+PN+' Seiten sind fertig.'+",
+           "'Kein Comic? Stattdessen den Text umwandeln'", "'Ist das ein Comic? Jede Seite wie gezeichnet behalten'"],
+    "it": ["Sembra un fumetto, quindi ogni pagina resta com’è disegnata.", "'Le tue prime '+PN+' pagine sono pronte.'+",
+           "'Non è un fumetto? Converti il testo'", "'È un fumetto? Tieni ogni pagina com’è disegnata'"],
+    "nl": ["Dit lijkt een strip, dus elke pagina blijft zoals getekend.", "'Je eerste '+PN+' pagina’s zijn klaar.'+",
+           "'Geen strip? Zet de tekst om'", "'Is dit een strip? Houd elke pagina zoals getekend'"],
+}
 for _code in LANGS:
     assert len(_WALL_TR[_code]) == len(_WALL_EN), _code
     LANGS[_code]["pairs"] = ([p for p in LANGS[_code]["pairs"] if p[0] not in _RETIRED_1209]
                              + list(zip(_WALL_EN, _WALL_TR[_code])) + list(zip(_LATER_EN, _LATER_TR[_code], strict=True))
-                             + list(zip(_MULTI_EN, _MULTI_TR[_code], strict=True)))
+                             + list(zip(_MULTI_EN, _MULTI_TR[_code], strict=True))
+                             + list(zip(_COMIC_EN, _COMIC_TR[_code], strict=True)))
 
 
 FAQS["fr"] = [

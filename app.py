@@ -5822,11 +5822,14 @@ try{const q=new URLSearchParams(location.search),rf=document.referrer?new URL(do
 let K='';try{const k=new URLSearchParams(location.search).get('k');if(k)localStorage.setItem('k',k);K=localStorage.getItem('k')||''}catch(e){}
 // ponytail: big books run as a job and the page polls, so no request hits railway's 5-minute cut.
 // resolves to a url to download from; errors carry .status like a plain fetch would
+// 12-24: "not a comic" / "is a comic" is remembered per file (by size, never its name), so the paid run after it does the same
+function lookSet(f,v){try{localStorage.setItem('look',JSON.stringify({s:f.size,v:v,t:Date.now()}))}catch(e){}}
+function lookOf(f){try{const l=JSON.parse(localStorage.getItem('look')||'null');return l&&f&&l.s===f.size&&Date.now()-l.t<12096e5?l.v:''}catch(e){return ''}}
 async function runJob(url,fd,hdr,tick){
  const fail=(st,t)=>{const er=new Error(st+': '+t);er.status=st;return er};
  // ponytail: in-app browsers (Reddit, Instagram on Android) hand over a file they later can't read, and the
  // upload dies in under a second before reaching us. copy it into memory first, so a bad pick fails here, clearly
- const f0=fd.get('f');
+ const f0=fd.get('f'),lk=lookOf(f0);if(lk)fd.set('look',lk);
  // ponytail (12-14, r/Onyx_Boox u/Needo76): a 250MB book on an Android phone failed this copy (out of memory),
  // not the pick. big files go up as picked
  if(f0&&f0.arrayBuffer&&!(f0.size>60*1024*1024)){let b;try{b=await f0.arrayBuffer()}catch(e){b=null}
@@ -6377,7 +6380,10 @@ function packBtn(kind,n){const c=cost(kind,n),b=Math.floor(500/c);
  +'<span style="font-size:14px;color:#5b564d">This book: '+c+' credits'+(b>1?', so the pack covers about '+b+' like it':'')+'. Credits never expire, no account.</span><br>'}
 // ponytail (11-22): over the limit there is no free part any more. Both wall sales (11-03 $5, 11-04 Shelf)
 // came from the hard wall (2 of 18 wall readers); since the free 150-page preview (11-07) 0 of 136 paid.
-function seen(){return window.previewDone?'Your first '+PN+' pages are ready. Open them and check the paragraphs and chapters.<br>'+'<div id="dlslot" style="margin-bottom:16px"></div>':''}
+function comicNote(){return '<div style="margin:6px 0">This looks like a comic, so every page is kept as drawn.</div>'}
+function lookBtn(){return '<div style="margin-top:14px;font-size:13px"><button type="button" data-look="'+(window.isComic?'text':'pages')+'" style="background:none;border:0;padding:8px 0;font:inherit;color:#5b564d;text-decoration:underline;cursor:pointer">'
+ +(window.isComic?'Not a comic? Get the text instead':'Is this a comic? Keep every page as drawn')+'</button></div>'}
+function seen(){return window.previewDone?(window.isComic?'Your first '+PN+' pages are ready.'+comicNote():'Your first '+PN+' pages are ready. Open them and check the paragraphs and chapters.<br>')+'<div id="dlslot" style="margin-bottom:16px"></div>':''}
 // 12-23: nothing downloads by itself since 12-20, and the button sat under the whole offer in the buy colour.
 // Now it moves into the offer, above the price, outlined so the buy button stays the main one
 function freeBtn(){const a=document.getElementById('dlbtn'),d=document.getElementById('dlslot');if(!a||!d)return;
@@ -6451,11 +6457,13 @@ function pitchLayer(n){const k=multi();
  ||'<a style="'+BIG+'" href="/go/layer?why='+(window.previewDone?'layer-seen':'layer')+'&v='+V+'">Get the full book - $1</a><br>'
  +holLine('layer')+laterBox('layer'))+refundNote()+nobuy()}
 function pitchOcr(n){const k=multi(),s=short(n),w=window.previewDone?'ocr-seen':'ocr';
- return seen()+wallHead('Scanned book, '+(n||'many')+' pages · free OCR covers __FREEOCR__')
+ return seen()+wallHead('Scanned book, '+(n||'many')+(window.isComic?' pages · free reads the first __FREEOCR__':' pages · free OCR covers __FREEOCR__'))
  +(passFirst(k,n,s?buy3('multi-one'):buy('multi-one'),s?3:5)
  ||'<a style="'+BIG+'" href="'+(s?buy3(w):buy(w))+'">Get the full book - $'+(s?3:5)+'</a><br>'
- +holLine('ocr')+laterBox(s?'short':'onebook'))+refundNote(' Hard-to-read pages are listed at the end of your book.')+nobuy()}
+ +holLine('ocr')+laterBox(s?'short':'onebook'))+refundNote(window.isComic?'':' Hard-to-read pages are listed at the end of your book.')+nobuy()}
 document.addEventListener('click',async(e)=>{
+ if(e.target.dataset&&e.target.dataset.look){const f=fi.files[0];ev('look_switch',{why:e.target.dataset.look});
+  if(f)lookSet(f,e.target.dataset.look);convert(false);return}
  if(e.target.dataset&&e.target.dataset.nobuy){ev('nobuy',{why:e.target.dataset.nobuy});
   const b=document.getElementById('nobuy');if(b)b.textContent='Thanks, that helps.';return}
  if(e.target.id==='preview'){PN=e.target.dataset.n;convert(true);return}
@@ -6552,7 +6560,7 @@ let PN='__FREEOCR__';
  try{const u=await pollJob(p.j,n=>{msg.textContent='Still converting '+p.name+' ('+clock(n)+')...'});
   await dlReady(u,p.name.replace(/\.pdf$/i,'')+'.epub');ev('done',{why:'resume'});
   // 12-24: a reload during the wait came back to "Done", with no word that it is only the free pages and no offer
-  const lc=(window.lastCap||'').split(':');
+  const lc=(window.lastCap||'').split(':');window.isComic=lc[2]==='comic';
   if(lc[0]==='pages'||lc[0]==='ocr'||lc[0]==='layer'){window.capKind=lc[0];window.capPages=+lc[1]||0;window.capName=p.name;
    PN=lc[0]==='pages'?'2,000':'__FREEOCR__';window.previewDone=true;msg.className='';
    msg.innerHTML=lc[0]==='layer'?pitchLayer(window.capPages):lc[0]==='ocr'?pitchOcr(window.capPages):pitchPages(window.capPages);
@@ -6591,11 +6599,12 @@ async function convert(preview){
   if(window.FREE&&!preview){window.FREE='';msg.innerHTML='Done. The whole book is ready, that one was on us.<br>'
    +'<span style="font-size:14px">More books coming? <a href="/go/batch?why=freebook-done&v='+V+'">$10 for 30 days, unlimited books</a>'
    +' or <a href="/go/onebook?why=freebook-done&v='+V+'">$5 for the next one</a>.</span>';ev('free_done')}
-  const lc=(window.lastCap||'').split(':');
+  const lc=(window.lastCap||'').split(':');window.isComic=lc[2]==='comic';
+  if(!lc[0]&&(window.isComic||lookOf(f)))msg.insertAdjacentHTML('beforeend',(window.isComic?comicNote():'')+lookBtn());
   if(!preview&&(lc[0]==='pages'||lc[0]==='ocr'||lc[0]==='layer')){window.capKind=lc[0];window.capPages=+lc[1]||0;window.capName=(f&&f.name)||'book';
    PN=lc[0]==='pages'?'2,000':'__FREEOCR__';ev('preview_auto',{why:lc[0]});preview=true}
   if(preview&&window.capKind){window.previewDone=true;msg.className='';
-   msg.innerHTML=window.capKind==='layer'?pitchLayer(window.capPages):window.capKind==='ocr'?pitchOcr(window.capPages):pitchPages(window.capPages);freeBtn();ev('pitch',{why:window.capKind+'-seen'})}
+   msg.innerHTML=window.capKind==='layer'?pitchLayer(window.capPages):window.capKind==='ocr'?pitchOcr(window.capPages):pitchPages(window.capPages);freeBtn();if(window.capKind!=='pages'||window.isComic)msg.insertAdjacentHTML('beforeend',lookBtn());ev('pitch',{why:window.capKind+'-seen'})}
   if(window.previewDone)try{msg.scrollIntoView({block:'center',behavior:'smooth'})}catch(x){}}
  catch(e){mailAsk(false);msg.className='err';msg.innerHTML=failHtml(e);ev('fail',{status:String(e.status||'net')});
   const n=+(e.message.match(/\((\d+) here\)/)||[])[1]||0;
@@ -7561,7 +7570,7 @@ def privacy():
             "If you answer \"How did you find us?\", your answer is counted with that id. "
             "Page visits are also counted by Cloudflare Web Analytics, which uses no cookies and does not track you across sites. No accounts, no ad trackers, nothing resold.</p><p><a href='/'>back</a></p>")
 
-BEACONS = {"found_show", "found_via", "view", "multi_wall", "pick", "submit", "done", "fail", "pitch", "return", "sample", "lead", "faq", "again",
+BEACONS = {"look_switch", "found_show", "found_via", "view", "multi_wall", "pick", "submit", "done", "fail", "pitch", "return", "sample", "lead", "faq", "again",
            "want_view", "translate_click", "desktop_click", "audio_click", "want_email", "djvu_pick", "kindle_click", "nobuy", "bilingual_click", "articles_click", "koreader_click", "telegram_click", "phoneapp_click", "author_lead", "nav_cta", "holiday_view", "holiday_close", "preview_auto", "later_open", "desktop_yes", "desktop_no", "phonesheet_show", "phonesheet_pay", "phonesheet_later", "phonesheet_close", "dl_click", "hero_video_play"}  # ponytail: want_* = fake doors; kindle (11-16): DropKind sells send-to-Kindle, new-Kindle wave from 11-28
 
 
@@ -11228,7 +11237,7 @@ def _rest(kind: str, total: int, v: str = "") -> tuple[str, str, tuple]:
 @app.post("/convert")
 async def convert(request: Request, f: UploadFile = File(...), title: str = Form(""), author: str = Form(""),
                   email: str = Form(""), preview: str = Form(""), free: str = Form(""), ai: str = Form(""),
-                  scan_free: str = Form("")):
+                  scan_free: str = Form(""), as_comic: str = Form("", alias="look")):
     throttle(request)
     ref = ref_of(request)
     key = shelf_key(request)  # ponytail: a paying subscriber gets a bigger ceiling, no account needed
@@ -11281,10 +11290,13 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                                 f"and this PDF is not one. Reply to the Polar receipt or email {SHELF_MAIL} "
                                 "and we will sort it out")
         total = len(doc)
+        # (12-24, a buyer's 436-page manga) the text converter keeps the words and loses the drawings, so a comic
+        # goes to comics.py: one picture a page, no OCR. look=text or look=pages is the reader's own choice
+        comic = as_comic == "pages" or (as_comic != "text" and comics.is_comic(doc))
         pack = bool(key) and key_credits(key) is not None
         if pack:
             # ponytail: a credit key pays per book by what it needs; refuse before the work, not after
-            kind = "layer" if DRIVE_REFRESH and _ocr_layer(doc) else ("text" if _text_blocks(doc) else "ocr")
+            kind = "text" if comic else "layer" if DRIVE_REFRESH and _ocr_layer(doc) else ("text" if _text_blocks(doc) else "ocr")
             need, left = credit_cost(kind, total), credits_left(key)
             if need > left:
                 doc.close()
@@ -11315,7 +11327,7 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                 _frag_later(data, ref, pages, kind)
             if pack:
                 k = "layer" if kind.startswith("layer") else ("ocr" if kind.startswith("ocr") else
-                                                              ("text" if kind in ("", "pages-preview") else ""))
+                                                              ("text" if kind in ("", "pages-preview", "comic") else ""))
                 spent = credit_cost(k, pages) if k else 0
                 credits_use(key, spent)
                 event("credits", request, spent=spent, kind=k, pages=pages, left=credits_left(key))
@@ -11346,6 +11358,32 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
         if "_" in safe_title and " " not in safe_title:
             safe_title = safe_title.replace("_", " ")  # "Into_the_Blue" on the Kindle shelf -> "Into the Blue"
         author = (author or meta_author or guess_a)[:120]
+        if comic:
+            kind = "layer" if DRIVE_REFRESH and _ocr_layer(doc) else ("ocr" if not _text_blocks(doc) else "")
+            cut = bool(kind) and not paid and npages > FREE_OCR_PAGES  # the same free part and price as any scan
+            if cut and "1" not in (preview, scan_free):
+                doc.close()
+                log(False, npages, kb_in, 0, "ocr-wall", ref, email.strip()[:120], request=request)
+                raise HTTPException(402, (f"scanned PDF with a text layer ({npages} here) - free reads the first "
+                                          f"{FREE_OCR_PAGES} pages, the whole book is {LAYER_PRICE}") if kind == "layer" else
+                                    f"scanned PDF ({npages} here) - free OCR reads the first {FREE_OCR_PAGES} pages, the whole book is $5")
+            end, buy = "", None
+            if cut:
+                cap = f"{kind}:{total}"
+                _job_note(scan=cap)
+                if not cut_pages:
+                    log(False, total, kb_in, 0, "ocr-wall", ref, email.strip()[:120], request=request)
+                doc.select(range(FREE_OCR_PAGES))
+                _, price, buy = _rest(kind, total, vid_of(request))
+                end = f"This is the free preview: the first {FREE_OCR_PAGES} of {total} pages. The whole book is {price} at epub.ftak.net."
+            elif cut_pages:
+                end = f"This is the free preview: the first {max_pages} of {total} pages. The whole book is $5 at epub.ftak.net."
+            cap = (cap or ":") + ":comic"  # "layer:436:comic", or "::comic" for a whole book: the page says what it did
+            data = comics.build(doc, safe_title, author, doc_lang(doc), end, buy)
+            n = len(doc)
+            doc.close()
+            event("comic", request, pages=n, total=total, paid=paid, look=as_comic[:5], mb=len(data) >> 20)
+            return done(data, n, "comic-preview" if cut or cut_pages else "comic")
         if DRIVE_REFRESH and _ocr_layer(doc):
             # ponytail (11-21): a scan with someone else's OCR layer is a scan, so it is read again
             # (layer_scan_pages) under the scan limits: 20 free pages, the whole book paid. Its old
@@ -11935,6 +11973,7 @@ async def http_err(request: Request, exc: HTTPException):
 import translate  # noqa: E402  ponytail: ftak.net/translate-pdf backend, kept out of this file
 app.include_router(translate.router)
 import notelinks  # noqa: E402  ponytail (12-17): tappable footnotes and endnotes
+import comics  # noqa: E402  (12-24) comics keep their pages as pictures
 import tables as tables_  # noqa: E402  ponytail (12-17): captioned tables as tables
 import pagelist
 import pagelook  # noqa: E402  ponytail (12-18): the printed page numbers
