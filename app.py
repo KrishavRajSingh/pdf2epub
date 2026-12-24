@@ -6075,11 +6075,12 @@ footer .mono{font-size:11.5px}
 .book h3{margin-top:0}
 .book p{font-family:var(--serif);font-size:13.5px;line-height:1.6;margin:0;text-indent:1.3em;color:var(--txt)}
 .book h3+p{text-indent:0}
-.said{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start}
-.said>div{display:grid;gap:10px}
-.said figure{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:18px 18px 16px}
+.said{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.said::-webkit-scrollbar{display:none}
+.said:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+.said figure{flex:0 0 min(300px,80vw);margin:0;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:18px 18px 16px;display:flex;flex-direction:column}
 .said blockquote{margin:0;font-family:var(--serif);font-size:18px;line-height:1.4;letter-spacing:-.005em}
-.said figcaption{margin-top:12px;font-size:13px;line-height:1.5;color:var(--faint)}
+.said figcaption{margin-top:auto;padding-top:12px;font-size:13px;line-height:1.5;color:var(--faint)}
 .said b,.feat b{color:var(--txt);font-weight:600}
 .said figcaption a{color:inherit}.said figcaption a:hover{color:var(--txt)}
 .feat{margin:14px 0 0;font-size:14px;line-height:1.6;color:var(--dim)}
@@ -6106,8 +6107,7 @@ background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:2
 .end p{margin:0;font-family:var(--serif);font-size:22px;letter-spacing:-.01em}
 .end .go{width:auto;margin:0;padding:13px 28px}
 @media(max-width:720px){.grid2{grid-template-columns:minmax(0,1fr)}.fixes{grid-template-columns:1fr}
-.said,.prices{grid-template-columns:1fr}
-.said figure:nth-child(n+3){display:none}
+.prices{grid-template-columns:1fr}
 h1{letter-spacing:-.015em}}
 @media(max-width:1020px){body{background:var(--bg)}}
 @media(max-width:560px){header.top{padding:6px 6px 6px 14px;margin-top:10px}.navl{display:none}.navgo{margin-left:auto}
@@ -6224,38 +6224,53 @@ __ALT__
 </div>
 
 <h2>From readers</h2>
-<div class="said">
-  <div>
+<div class="said" tabindex="0" role="region" aria-label="Reader quotes">
   <figure><blockquote>&ldquo;Much better than the native Calibre conversion, and better than any other PDF to EPUB converter websites I&rsquo;ve seen.&rdquo;</blockquote>
     <figcaption><b>u/Unidentified_Snail</b> on Reddit, after a 1,058-page history book with 2,800 notes</figcaption></figure>
-  <figure><blockquote>&ldquo;So far I&rsquo;ve been really impressed. I have a huge collection of old PDFs that are clamouring to make the transition to the age of the tiny e-reader.&rdquo;</blockquote>
-    <figcaption><b>Nick, UK</b>, a Batch pass buyer, after 4 scanned books of 700 to 1,500 pages</figcaption></figure>
-  <figure><blockquote>&ldquo;It looks great on my device, no issues with the pages so far.&rdquo;</blockquote>
-    <figcaption><b>A buyer</b>, after a 368-page scanned book</figcaption></figure>
-  <figure><blockquote>&ldquo;in total is very good&rdquo;</blockquote>
-    <figcaption><b>IulianXD</b> on <a href="https://www.reddit.com/r/ebooks/comments/1ykes5d/_/19u9vkah0b5sw/" rel="nofollow noopener" target="_blank">Reddit</a>, after a book in Romanian</figcaption></figure>
-  </div>
-  <div>
   <figure><blockquote>&ldquo;This is a truly excellent conversion! &hellip; The OCR / logic is top notch.&rdquo;</blockquote>
     <figcaption><b>Mike, US</b>, a Holiday pass buyer, after a 520-page scanned novel</figcaption></figure>
+  <figure><blockquote>&ldquo;So far I&rsquo;ve been really impressed. I have a huge collection of old PDFs that are clamouring to make the transition to the age of the tiny e-reader.&rdquo;</blockquote>
+    <figcaption><b>Nick, UK</b>, a Batch pass buyer, after 4 scanned books of 700 to 1,500 pages</figcaption></figure>
+  <figure><blockquote>&ldquo;You took a poor-quality PDF and made a high-quality epub.&rdquo;</blockquote>
+    <figcaption><b>anotherlevl</b></figcaption></figure>
+  <figure><blockquote>&ldquo;I tried others before but yours work better in converting PDF to a good EPUB format.&rdquo;</blockquote>
+    <figcaption><b>Anugrah, Indonesia</b></figcaption></figure>
+  <figure><blockquote>&ldquo;Using eg Calibre &hellip; with mostly pretty horrific results. Your service was pretty good compared with previous options!!&rdquo;</blockquote>
+    <figcaption><b>A reader in Sweden</b>, after a 440-page scanned novel long out of print</figcaption></figure>
   <figure><blockquote>&ldquo;My 320-page book with 150+ pictures came out at 23&nbsp;MB with no embedded fonts and went straight into Draft2Digital.&rdquo;</blockquote>
     <figcaption><b>A self-published author</b>, whose own Pages export was over 100&nbsp;MB</figcaption></figure>
   <figure><blockquote>&ldquo;It was perfect. the text is readable and each chapter is correctly linked to the right page.&rdquo;</blockquote>
     <figcaption><b>A reader</b>, after a 492-page scanned book</figcaption></figure>
+  <figure><blockquote>&ldquo;It looks great on my device, no issues with the pages so far.&rdquo;</blockquote>
+    <figcaption><b>A buyer</b>, after a 368-page scanned book</figcaption></figure>
   <figure><blockquote>&ldquo;The first file I processed was a short book, and the conversion was great.&rdquo;</blockquote>
     <figcaption><b>A Holiday pass buyer</b></figcaption></figure>
-  </div>
-  <div>
-  <figure><blockquote>&ldquo;You took a poor-quality PDF and made a high-quality epub.&rdquo;</blockquote>
-    <figcaption><b>anotherlevl</b></figcaption></figure>
-  <figure><blockquote>&ldquo;Using eg Calibre &hellip; with mostly pretty horrific results. Your service was pretty good compared with previous options!!&rdquo;</blockquote>
-    <figcaption><b>A reader in Sweden</b>, after a 440-page scanned novel long out of print</figcaption></figure>
-  <figure><blockquote>&ldquo;I tried others before but yours work better in converting PDF to a good EPUB format.&rdquo;</blockquote>
-    <figcaption><b>Anugrah, Indonesia</b></figcaption></figure>
   <figure><blockquote>&ldquo;Hey mate - amazing! Looks great.&rdquo;</blockquote>
     <figcaption><b>A reader</b>, about a book we fixed for them by hand</figcaption></figure>
-  </div>
+  <figure><blockquote>&ldquo;in total is very good&rdquo;</blockquote>
+    <figcaption><b>IulianXD</b> on <a href="https://www.reddit.com/r/ebooks/comments/1ykes5d/_/19u9vkah0b5sw/" rel="nofollow noopener" target="_blank">Reddit</a>, after a book in Romanian</figcaption></figure>
 </div>
+<script>
+// 12-24: the quotes drift sideways, slowly, in a loop. Hover, focus or touch stops them; a swipe scrolls by hand.
+// Reduced motion, or no script: a plain row to swipe.
+(function(){const r=document.querySelector('.said');
+if(!r||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+[...r.querySelectorAll('figure')].forEach(f=>{const c=f.cloneNode(true);c.setAttribute('aria-hidden','true');
+ c.querySelectorAll('a').forEach(a=>a.tabIndex=-1);r.appendChild(c)});
+let x=0,last=0,hold=0,over=false,seen=false,on=false;
+const figs=r.querySelectorAll('figure'),loop=()=>figs[figs.length/2].offsetLeft-figs[0].offsetLeft;
+function step(t){if(!seen){on=false;return}
+ const dt=Math.min(t-last,50);last=t;
+ if(over||t<hold||r.matches(':focus-visible,:has(:focus-visible)'))x=r.scrollLeft;
+ else{if(Math.abs(r.scrollLeft-x)>2)x=r.scrollLeft;x+=dt*.025;const w=loop();if(x>=w)x-=w;r.scrollLeft=x}
+ requestAnimationFrame(step)}
+r.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')over=true});
+r.addEventListener('pointerleave',()=>{over=false});
+const rest=()=>{hold=performance.now()+4000};
+['touchstart','touchmove','touchend','wheel'].forEach(n=>r.addEventListener(n,rest,{passive:true}));
+new IntersectionObserver(e=>{seen=e[e.length-1].isIntersecting;
+ if(seen&&!on){on=true;last=performance.now();requestAnimationFrame(step)}}).observe(r)})();
+</script>
 <p class="feat">Featured in the <b>deepculture</b> newsletter, issue #243. One of its readers converted 68 books in 32 minutes.</p>
 
 <h2 id="prices">Prices</h2>
