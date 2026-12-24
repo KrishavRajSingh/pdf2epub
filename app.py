@@ -6145,7 +6145,7 @@ __ALT__
 <h1>Your PDF, as a <span class="em">real book</span>.</h1>
 <p class="lede">Real chapters, real paragraphs. Free, no signup, nothing kept.</p>
 <div class="facts mono">
-  <span class="fact">files not stored &middot; <b>no account</b></span>
+  <span class="fact">PDF not kept &middot; <b>no account</b></span>
   <span class="fact"><b>1GB</b> / 2,000 pages</span>
   <span class="fact">Scans: OCR free for <b>__FREEOCR__ pages</b></span>
   <span class="fact">EPUB3, Kindle, Kobo, Apple Books</span>
@@ -6319,7 +6319,7 @@ new IntersectionObserver(e=>{seen=e[e.length-1].isIntersecting;
 </div>
 
 <footer>
-  <span>No account &middot; no watermark &middot; files deleted after download</span>
+  <span>No account &middot; no watermark &middot; PDF not kept after converting</span>
   <form id="keyform" action="/" method="get" style="margin-top:10px;font-size:14px">
     <label for="kin">Paid on another device? Paste your key:</label>
     <input id="kin" name="k" pattern="[0-9A-Za-z_-]{6,64}" required autocomplete="off" style="font:inherit;padding:4px 6px;width:15em">
