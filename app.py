@@ -5824,7 +5824,8 @@ let K='';try{const k=new URLSearchParams(location.search).get('k');if(k)localSto
 // resolves to a url to download from; errors carry .status like a plain fetch would
 // 12-24: "not a comic" / "is a comic" is remembered per file (by size, never its name), so the paid run after it does the same
 function lookSet(f,v){try{localStorage.setItem('look',JSON.stringify({s:f.size,v:v,t:Date.now()}))}catch(e){}}
-function lookOf(f){try{const l=JSON.parse(localStorage.getItem('look')||'null');return l&&f&&l.s===f.size&&Date.now()-l.t<12096e5?l.v:''}catch(e){return ''}}
+// ?comic=1 on any link (a pass link too) keeps the pages as pictures without guessing; the reader's own tap still wins
+function lookOf(f){try{const l=JSON.parse(localStorage.getItem('look')||'null');return l&&f&&l.s===f.size&&Date.now()-l.t<12096e5?l.v:/[?&]comic=1/.test(location.search)?'pages':''}catch(e){return ''}}
 async function runJob(url,fd,hdr,tick){
  const fail=(st,t)=>{const er=new Error(st+': '+t);er.status=st;return er};
  // ponytail: in-app browsers (Reddit, Instagram on Android) hand over a file they later can't read, and the

@@ -115,6 +115,7 @@ def test_page():
     for code in [None, *i18n.LANGS]:
         p = a._page(code) if code else a._page()
         assert "data-look=" in p and "lookOf(f0)" in p, code
+        assert "/[?&]comic=1/.test(location.search)?'pages'" in p, "a comic link keeps the pages whatever the spotter says"
         for s in i18n._COMIC_EN:
             assert (s in p) == (code is None), (code, s)
 
