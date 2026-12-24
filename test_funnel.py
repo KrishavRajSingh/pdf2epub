@@ -127,7 +127,7 @@ def main():
     assert "tiny e-reader" in client.get("/").text, "buyer quote missing on landing"
     # 12-24: every reader quote is one size, and translated pages credit the lead quote to its real author
     home = client.get("/").text
-    assert home.count("<figure><blockquote>") == 7 and 'class="q2"' not in home, "reader wall changed"
+    assert home.count("<figure><blockquote>") == 12 and 'class="q2"' not in home, "reader wall changed"
     for lang in ("pt", "es", "fr", "de", "it", "nl"):
         t = client.get(f"/{lang}/").text
         assert "<b>u/Unidentified_Snail</b>" in t and "497" not in t.split('class="said"')[1].split('id="prices"')[0], lang
