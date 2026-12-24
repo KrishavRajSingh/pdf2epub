@@ -21,7 +21,7 @@ SHARE = 0.6
 DRAWN = 0.35  # a page is drawn when this share of its cells holds a tall dark stroke
 WORDS = 330   # a page with more words than this is prose, drawings or not
 LONG = 1800   # pixels on a page's long side
-BOOK_BYTES = 300 << 20  # a whole book stays about this small: Send to Kindle takes 200 MB, phones have little memory
+BOOK_BYTES = 180 << 20  # a whole book stays under this: Send to Kindle takes 200 MB (436 pages came out at 230)
 
 
 def _picture_page(page) -> bool:
