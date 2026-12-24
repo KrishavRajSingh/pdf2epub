@@ -5850,8 +5850,31 @@ async function dlReady(u,name,anchor){let h=u;
  a=document.createElement('a');a.id='dlbtn';a.href=h;a.download=name;a.textContent='Download '+name;
  a.style.cssText='display:inline-block;margin:12px 8px 0 0;background:#6b4ce6;color:#fff;border:0;border-radius:4px;'
   +'padding:12px 18px;font:inherit;font-weight:650;cursor:pointer;text-decoration:none;word-break:break-word';
- a.onclick=()=>ev('dl_click',{why:name==='sample.epub'?'sample':window.previewDone?window.capKind:'full'});(anchor||document.getElementById('msg')).after(a);
+ a.onclick=()=>{ev('dl_click',{why:name==='sample.epub'?'sample':window.previewDone?window.capKind:'full'});
+  if(name!=='sample.epub'){const m=document.getElementById('msg');foundAsk(m&&m.contains(a)?m:a,K||location.pathname==='/onebook'?'paid':'free')}};(anchor||document.getElementById('msg')).after(a);
  try{a.scrollIntoView({behavior:'smooth',block:'center'})}catch(e){}return h}
+// 12-24: "how did you find us?" Links miss most of it ("direct" is the 2nd source and pays), so ask once a book
+// is really saved, or a pass is paid. Asked on at most two downloads, never again after an answer; order is
+// shuffled so the first button does not win by its place. Readout per source in /funnel
+const FOUND_A=['reddit','google','ai','youtube','friend'],FOUND_T={
+ en:['How did you find us?','Reddit','Google','ChatGPT or another AI','YouTube','A friend','Somewhere else','Thanks, that helps.'],
+ pt:['Como você nos encontrou?','Reddit','Google','ChatGPT ou outra IA','YouTube','Um amigo','Outro lugar','Obrigado, isso ajuda.'],
+ es:['¿Cómo nos encontraste?','Reddit','Google','ChatGPT u otra IA','YouTube','Un amigo','Otro sitio','Gracias, eso ayuda.'],
+ fr:['Comment nous avez-vous trouvés ?','Reddit','Google','ChatGPT ou une autre IA','YouTube','Un ami','Ailleurs','Merci, cela nous aide.'],
+ de:['Wie hast du uns gefunden?','Reddit','Google','ChatGPT oder eine andere KI','YouTube','Freunde','Woanders','Danke, das hilft.'],
+ it:['Come ci hai trovato?','Reddit','Google','ChatGPT o un’altra IA','YouTube','Un amico','Altrove','Grazie, ci aiuta.'],
+ nl:['Hoe heb je ons gevonden?','Reddit','Google','ChatGPT of een andere AI','YouTube','Een vriend','Ergens anders','Bedankt, dat helpt.']};
+function foundAsk(at,st){if(!at||document.getElementById('foundq'))return;
+ try{const n=+(localStorage.getItem('foundn')||0);if(localStorage.getItem('found')||n>=2)return;localStorage.setItem('foundn',n+1)}catch(e){return}
+ const T=FOUND_T[(document.documentElement.lang||'en').slice(0,2)]||FOUND_T.en,d=document.createElement('div'),q=document.createElement('p');
+ d.id='foundq';d.style.cssText='margin-top:16px;font-size:14px';q.id='foundl';q.style.cssText='margin:0 0 8px';q.textContent=T[0];d.append(q);
+ d.setAttribute('role','group');d.setAttribute('aria-labelledby','foundl');
+ FOUND_A.map((a,i)=>[a,T[i+1],Math.random()]).sort((x,y)=>x[2]-y[2]).concat([['other',T[6]]]).forEach(([a,t])=>{
+  const b=document.createElement('button');b.type='button';b.dataset.found=a;b.textContent=t;
+  b.style.cssText='margin:0 6px 6px 0;background:#fffdf8;color:#5b564d;border:1px solid #d3ccbe;border-radius:6px;padding:10px 14px;font:inherit;font-size:13px;cursor:pointer';
+  b.onclick=()=>{ev('found_via',{why:a,status:st});try{localStorage.setItem('found',a)}catch(e){}
+   q.style.margin='0';q.setAttribute('role','status');d.replaceChildren(q);q.textContent=T[7]};d.append(b)});
+ at.after(d);ev('found_show',{status:st})}
 // ponytail (12-12, user: "say it's running in the background and mail the book"): a free book still
 // converting after a minute offers to mail it; a paid one is mailed to the buyer anyway
 function mailAsk(show){let d=document.getElementById('mailask');
@@ -7090,7 +7113,8 @@ and we will rerun it on the big-file converter.</p>
 <p>Questions about the plan, or a file that is over 1GB? Same address.</p>
 </div><script>{TRACK_JS}
 ev('return',{{cid:{json.dumps(cid)}}});
-if({json.dumps(key)})try{{localStorage.setItem('k',{json.dumps(key)})}}catch(e){{}}</script></body></html>""")
+if({json.dumps(key)}){{try{{localStorage.setItem('k',{json.dumps(key)})}}catch(e){{}}
+ foundAsk(document.querySelector('.card'),'paid')}}</script></body></html>""")
 
 
 @app.get("/publish", response_class=HTMLResponse)
@@ -7503,9 +7527,10 @@ def privacy():
             "If you type an email we keep it in the same log, used only to contact you about the paid tier, to send you a link you asked for, and to email you a file "
             "if a conversion needs a queue. The page keeps a random id in your browser's localStorage so we can count "
             "how many people get from upload to download; it is not a cookie and is never linked to your name. "
+            "If you answer \"How did you find us?\", your answer is counted with that id. "
             "Page visits are also counted by Cloudflare Web Analytics, which uses no cookies and does not track you across sites. No accounts, no ad trackers, nothing resold.</p><p><a href='/'>back</a></p>")
 
-BEACONS = {"view", "multi_wall", "pick", "submit", "done", "fail", "pitch", "return", "sample", "lead", "faq", "again",
+BEACONS = {"found_show", "found_via", "view", "multi_wall", "pick", "submit", "done", "fail", "pitch", "return", "sample", "lead", "faq", "again",
            "want_view", "translate_click", "desktop_click", "audio_click", "want_email", "djvu_pick", "kindle_click", "nobuy", "bilingual_click", "articles_click", "koreader_click", "telegram_click", "phoneapp_click", "author_lead", "nav_cta", "holiday_view", "holiday_close", "preview_auto", "later_open", "desktop_yes", "desktop_no", "phonesheet_show", "phonesheet_pay", "phonesheet_later", "phonesheet_close", "dl_click", "hero_video_play"}  # ponytail: want_* = fake doors; kindle (11-16): DropKind sells send-to-Kindle, new-Kindle wave from 11-28
 
 
@@ -7562,6 +7587,7 @@ def go_checkout(offer: str, request: Request):
 STEPS = [("view", "Visited (js)"), ("pick", "Picked a file"), ("submit", "Pressed convert"),
          ("converted", "Got an EPUB"), ("wall", "Hit a paywall"), ("pitch", "Saw the offer"),
          ("click", "Clicked checkout"), ("paid", "Paid"), ("paid_convert", "Paid book converted")]
+FOUND_VIA = ("reddit", "google", "ai", "youtube", "friend", "other")
 WALLS = ("too many pages", "too big", "ocr-wall")
 # a wall is a branch off "pressed convert", not a step after "got an epub"
 PARENT = {"pick": "view", "submit": "pick", "converted": "submit", "wall": "submit", "pitch": "wall",
@@ -7582,6 +7608,7 @@ def funnel_data(lines, days: int = 7, week: str = "") -> dict:
     paid_cids, returns = set(), {}
     errs: Counter = Counter()
     server = Counter()
+    asked, answers, found_paid = set(), {}, set()  # 12-24: "how did you find us?", the reader's last answer
     for line in lines:
         try:
             r = json.loads(line)
@@ -7611,6 +7638,13 @@ def funnel_data(lines, days: int = 7, week: str = "") -> dict:
                     server["wall"] += 1
         if not v:
             continue
+        if ev == "found_show" and human:
+            asked.add(v)
+        if ev == "found_via" and human and r.get("why") in FOUND_VIA:
+            answers[v] = r["why"]
+            src.setdefault(v, (r.get("src") or "direct")[:40])
+            if r.get("status") == "paid":
+                found_paid.add(v)
         if ev == "view":
             src.setdefault(v, (r.get("src") or "direct")[:40])
         step = {"view": "view", "pick": "pick", "submit": "submit", "pitch": "pitch",
@@ -7622,12 +7656,20 @@ def funnel_data(lines, days: int = 7, week: str = "") -> dict:
         if step:
             steps.setdefault(step, set()).add(v)
     steps["paid"] = {v for v, c in returns.items() if c in paid_cids} | steps.get("paid_convert", set())
+    buyers = steps["paid"] | found_paid
+    found: dict[str, dict] = {}
+    for v, a in answers.items():
+        f = found.setdefault(a, {"people": 0, "paid": 0, "by_src": {}})
+        f["people"] += 1
+        f["paid"] += v in buyers
+        f["by_src"][src[v]] = f["by_src"].get(src[v], 0) + 1
     sources = Counter(src.values())
     rows = []
     for name in ["all"] + [k for k, _ in sources.most_common(12)]:
         who = set(src) if name == "all" else {v for v, sv in src.items() if sv == name}
         rows.append({"source": name, **{k: len(steps.get(k, set()) & who) for k, _ in STEPS}})
     return {"days": days, "week": week or None, "rows": rows, "errors": dict(errs.most_common(12)),
+            "found_asked": len(asked), "found": found,
             "server": {k: server[k] for k in ("visit", "converted", "wall", "click", "paid", "paid_convert")}}
 
 
@@ -7663,6 +7705,9 @@ def funnel(request: Request):
         body += f"<tr><th>{html.escape(r['source'])}</th>{cells}</tr>"
     srv = "".join(f"<li>{k}: <b>{v}</b></li>" for k, v in d["server"].items())
     errs = "".join(f"<li>{html.escape(k)}: <b>{v}</b></li>" for k, v in d["errors"].items()) or "<li>none</li>"
+    fnd = "".join(f"<li>{a}: <b>{f['people']}</b> ({f['paid']} paid) from links: "
+                  + html.escape(", ".join(f"{s} {n}" for s, n in sorted(f["by_src"].items(), key=lambda x: -x[1]))) + "</li>"
+                  for a, f in sorted(d["found"].items(), key=lambda x: -x[1]["people"])) or "<li>none yet</li>"
     k = html.escape(FUNNEL_KEY)
     nav = " ".join(f'<a href="/funnel?k={k}&days={n}">{n}d</a>' for n in (1, 7, 30, 90))
     return HTMLResponse(f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
@@ -7679,6 +7724,7 @@ td i{{color:#a3301f;font-style:normal;font-size:11px}}a{{color:#553bc4;margin-ri
 that made it from the step before. The smallest red number is where you lose people.</p>
 <div class="scroll"><table><thead><tr><th>Source</th>{head}</tr></thead><tbody>{body}</tbody></table></div>
 <p><b>Server-side counts</b> (humans by user agent, works without js):</p><ul>{srv}</ul>
+<p><b>How did you find us?</b> (asked {d['found_asked']} people):</p><ul>{fnd}</ul>
 <p><b>Failures by reason</b>:</p><ul>{errs}</ul>
 <p><a href="/funnel?k={k}&days={d['days']}&format=json">json</a></p></div></body></html>""")
 
