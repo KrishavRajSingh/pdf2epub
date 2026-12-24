@@ -1,10 +1,10 @@
 #!/bin/zsh
-# Run every self-check, four at a time, each with its own temp folder. Exit 1 if any fails.
+# Run every self-check, four at a time (CHECK_JOBS=6 for more), each with its own temp folder. Exit 1 if any fails.
 # Used by the pre-push hook and scripts/deploy.sh.
 cd "${0:A:h}/.."
 export CHECK_DIR=$(mktemp -d)
 trap 'rm -rf "$CHECK_DIR"' EXIT
-print -l test_*.py | xargs -P 4 -n 1 sh -c '
+print -l test_*.py | xargs -P ${CHECK_JOBS:-4} -n 1 sh -c '
   mkdir "$CHECK_DIR/$0.d"
   TMPDIR="$CHECK_DIR/$0.d" python3 "$0" >"$CHECK_DIR/$0.log" 2>&1
   echo $? >"$CHECK_DIR/$0.rc"'
