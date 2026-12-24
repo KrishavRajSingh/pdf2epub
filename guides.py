@@ -62,7 +62,7 @@ Here OCR runs as part of the conversion and the paragraphs and chapters are rebu
 reads well; faded pages and tiny footnotes still produce mistakes you'll see. More in
 <a href="/guides/scanned-pdf-to-epub">scanned PDF to EPUB</a>.</p>
 <h2>Price and privacy</h2>
-<p>Free up to 2,000 pages, no signup, no watermark. A whole scanned book is $5 once (up to 2,000 pages), with a full
+<p>Free up to 2,000 pages, no signup, no watermark. A whole scanned book is $1, $3 or $5 once, by length and scan type (up to 2,000 pages), with a full
 refund if you're not happy. The PDF is converted and never saved; the EPUB is deleted after you download
 it, an hour at most.</p>
 """,
@@ -78,14 +78,14 @@ it, an hour at most.</p>
             ("Will the EPUB have chapters?",
              "Yes, when the book has headings: they become chapters and a clickable table of contents."),
             ("Is it free?",
-             "Free up to 2,000 pages, no signup. Whole scanned books are $5 once, with a full refund if you're not happy."),
+             "Free up to 2,000 pages, no signup. Whole scanned books are $1, $3 or $5 once, with a full refund if you're not happy."),
         ],
         "PDF to EPUB: how to convert a PDF into a real book",
     ),
     "scanned-pdf-to-epub": (
         "Scanned PDF to EPUB: OCR a book scan, get real chapters",
         "Turn a scanned PDF into an EPUB with OCR, real paragraphs and a chapter list. The first 20 pages "
-        "are free with no signup; a whole book is $5 once.",
+        "are free with no signup; a whole book is $1, $3 or $5 once.",
         """
 <p>Drop a scanned book into the converter. Each page goes through OCR, the lines get joined back
 into paragraphs, and the headings become chapters in the table of contents. You get an EPUB3 file
@@ -93,7 +93,7 @@ that opens on a Kindle (through Send to Kindle), a Kobo, Apple Books and most ph
 <p><a class="cta" href="/?s=seo-scan">Convert a scanned PDF</a></p>
 <p><b>Free: the first 20 pages.</b> Try it on your own scan before you pay anything. No account,
 and no watermark.</p>
-<p><b>$5 once: the whole book</b>, up to 2,000 pages. You pay, come back to the upload box, and
+<p><b>$1, $3 or $5 once: the whole book</b>, up to 2,000 pages. You pay, come back to the upload box, and
 the converter runs on the full book straight away. Full refund within 30 days if the result isn't
 good enough. For comparison, AI page reading elsewhere costs $5-10 per 100 pages and needs an account.</p>
 <h2>What OCR gets right, and what it doesn't</h2>
@@ -128,7 +128,7 @@ if you don't.</p>
             ("Can I convert a scanned PDF to EPUB for free?",
              "Yes, the first 20 pages of a scan. A PDF that already has text is free up to 2,000 pages."),
             ("How much does a whole scanned book cost?",
-             "$5 once for one book up to 2,000 pages, OCR included. There's no subscription. If you're not happy "
+             "$1, $3 or $5 once for one book up to 2,000 pages, by length and scan type, OCR included. There's no subscription. If you're not happy "
              "with it, you get a full refund within 30 days."),
             ("Will the EPUB have typos?",
              "Some, yes. All OCR makes mistakes on worn or unusual print. Clean, straight 300 dpi scans give the fewest."),
@@ -184,7 +184,7 @@ is unaffected, which is why it's the route to use.</p>
 <p>Kobo, Boox and PocketBook read EPUB directly: copy it over USB into the books folder. On a Boox or PocketBook
 you can also install KOReader. On a phone, open the EPUB in Apple Books or Google Play Books.</p>
 <h2>Price</h2>
-<p>Free up to 2,000 pages, no signup (scans: the first 20 pages free). A whole scanned book is $5 once, converted up
+<p>Free up to 2,000 pages, no signup (scans: the first 20 pages free). A whole scanned book is $1, $3 or $5 once, by length and scan type, converted up
 to 2,000 pages, with a full refund if you're not happy.</p>
 """,
         [
@@ -277,7 +277,7 @@ Seven do OCR, paragraphs and chapters in one pass, and their free limits differ 
 <p><a class="cta" href="/?s=seo-compare">Try this converter on your PDF</a></p>
 <div class="tw"><table>
 <tr><th>Tool</th><th>Runs on</th><th>Scanned books (OCR)</th><th>Chapters and table of contents</th><th>Free</th><th>Paid</th><th>Your file</th></tr>
-<tr><td><b>ftak EPUB</b> (this site)</td><td>Our server</td><td>Yes, built in, one step</td><td>Yes, from the headings</td><td>Text PDFs up to 2,000 pages; scans: first 20 pages. No account</td><td>A whole scanned book $3 (up to 400 pages) or $5 (up to 2,000) once, full refund if unhappy; Shelf $10 a month</td><td>PDF never saved; EPUB deleted 10 minutes after download, an hour at most</td></tr>
+<tr><td><b>ftak EPUB</b> (this site)</td><td>Our server</td><td>Yes, built in, one step</td><td>Yes, from the headings</td><td>Text PDFs up to 2,000 pages; scans: first 20 pages. No account</td><td>A whole scanned book $1 (scan that already has text), $3 (up to 400 pages) or $5 (up to 2,000) once, full refund if unhappy; Shelf $10 a month</td><td>PDF never saved; EPUB deleted 10 minutes after download, an hour at most</td></tr>
 <tr><td>Calibre</td><td>Your computer (desktop app)</td><td>No (needs a plugin)</td><td>Yes, with the right settings</td><td>Free, open source</td><td>None</td><td>Never leaves your computer</td></tr>
 <tr><td>Convert2EPUB</td><td>Their server</td><td>Yes, first 10 pages per book free</td><td>Yes</td><td>Text PDFs free with no page limit, up to 100 MB; formulas and tables rebuilt for credits (5 to 77 on our test books), with no way to turn that off</td><td>1 credit per OCR page, 30 free on sign-up: packs from $5.95 for 500, or monthly from $4.95</td><td>Deleted automatically (no time stated)</td></tr>
 <tr><td>EpubCC</td><td>Their server</td><td>Yes: one scanned PDF a day free</td><td>Yes, from the outline or headings</td><td>Text PDFs free, up to 5,000 pages, 10 files an hour, up to 200 MB, no account</td><td>24-hour pass $1.99, or Pro $3 a month ($24 a year)</td><td>EPUB deleted 1 hour after first download (24 hours at most)</td></tr>
@@ -304,7 +304,7 @@ if one is out of date.</p>
 <h2>Which one to use</h2>
 <p><b>Your PDF is a scan.</b> Use a converter with OCR built in, so you don't have to run OCR,
 download a new PDF and convert again. Here the first 20 pages are free, so you can check the OCR
-on your own book before paying; a whole book is $3 or $5 once, with a full refund if it reads badly.
+on your own book before paying; a whole book is $1, $3 or $5 once, with a full refund if it reads badly.
 EpubCC does one whole scanned PDF a day free; QuickCatPDF and BoostPDF run OCR free; RifflePages,
 Convert2EPUB and ReadQuiet give an 8-, 10- and 3-page free sample.</p>
 <p><b>A long text PDF, and you want to pay nothing.</b> This site, Calibre, Convert2EPUB, EpubCC,
@@ -350,7 +350,7 @@ EPUB</a> and <a href="/guides/pdf-to-epub-vs-calibre">this converter vs Calibre<
              "For a PDF that already has text, Calibre gives the most control and is free, but it is a desktop install. "
              "ftak EPUB converts text PDFs free up to 2,000 pages, and Convert2EPUB, EpubCC, QuickCatPDF and pdf2ereader convert "
              "text PDFs free too. On the same 10 public PDFs, ftak EPUB came out clean on 8. For a scanned book, pick one with "
-             "OCR built in: ftak EPUB converts the first 20 scanned pages free and a whole book for $3 or $5 once; EpubCC "
+             "OCR built in: ftak EPUB converts the first 20 scanned pages free and a whole book for $1, $3 or $5 once; EpubCC "
              "does one scanned PDF a day free."),
             ("Which PDF to EPUB converter works on scanned books?",
              "One that runs OCR as part of the conversion: ftak EPUB, EpubCC, QuickCatPDF, BoostPDF, ReadQuiet, RifflePages and "
@@ -453,7 +453,7 @@ free limits</a>, <a href="/guides/pdf-to-epub-vs-calibre">this converter vs Cali
              "Not in this test: all 10 have a text layer. Scans need OCR, which is free here up to 20 pages. Scans are "
              "the next round of the test."),
             ("How much does it cost?",
-             "Free up to 2,000 pages, no signup. Whole scanned books are $5, with a full refund if you're not happy."),
+             "Free up to 2,000 pages, no signup. Whole scanned books are $1, $3 or $5, with a full refund if you're not happy."),
             ("Can I check the results myself?",
              "Yes. Every PDF is public (the list is WandPDF's) and we send the scoring script and the EPUBs to anyone who asks."),
         ],
@@ -488,7 +488,7 @@ paragraphs or page numbers in all 10. <a href="/guides/pdf-to-epub-converters-te
             ("Does the table of contents work on Kindle?",
              "Yes. Send the EPUB with Send to Kindle; the chapters show in the Go To menu."),
             ("How much does it cost?",
-             "Free up to 2,000 pages, no signup. Whole scanned books are $5 once, with a full refund if you're not happy."),
+             "Free up to 2,000 pages, no signup. Whole scanned books are $1, $3 or $5 once, with a full refund if you're not happy."),
             ("What if my PDF has no headings?",
              "Then no converter can find chapters from structure alone; you get one long section. Send the file and we look at it."),
         ],
@@ -522,7 +522,7 @@ Kindle shows one short line per printed line.</p>
 """,
         [
             ("Is the OCR free?",
-             "The first 20 pages of a scan are free, so you can check the result on your own book. A whole book is $5 once."),
+             "The first 20 pages of a scan are free, so you can check the result on your own book. A whole book is $1, $3 or $5 once."),
             ("Does it work for non-English scans?",
              "Yes. Readers have converted Portuguese, Spanish and Telugu scans here."),
             ("How long does a whole scanned book take?",
@@ -584,7 +584,7 @@ books came out clean on default settings in <a href="/guides/pdf-to-epub-convert
 """,
         [
             ("Is it really free?",
-             "Yes, up to 2,000 pages per book, as many books as you like. Whole scanned books are $5 once."),
+             "Yes, up to 2,000 pages per book, as many books as you like. Whole scanned books are $1, $3 or $5 once."),
             ("Do I need an account?",
              "No. Drop the PDF, download the EPUB."),
             ("Is there a watermark?",
@@ -617,7 +617,7 @@ after converting; if a chapter is missing, send the file and we fix the book.</p
             ("Which e-readers open the EPUB?",
              "Kobo, Boox, PocketBook, Tolino, Apple Books, Google Play Books, and Kindle through Send to Kindle."),
             ("How much is a whole scanned book?",
-             "$5 once, up to 2,000 pages, with a full refund if you're not happy. The first 20 pages are free to check. AI page reading elsewhere costs $5-10 per 100 pages and needs an account."),
+             "$1, $3 or $5 once, up to 2,000 pages, with a full refund if you're not happy. The first 20 pages are free to check. AI page reading elsewhere costs $5-10 per 100 pages and needs an account."),
             ("Can I scan a paper book with my phone?",
              "Yes: take photos of the pages on epub.ftak.net/scan and get one EPUB."),
         ],
@@ -654,7 +654,7 @@ page, and gives you real text. <a href="/guides/scanned-pdf-to-epub-for-kindle">
 <p>Store books with DRM can't be converted here; this is for PDFs you can open yourself: your own documents, public
 domain books, course readers, papers, books an author sent you.</p>
 <h2>Price</h2>
-<p>Free up to 2,000 pages. A whole scanned book is $5 once, converted up to 2,000 pages, with a full refund if you're not happy.</p>
+<p>Free up to 2,000 pages. A whole scanned book is $1, $3 or $5 once, by length and scan type, converted up to 2,000 pages, with a full refund if you're not happy.</p>
 """,
         [
             ("Can a Kindle read PDF files?",
@@ -664,7 +664,7 @@ domain books, course readers, papers, books an author sent you.</p>
              "Yes, through Send to Kindle. Upload the EPUB at amazon.com/sendtokindle or with the app, and Amazon delivers "
              "it to your Kindle as a Kindle book."),
             ("Is it free?",
-             "Books up to 2,000 pages convert free with no signup. Whole scanned books are $5 once."),
+             "Books up to 2,000 pages convert free with no signup. Whole scanned books are $1, $3 or $5 once."),
         ],
         "How do I put my PDF books on my new Kindle?",
     ),
@@ -705,7 +705,7 @@ read better as EPUB.</p>
             ("Does converting keep the chapters?",
              "Yes. Headings become chapters you can jump to from the Kindle's Go To menu."),
             ("Is it free?",
-             "Free up to 2,000 pages, no signup. Whole scanned books are $5 once with a full refund if you're not happy."),
+             "Free up to 2,000 pages, no signup. Whole scanned books are $1, $3 or $5 once with a full refund if you're not happy."),
         ],
         "How do I make PDF text bigger on my Kindle?",
     ),
@@ -736,7 +736,7 @@ PDF stays the printed page, so on a 6 to 8 inch screen you zoom and pan on every
 <p>If the words in your PDF can't be highlighted, it's a scan. The converter reads every page and gives you real
 text. <a href="/guides/scanned-pdf-to-epub-kobo-boox">Scans on Kobo and Boox</a>.</p>
 <h2>Price</h2>
-<p>Free up to 2,000 pages. A whole scanned book is $5 once, converted up to 2,000 pages, with a full refund if you're not happy.</p>
+<p>Free up to 2,000 pages. A whole scanned book is $1, $3 or $5 once, by length and scan type, converted up to 2,000 pages, with a full refund if you're not happy.</p>
 """,
         [
             ("Can a Kobo read PDF files?",
@@ -744,7 +744,7 @@ text. <a href="/guides/scanned-pdf-to-epub-kobo-boox">Scans on Kobo and Boox</a>
             ("How do I put an EPUB on a Kobo?",
              "Connect the Kobo to a computer with USB, tap Connect, drag the EPUB onto the Kobo drive, then eject."),
             ("Is it free?",
-             "Books up to 2,000 pages convert free with no signup. Whole scanned books are $5 once."),
+             "Books up to 2,000 pages convert free with no signup. Whole scanned books are $1, $3 or $5 once."),
         ],
         "How do I put my PDF books on my new Kobo?",
     ),
