@@ -1,15 +1,21 @@
 #!/bin/zsh
-# Run every self-check, 6 at a time (each test logs to its own temp folder). Exit 1 if any fails.
+# Run every self-check, four at a time, each with its own temp folder. Exit 1 if any fails.
 # Used by the pre-push hook and scripts/deploy.sh.
 cd "${0:A:h}/.."
-one() {
-  out=$(python3 "$1" 2>&1); rc=$?
-  out=$(print -r -- "$out" | grep -v Warning)
-  if [[ $rc -ne 0 || "$out" == *Traceback* || "$out" == *FAIL* || "$out" == *AssertionError* ]]; then
-    print -r -- "FAIL $1"$'\n'"$(print -r -- "$out" | tail -15)"; return 1
+export CHECK_DIR=$(mktemp -d)
+trap 'rm -rf "$CHECK_DIR"' EXIT
+print -l test_*.py | xargs -P 4 -n 1 sh -c '
+  mkdir "$CHECK_DIR/$0.d"
+  TMPDIR="$CHECK_DIR/$0.d" python3 "$0" >"$CHECK_DIR/$0.log" 2>&1
+  echo $? >"$CHECK_DIR/$0.rc"'
+fail=0
+for t in test_*.py; do
+  rc=$(cat "$CHECK_DIR/$t.rc" 2>/dev/null)   # no result file = the test never finished = failed
+  out=$(grep -v Warning "$CHECK_DIR/$t.log")
+  if [[ $rc != 0 || "$out" == *Traceback* || "$out" == *FAIL* || "$out" == *AssertionError* ]]; then
+    print -r -- "FAIL $t"; print -r -- "$out" | tail -15; fail=1
+  else
+    print -r -- "ok   $t"
   fi
-  print -r -- "ok   $1"
-}
-if [[ $1 == --one ]]; then one "$2"; exit $?; fi
-# xargs exits non-zero when any run fails
-print -rl -- test_*.py | xargs -P 6 -n 1 "${0:A}" --one || exit 1
+done
+exit $fail
