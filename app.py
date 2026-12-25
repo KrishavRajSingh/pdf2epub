@@ -4,6 +4,7 @@ from difflib import SequenceMatcher
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from pathlib import Path
+import base64
 import bisect
 import csv
 import difflib
@@ -91,6 +92,7 @@ RESEND_KEY = os.environ.get("RESEND_API_KEY", "")
 # from it is refused, so fall back to opencorp.live (verified). no code change needed once it verifies
 MAIL_FROMS = [x for x in [os.environ.get("MAIL_FROM", ""), "ftak EPUB <books@epub.ftak.net>",
                           "ftak EPUB <books@opencorp.live>"] if x]
+MAIL_ATTACH_MAX = 15 * 1024 * 1024  # base64 adds a third and Gmail/Yahoo stop at 25 MB; a bigger book goes as a link
 MAIL_AFTER = 90  # ponytail: mail the link only if the epub is still unfetched this long after it is done
 # ponytail (12-12, user: "paid ones always on priority"): a priority queue instead of a plain pool. Paid books
 # (a key or a one-book checkout) always start before free ones; among paid, a key with nothing running goes
@@ -1656,17 +1658,21 @@ def _mail_key(checkout_id: str, key: str, days: int = 0, sharp: int = 0, credits
         event("key_mail_failed", None, checkout=checkout_id[:8], err=err)
 
 
-def _send_mail(to: str, subject: str, body: str) -> tuple[str, str]:
-    """Send one plain-text mail through resend. Returns (sender domain, "") or ("", error)."""
-    err = ""
+def _send_mail(to: str, subject: str, body: str, attach: tuple[str, bytes] | None = None) -> tuple[str, str]:
+    """Send one plain-text mail through resend, with one (file name, bytes) attached if given.
+    Returns (sender domain, "") or ("", error)."""
+    err, extra = "", {}
+    if attach:
+        extra = {"attachments": [{"filename": attach[0], "content": base64.b64encode(attach[1]).decode(),
+                                  "content_type": "application/epub+zip"}]}
     for sender in MAIL_FROMS:
         req = urllib.request.Request("https://api.resend.com/emails", method="POST",
             data=json.dumps({"from": sender, "to": [to], "reply_to": SHELF_MAIL,
-                             "subject": subject[:120], "text": body}).encode(),
+                             "subject": subject[:120], "text": body, **extra}).encode(),
             headers={"Authorization": "Bearer " + RESEND_KEY, "Content-Type": "application/json",
                      "User-Agent": "pdf2epub/1.0"})
         try:
-            with urllib.request.urlopen(req, timeout=10):
+            with urllib.request.urlopen(req, timeout=60 if attach else 10):
                 return sender.split("@")[-1][:-1], ""
         except urllib.error.HTTPError as e:
             err = f"{e.code} {sender}"
@@ -5856,7 +5862,7 @@ async function dlReady(u,name,anchor){let h=u;
  a.style.cssText='display:inline-block;margin:12px 8px 0 0;background:#6b4ce6;color:#fff;border:0;border-radius:4px;'
   +'padding:12px 18px;font:inherit;font-weight:650;cursor:pointer;text-decoration:none;word-break:break-word';
  a.onclick=()=>{ev('dl_click',{why:name==='sample.epub'?'sample':window.previewDone?window.capKind:'full'});
-  if(name!=='sample.epub'){const m=document.getElementById('msg');foundAsk(m&&m.contains(a)?m:a,K||location.pathname==='/onebook'?'paid':'free')}};(anchor||document.getElementById('msg')).after(a);
+  if(name!=='sample.epub'){const m=document.getElementById('msg');foundAsk(m&&m.contains(a)?m:a,K||location.pathname==='/onebook'?'paid':'free');savedNote(m&&m.contains(a)?m:a)}};(anchor||document.getElementById('msg')).after(a);
  try{a.scrollIntoView({behavior:'smooth',block:'center'})}catch(e){}return h}
 // 12-24: "how did you find us?" Links miss most of it ("direct" is the 2nd source and pays), so ask once a book
 // is really saved, or a pass is paid. Asked on at most two downloads, never again after an answer; order is
@@ -5869,6 +5875,20 @@ const FOUND_A=['reddit','google','ai','youtube','friend'],FOUND_T={
  de:['Wie hast du uns gefunden?','Reddit','Google','ChatGPT oder eine andere KI','YouTube','Freunde','Woanders','Danke, das hilft.'],
  it:['Come ci hai trovato?','Reddit','Google','ChatGPT o un’altra IA','YouTube','Un amico','Altrove','Grazie, ci aiuta.'],
  nl:['Hoe heb je ons gevonden?','Reddit','Google','ChatGPT of een andere AI','YouTube','Een vriend','Ergens anders','Bedankt, dat helpt.']};
+// 12-25 (a buyer, iPhone): they tapped Download and could not find the book. Say where the phone puts it
+const SAVED_T={
+ en:['Saved. On an iPhone or iPad it is in the Files app, in Downloads. Tap it there to open it in Books.','Saved. It is in your Downloads folder.'],
+ pt:['Salvo. No iPhone ou iPad ele fica no app Arquivos, em Downloads. Toque nele ali para abrir no app Livros.','Salvo. Está na sua pasta Downloads.'],
+ es:['Guardado. En un iPhone o iPad está en la app Archivos, en Descargas. Tócalo ahí para abrirlo en Libros.','Guardado. Está en tu carpeta Descargas.'],
+ fr:["Enregistré. Sur iPhone ou iPad, il est dans l'app Fichiers, dans Téléchargements. Touchez-le pour l'ouvrir dans Livres.",'Enregistré. Il est dans votre dossier Téléchargements.'],
+ de:['Gespeichert. Auf iPhone oder iPad liegt es in der App Dateien unter Downloads. Tippe es dort an, um es in Bücher zu öffnen.','Gespeichert. Es liegt in deinem Downloads-Ordner.'],
+ it:["Salvato. Su iPhone o iPad si trova nell'app File, in Download. Toccalo lì per aprirlo in Libri.",'Salvato. Si trova nella cartella Download.'],
+ nl:['Opgeslagen. Op een iPhone of iPad staat het in de app Bestanden, bij Downloads. Tik er daar op om het in Boeken te openen.','Opgeslagen. Het staat in je map Downloads.']};
+function savedNote(at){let p=document.getElementById('savednote');if(p)p.remove();
+ const T=SAVED_T[(document.documentElement.lang||'en').slice(0,2)]||SAVED_T.en,
+  ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+ p=document.createElement('p');p.id='savednote';p.setAttribute('role','status');p.style.cssText='margin:12px 0 0;font-size:14px;color:#1b1916';
+ p.textContent=T[ios?0:1];at.after(p)}
 function foundAsk(at,st){if(!at||document.getElementById('foundq'))return;
  try{const n=+(localStorage.getItem('foundn')||0);if(localStorage.getItem('found')||n>=2)return;localStorage.setItem('foundn',n+1)}catch(e){return}
  const T=FOUND_T[(document.documentElement.lang||'en').slice(0,2)]||FOUND_T.en,d=document.createElement('div'),q=document.createElement('p');
@@ -5909,6 +5929,7 @@ async function pollJob(j,tick){
   catch(e){if(e.status)throw e;continue}
   if(tick)tick(secs,s);
   if(s.state==='done'){end();window.lastCap=s.cap||'';return '/job/'+j+'/epub'}
+  if(s.state==='taken'&&location.pathname==='/onebook'){end();return '/job/'+j+'/epub'}  // a paid copy is kept 7 days
   if(s.state==='taken'){end();throw fail('taken','This book is done and was already downloaded, from the email link or another tab. Check your Downloads folder.')}
   if(s.state==='error'){end();throw fail(s.status,JSON.stringify({detail:s.detail}).slice(0,200))}
  }}
@@ -7188,15 +7209,22 @@ def onebook(request: Request):
     limit = onebook_pages(cid)
     paid = bool(limit)
     # ponytail: paid means the upload box right here, converted on the spot. email stays the fallback
+    prev = onebook_job(cid) if paid else {}
     if paid:
-        main = f"""<div class="card">
-<p><b>Payment confirmed.</b> Choose the PDF and it converts now, up to {limit:,} pages, scans included.</p>
-<input id="file" type="file" accept=".pdf">
-<button class="btn" id="go">Convert my book</button>
+        box = """<input id="file" type="file" accept=".pdf">
+<button class="btn" id="go">Convert my book</button>"""
+        top = (f"""<p><b>Payment confirmed.</b> Choose the PDF and it converts now, up to {limit:,} pages, scans included.</p>
+{box}
+<p id="msg"></p>""" if not prev else
+               f"""<p><b>{"Your book is ready." if prev["done"] else "Your book is converting."}</b> {html.escape(re.sub(r"[.]pdf$", "", prev["name"], flags=re.I))}</p>
 <p id="msg"></p>
-<p style="font-size:13px">One book per payment. Converting the same file again is free if you need to.
-Bookmark this page: it is the only link to your purchase, there is no account.
-A long scan takes a few minutes, keep this tab open.</p>
+<details style="margin:18px 0 14px"><summary style="cursor:pointer;font-size:14px">Convert the same PDF again</summary>
+<div style="margin-top:10px">{box}</div></details>""")
+        main = f"""<div class="card">
+{top}
+<p style="font-size:13px">A long scan takes a few minutes. You can close this page: we also email the finished book to the
+address you paid with, and this page shows it when you come back. Bookmark it, there is no account.
+One book per payment. Converting the same file again is free if you need to.</p>
 </div>
 <p>Something wrong with the result? Email <code>{SHELF_MAIL}</code> with the checkout ID
 <code>{html.escape(cid)}</code> and we will rerun it or refund you.</p>"""
@@ -7238,11 +7266,19 @@ if(go)go.onclick=async()=>{{
  go.disabled=true;msg.className='';msg.textContent='Converting... a long scan takes a few minutes.';
  const fd=new FormData();fd.append('f',f);
  try{{const u=await runJob('/convert?paid='+encodeURIComponent({json.dumps(cid)}),fd,{{'X-V':V}},
-   n=>{{if(n>=5)msg.textContent='Converting your book ('+clock(n)+'). Big books take a few minutes. You can close this tab: open this page again within 6 hours and it picks up here. If you bought your key, we also email the book to the address you paid with.'}});
+   n=>{{if(n>=5)msg.textContent='Converting your book ('+clock(n)+'). Big books take a few minutes. You can close this page: we also email the book to the address you paid with, and this page shows it when you come back.'}});
   await dlReady(u,(f.name||'book').replace(/\.pdf$/i,'')+'.epub');
   msg.className='ok';msg.textContent='Done. Your EPUB is ready.';try{{localStorage.removeItem('onebook')}}catch(e){{}}}}
  catch(e){{msg.className='err';msg.innerHTML=failHtml(e)}}
  go.disabled=false}};
+const PREV={json.dumps(prev).replace("<", chr(92) + "u003c")};
+if(PREV.job)(async()=>{{const nm=PREV.name.replace(/\.pdf$/i,'')+'.epub';ev('book_back',{{why:PREV.done?'done':'running'}});
+ try{{let u='/job/'+PREV.job+'/epub';
+  if(!PREV.done){{go.disabled=true;msg.textContent='Picking it up where you left it...';
+   u=await pollJob(PREV.job,n=>{{msg.textContent='Still converting ('+clock(n)+' since you opened this page). You can close it: we also email the book to the address you paid with.'}})}}
+  document.querySelector('.card b').textContent='Your book is ready.';await dlReady(u,nm);msg.className='ok';msg.textContent='Done. Your EPUB is ready.'}}
+ catch(e){{msg.className='err';msg.innerHTML=failHtml(e)}}
+ go.disabled=false}})();
 </script></body></html>""")
 
 
@@ -7572,7 +7608,7 @@ def privacy():
             "Page visits are also counted by Cloudflare Web Analytics, which uses no cookies and does not track you across sites. No accounts, no ad trackers, nothing resold.</p><p><a href='/'>back</a></p>")
 
 BEACONS = {"look_switch", "found_show", "found_via", "view", "multi_wall", "pick", "submit", "done", "fail", "pitch", "return", "sample", "lead", "faq", "again",
-           "want_view", "translate_click", "desktop_click", "audio_click", "want_email", "djvu_pick", "kindle_click", "nobuy", "bilingual_click", "articles_click", "koreader_click", "telegram_click", "phoneapp_click", "author_lead", "nav_cta", "holiday_view", "holiday_close", "preview_auto", "later_open", "desktop_yes", "desktop_no", "phonesheet_show", "phonesheet_pay", "phonesheet_later", "phonesheet_close", "dl_click", "hero_video_play"}  # ponytail: want_* = fake doors; kindle (11-16): DropKind sells send-to-Kindle, new-Kindle wave from 11-28
+           "want_view", "translate_click", "desktop_click", "audio_click", "want_email", "djvu_pick", "kindle_click", "nobuy", "bilingual_click", "articles_click", "koreader_click", "telegram_click", "phoneapp_click", "author_lead", "nav_cta", "holiday_view", "holiday_close", "preview_auto", "later_open", "desktop_yes", "desktop_no", "phonesheet_show", "phonesheet_pay", "phonesheet_later", "phonesheet_close", "dl_click", "book_back", "hero_video_play"}  # ponytail: want_* = fake doors; kindle (11-16): DropKind sells send-to-Kindle, new-Kindle wave from 11-28
 
 
 @app.get("/api/holiday")
@@ -11613,26 +11649,88 @@ def _keep_book(jid: str, data: bytes):
             (KEEP_DIR / f"{jid}.name").write_text((JOB_DIR / f"{jid}.name").read_text())
         except OSError:
             pass
+        cid = _read(JOB_DIR / f"{jid}.cid")
+        if cid:
+            (KEEP_DIR / f"{jid}.cid").write_text(cid)
     except OSError as e:
         print(f"keep: {e}", flush=True)
 
 
+def _read(p: Path) -> str:
+    try:
+        return p.read_text().strip()
+    except OSError:
+        return ""
+
+
+def _mailed_already(jid: str, cid: str) -> bool:
+    """This checkout's book went out by mail in the last hour (a reload can convert the same book twice)."""
+    for f in KEEP_DIR.glob("*.sent"):
+        if f.stem != jid and time.time() - f.stat().st_mtime < 3600 and _read(f) == cid:
+            return True
+    return False
+
+
 def _mail_link(jid: str, to: str, name: str):
-    """Mail the download link if the tab was closed: the epub is still here MAIL_AFTER seconds later."""
+    """Mail the finished book MAIL_AFTER seconds later: attached when it fits, and always with its link.
+    12-25 (a buyer, r/eink): they tapped Download on an iPhone, could not find the file, and the link mail was lost
+    too. A one-book buyer gets the mail even after a download in the tab; everybody else only if nobody took it."""
     time.sleep(MAIL_AFTER)
-    if not (JOB_DIR / f"{jid}.epub").exists() or (JOB_DIR / f"{jid}.got").exists():
-        return  # ponytail: downloaded in the tab already, no mail
     kept = (KEEP_DIR / f"{jid}.epub").exists()
-    body = (f"Your EPUB of {name} is ready:\n\nhttps://epub.ftak.net/job/{jid}/epub\n\n"
+    cid = _read(KEEP_DIR / f"{jid}.cid")
+    one = kept and bool(cid) and onebook_pages(cid) > 0
+    if one:
+        if _mailed_already(jid, cid):
+            return
+    elif not (JOB_DIR / f"{jid}.epub").exists() or (JOB_DIR / f"{jid}.got").exists():
+        return  # ponytail: downloaded in the tab already, no mail
+    src = (KEEP_DIR if kept else JOB_DIR) / f"{jid}.epub"
+    try:
+        data = src.read_bytes() if src.stat().st_size <= MAIL_ATTACH_MAX else b""
+    except OSError:
+        data = b""
+    title = re.sub(r"\.pdf$", "", name, flags=re.I)
+    body = ((f"Your EPUB of {name} is attached to this mail.\n\nYou can also download it here:\n" if data else
+             f"Your EPUB of {name} is ready:\n\n") + f"https://epub.ftak.net/job/{jid}/epub\n\n"
             + (f"The link works for {KEEP_DAYS} days, as often as you like. " if kept else
                "The link works once and for about an hour after the conversion finished, then the file is deleted. "
                "If it has expired, upload the PDF again.")
             + "\n\nIf anything looks wrong, reply with a screenshot of that page and I will fix it and send you a new copy.\n\nKrishav, ftak EPUB")
-    ok, err = _send_mail(to, f"Your EPUB is ready: {name}", body)
+    subject = f"Your EPUB is ready: {name}"
+    if data:
+        ok, err = _send_mail(to, subject, body, attach=(re.sub(r'[\\/:*?"<>|\r\n]', " ", title)[:120] + ".epub", data))
+        if not ok:  # the attachment was refused: the link alone still gets them the book
+            ok, err = _send_mail(to, subject, body.replace(" is attached to this mail.\n\nYou can also download it here:\n", " is ready:\n\n"))
+            data = b""
+    else:
+        ok, err = _send_mail(to, subject, body)
     if ok:
-        event("link_mailed", None, job=jid[:6], sender=ok)
+        event("link_mailed", None, job=jid[:6], sender=ok, attached=bool(data))
+        if one:
+            (KEEP_DIR / f"{jid}.sent").write_text(cid)
     else:
         event("link_mail_failed", None, job=jid[:6], err=err)
+
+
+def onebook_job(cid: str) -> dict:
+    """The book this checkout already has: {"job", "name", "done"}, or {}. A reload of the paid page used to show
+    an empty upload box, so a buyer sent the same book three times (12-25)."""
+    def named(d, jid):
+        return _read(d / f"{jid}.name") or "book.pdf"
+    try:
+        done = [f for f in KEEP_DIR.glob("*.cid") if _read(f) == cid and f.with_suffix(".epub").exists()]
+        if done:
+            jid = max(done, key=lambda f: f.stat().st_mtime).stem
+            return {"job": jid, "name": named(KEEP_DIR, jid), "done": True}
+        for f in sorted(JOB_DIR.glob("*.cid"), key=lambda f: f.stat().st_mtime, reverse=True):
+            if _read(f) != cid:
+                continue
+            s = json.loads(_read(f.with_suffix(".json")) or "{}")
+            if s.get("state") in ("queued", "running") and _proc_alive(s.get("proc") or ""):
+                return {"job": f.stem, "name": named(JOB_DIR, f.stem), "done": False}
+    except (OSError, ValueError):
+        pass
+    return {}
 
 
 def _job_mail_to(jid: str, email: str = "", cid: str = "") -> str:
@@ -11770,7 +11868,7 @@ def _job_run(jid: str, work, email: str = "", name: str = "book", cid: str = "")
         if paid:
             _keep_book(jid, resp.body)
         # ponytail (12-12): paid books always go by mail too (the buyer's Polar email), so "you can close this
-        # tab" is true; _mail_link still skips the mail when the tab already downloaded it
+        # tab" is true; a pass key's book is still not mailed when the tab already downloaded it
         to = _job_mail_to(jid, email, cid)
         if RESEND_KEY and to:
             threading.Thread(target=_mail_link, args=(jid, to, name), daemon=True).start()
