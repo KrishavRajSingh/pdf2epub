@@ -6168,10 +6168,9 @@ __ALT__
     <button class="ghost-btn" id="sample">Try it with a sample PDF</button>
     <div id="msg"></div>
     <div id="next" hidden>
-      <p class="next-q">Seven things I might build next. Want one?</p>
+      <p class="next-q">Six things I might build next. Want one?</p>
       <button class="ghost-btn" data-want="kindle">Send it to my Kindle by email, no cable</button>
       <button class="ghost-btn" data-want="translate">Translate this book into another language</button>
-      <button class="ghost-btn" data-want="flashcards">Flashcards from this book: an Anki deck, chapter by chapter</button>
       <button class="ghost-btn" data-want="articles">Web articles and newsletters: the ones you save, as one EPUB every week</button>
       <button class="ghost-btn" data-want="desktop">Mac app: converts offline, no page limit</button>
       <button class="ghost-btn" data-want="audio">Listen to this book: audiobook with a voice per character</button>
@@ -6179,9 +6178,6 @@ __ALT__
       <div id="deskq" hidden><p class="next-q">It is not built yet. Would you pay $9 once for it?</p>
         <button type="button" class="ghost-btn" data-desk="yes">Yes, $9 once is fine</button>
         <button type="button" class="ghost-btn" data-desk="no">No, not for me</button></div>
-      <div id="cardq" hidden><p class="next-q">It is not built yet. Would you pay $5 per book for it?</p>
-        <button type="button" class="ghost-btn" data-card="yes">Yes, $5 per book is fine</button>
-        <button type="button" class="ghost-btn" data-card="no">No, not for me</button></div>
       <p class="next-q" id="deskno" hidden>Thanks, that helps me decide.</p>
       <form id="wantf" hidden>
         <p class="next-q">Not built yet. Leave your email and you will hear first if it ships.</p>
@@ -6654,19 +6650,14 @@ let WANT='';const nx=document.getElementById('next'),wf=document.getElementById(
 function showNext(){if(nx&&nx.hidden){nx.hidden=false;ev('want_view')}}
 nx&&nx.querySelectorAll('[data-want]').forEach(b=>b.onclick=()=>{
  WANT=b.dataset.want;nx.querySelectorAll('[data-want]').forEach(x=>x.classList.toggle('on',x===b));
- ev(WANT+'_click');const dq=document.getElementById('deskq'),cq=document.getElementById('cardq');dq.hidden=cq.hidden=true;document.getElementById('deskno').hidden=true;document.getElementById('wantok').hidden=true;
+ ev(WANT+'_click');const dq=document.getElementById('deskq');dq.hidden=true;document.getElementById('deskno').hidden=true;document.getElementById('wantok').hidden=true;
  if(WANT==='translate'){wf.hidden=true;trShow();return}
  document.getElementById('trp').hidden=true;
  // 12-18: clicks and emails are interest, not money. Ask for the $9 first; a buyer with a key is not asked
  if(WANT==='desktop'&&!K){wf.hidden=true;dq.hidden=false;return}
- // 12-25: flashcards are per book and no pass would cover them, so everyone is asked the price
- if(WANT==='flashcards'){wf.hidden=true;cq.hidden=false;return}
  wf.hidden=false;document.getElementById('wante').focus()});
 nx&&nx.querySelectorAll('[data-desk]').forEach(b=>b.onclick=()=>{const y=b.dataset.desk==='yes';
  ev('desktop_'+b.dataset.desk);document.getElementById('deskq').hidden=true;
- if(y){wf.hidden=false;document.getElementById('wante').focus()}else document.getElementById('deskno').hidden=false});
-nx&&nx.querySelectorAll('[data-card]').forEach(b=>b.onclick=()=>{const y=b.dataset.card==='yes';
- ev('flashcards_'+b.dataset.card);document.getElementById('cardq').hidden=true;
  if(y){wf.hidden=false;document.getElementById('wante').focus()}else document.getElementById('deskno').hidden=false});
 // 12-16 (Esteban, Holiday pass): translation is built. The page sends the EPUB it just made; $5 a book,
 // a pass key's first book free. Back from checkout (?trpaid=) the held book starts by itself
@@ -7579,7 +7570,7 @@ def privacy():
             "Page visits are also counted by Cloudflare Web Analytics, which uses no cookies and does not track you across sites. No accounts, no ad trackers, nothing resold.</p><p><a href='/'>back</a></p>")
 
 BEACONS = {"look_switch", "found_show", "found_via", "view", "multi_wall", "pick", "submit", "done", "fail", "pitch", "return", "sample", "lead", "faq", "again",
-           "want_view", "translate_click", "desktop_click", "audio_click", "want_email", "djvu_pick", "kindle_click", "nobuy", "bilingual_click", "articles_click", "koreader_click", "telegram_click", "phoneapp_click", "author_lead", "nav_cta", "holiday_view", "holiday_close", "preview_auto", "later_open", "desktop_yes", "desktop_no", "flashcards_click", "flashcards_yes", "flashcards_no", "phonesheet_show", "phonesheet_pay", "phonesheet_later", "phonesheet_close", "dl_click", "hero_video_play"}  # ponytail: want_* = fake doors; kindle (11-16): DropKind sells send-to-Kindle, new-Kindle wave from 11-28
+           "want_view", "translate_click", "desktop_click", "audio_click", "want_email", "djvu_pick", "kindle_click", "nobuy", "bilingual_click", "articles_click", "koreader_click", "telegram_click", "phoneapp_click", "author_lead", "nav_cta", "holiday_view", "holiday_close", "preview_auto", "later_open", "desktop_yes", "desktop_no", "phonesheet_show", "phonesheet_pay", "phonesheet_later", "phonesheet_close", "dl_click", "hero_video_play"}  # ponytail: want_* = fake doors; kindle (11-16): DropKind sells send-to-Kindle, new-Kindle wave from 11-28
 
 
 @app.get("/api/holiday")
@@ -7812,7 +7803,7 @@ def stats(response: Response):
             d = by_cc.setdefault(kind, {})
             d[r["cc"]] = d.get(r["cc"], 0) + 1
     suspect = {}  # books whose structure looks broken (_suspect), by reason
-    wants = {"want_view": 0, "translate_click": 0, "desktop_click": 0, "audio_click": 0, "want_email": 0, "djvu_pick": 0, "kindle_click": 0, "bilingual_click": 0, "articles_click": 0, "koreader_click": 0, "telegram_click": 0, "phoneapp_click": 0, "flashcards_click": 0, "flashcards_yes": 0, "flashcards_no": 0}
+    wants = {"want_view": 0, "translate_click": 0, "desktop_click": 0, "audio_click": 0, "want_email": 0, "djvu_pick": 0, "kindle_click": 0, "bilingual_click": 0, "articles_click": 0, "koreader_click": 0, "telegram_click": 0, "phoneapp_click": 0}
     try:
         for line in LOG.read_text().splitlines():
             try:
