@@ -5767,7 +5767,9 @@ def build_epub(chapters, title: str, author: str, lang: str = "en", cover: bytes
                         h = dm.group(1) + f'<span class="dc">{dm.group(2)}</span>' + h[dm.end():]
                         parts.append(f'<p class="dc">{h}</p>')
                         continue
-                parts.append(f"<p{note_attrs(i, j)}>{h}</p>")
+                # a stanza: its lines as printed, set apart from the next one
+                vs = ' style="text-indent:0;text-align:left;margin:.9em 0"' if isinstance(t, str) and VERSE_BREAK in t else ""
+                parts.append(f"<p{note_attrs(i, j)}{vs}>{h}</p>")
         notes = [(j, t) for j, (k, t) in enumerate(ch) if k == "fn"]
         if notes:
             # ponytail: notes stay out of the prose and keep their page order, tappable both ways (12-17)
@@ -9941,6 +9943,11 @@ def _blocks(doc):
             doc._word_pics = word_pics
         except AttributeError:
             pass
+    poems = {} if ocr else verse_.plan(doc, body)
+    try:
+        doc._verse_top = poems.get("top", 0)
+    except AttributeError:
+        pass
     for i, page in enumerate(doc):
         if i <= skip or i in toc_pages:
             continue
@@ -9981,6 +9988,8 @@ def _blocks(doc):
         open_table = next((t for t in grids[::-1] if t.last), None)
         if grids:
             raw = tables_.take_lines(raw, grids)
+        if i in poems.get("pages", ()):
+            raw = verse_.merge(raw, body, poems)
         eq_rects = [] if not texty or page.rotation else [e[0] for e in _equations(raw, page.rect.height)]
         tables = _table_rects(page, raw, body, eq_rects) if texty and not page.rotation else []
         frs = [fr for fr in _figure_rects(page, raw, body, small=texty) if not any(t.contains(fr) for t in tables)]
@@ -10036,6 +10045,9 @@ def _blocks(doc):
                        for f in figs):
                     continue  # labels and caption are baked into the figure or its figcaption
             if b.get("type") != 0:
+                continue
+            if "verse" in b:
+                yield i, b["bbox"][1], round(b["size"], 1), b["verse"]
                 continue
             rows = _ocr_rows(b) if ocr else []
             cap = caps.get(bi, "") if ocr and rows else ""
@@ -10697,6 +10709,8 @@ def _structure(blocks, doc):
     # so no text repeats enough. The place repeats: a short body-size line at one height above where
     # the text starts, on a third of the pages, is the running head. It split paragraphs at page ends.
     body_top = sorted(page_top.values())[(len(page_top) - 1) // 2] if page_top else 0
+    if vt := getattr(doc, "_verse_top", 0):  # (12-25) verse has few lines of 40 letters: a poem's last line, alone
+        body_top = min(body_top, vt)          # at the top of the next page, passed for a running head
     head_rows = {}
     for p, y, sz, t in blocks:
         if sz > 0 and isinstance(t, str) and y < min(ph * 0.12, body_top - 4) and len(t) < 90 and sz < h2_cut:
@@ -12073,6 +12087,7 @@ import translate  # noqa: E402  ponytail: ftak.net/translate-pdf backend, kept o
 app.include_router(translate.router)
 import notelinks  # noqa: E402  ponytail (12-17): tappable footnotes and endnotes
 import comics  # noqa: E402  (12-24) comics keep their pages as pictures
+import verse as verse_  # noqa: E402  ponytail (12-25): poetry books keep their lines and indents
 import tables as tables_  # noqa: E402  ponytail (12-17): captioned tables as tables
 import pagelist
 import pagelook  # noqa: E402  ponytail (12-18): the printed page numbers
