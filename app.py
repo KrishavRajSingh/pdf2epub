@@ -45,7 +45,7 @@ FAQ = {"en": [
      "No. We don't keep your PDF, and the finished EPUB is deleted ten minutes after you download it, so a second tap still works (or after an hour if you never do). A paid book's EPUB stays for 7 days so you can download it again. To read a scan, its pages are sent to Google's OCR, and hard pages can also go to an AI model. The same goes for a word that a PDF stores as a picture. There is no account."),
     ("My PDF is a scanned book. Does that work?",
      "Yes. Scanned pages are read with OCR (English, Portuguese, Spanish, Hindi, Telugu and Arabic), then split into chapters and paragraphs like any other PDF. "
-     "Scans up to __FREEOCR__ pages are free. A longer scan is $5 once for the whole book, full refund if you are not happy."),
+     "Scans up to __FREEOCR__ pages are free. A longer scan is $1, $3 or $5 once for the whole book, full refund if you are not happy."),
     ("What happens to footnotes and maps?",
      "Footnotes move to the end of their chapter, under Notes. Maps, figures and pages that are mostly a picture "
      "come through as images."),
@@ -53,7 +53,7 @@ FAQ = {"en": [
      "No. Store books are locked with DRM and are not PDFs. It converts PDFs you can open yourself."),
     ("Is there a page limit?",
      "Text PDFs convert free up to 2,000 pages, so almost any book goes through whole. Scans are free for the "
-     "first __FREEOCR__ pages; the whole scan is $5 once, up to 2,000 pages, with a full refund if you are not happy. "
+     "first __FREEOCR__ pages; the whole scan is $1, $3 or $5 once, up to 2,000 pages, with a full refund if you are not happy. "
      "Anything bigger: email us and we raise the limit for your book."),
     ("What if the paid conversion is not good enough?",
      "Email me within 30 days and I refund the full amount, no questions asked."),
@@ -1802,8 +1802,9 @@ def throttle(request: Request, limit: int = 30, window: int = 60, day_limit: int
 def err_page(msg: str, code: int):
     # ponytail: the cap rejections are where the paid tier gets pitched, so keep the checkout links
     return HTMLResponse(f"<h1>{code}</h1><p>{html.escape(msg)}</p>"
-        "<p>Too big for the free converter? <b>One book:</b> $5 once, then come back and it converts "
-        "on the spot, up to 2,000 pages: <a href='/go/onebook?why=errpage'>one book - $5</a>. "
+        "<p>Too big for the free converter? <b>One book:</b> pay once, then come back and it converts "
+        "on the spot: <a href='/go/short?why=errpage'>up to 400 pages - $3</a> or "
+        "<a href='/go/onebook?why=errpage'>up to 2,000 pages - $5</a>. "
         "<b>A whole shelf:</b> <b>Shelf</b> is $10/month, no monthly limit, any number of books "
         "up to 2,000 pages each: <a href='/go/shelf?why=errpage'>subscribe</a>, or "
         "<a href='/go/batch?why=errpage'>$10 once for 30 days</a>. "
@@ -6281,6 +6282,7 @@ new IntersectionObserver(e=>{seen=e[e.length-1].isIntersecting;
     <span class="here">It is the converter above</span></div>
   <div class="price"><h3>One book</h3><div class="amt">$3 or $5 once</div>
     <p>$3 up to 400 pages, $5 up to 2,000 pages, scans included. Pay, come back to an upload box, convert on the spot.</p>
+    <a href="/go/short?why=landing" data-go style="margin-bottom:8px">One book up to 400 pages - $3</a>
     <a href="/go/onebook?why=landing" data-go>One book up to 2,000 pages - $5</a></div>
   <div class="price"><h3>Shelf</h3><div class="amt">$10 a month</div>
     <p>No monthly limit. Any number of books, each up to 2,000 pages, scans included.</p>
@@ -7396,9 +7398,9 @@ the converter link, like <code>epub.ftak.net/?k=YOURKEY</code>, and your uploads
 limits. No account, no password, nothing to set up.</p>
 <div class="card">
 <p><b>One big book, not a shelf?</b></p>
-<p>Pay $5 once. You come straight back to an upload box and the book converts on the spot. Up to
-2,000 pages. Scans get OCR.</p>
-<a class="btn" href="/go/onebook?why=shelfpage" data-go>One book - $5</a>
+<p>Pay once. You come straight back to an upload box and the book converts on the spot. Scans get OCR.</p>
+<a class="btn" href="/go/short?why=shelfpage" data-go>Up to 400 pages - $3</a>
+<a class="btn" href="/go/onebook?why=shelfpage" data-go>Up to 2,000 pages - $5</a>
 <p style="margin:12px 0 0;font-size:14px">Not happy with the book? Full refund within 30 days, no questions asked.</p>
 </div>
 <p>Over 2,000 pages?
@@ -7481,7 +7483,7 @@ def llms_txt():
 
 - Free: one PDF at a time, any length up to 2,000 pages and 1GB. Scanned books: the first {FREE_OCR_PAGES} pages get OCR free.
 - Scanned book languages: English, Portuguese, Spanish, Hindi, Telugu and Arabic (right to left). Text PDFs work in any language.
-- One book: $5 once, up to 2,000 pages, scans included: https://epub.ftak.net/shelf
+- One book, scans included: $3 once up to 400 pages, $5 once up to 2,000 pages; $1 for a scan that already has a text layer: https://epub.ftak.net/shelf
 - Shelf: $10 a month, no monthly limit, any number of books up to 2,000 pages each, scans included: https://epub.ftak.net/shelf
 - Batch pass: $10 once, the Shelf limits for 30 days, no renewal: https://epub.ftak.net/shelf
 
