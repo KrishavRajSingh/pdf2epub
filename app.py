@@ -7593,6 +7593,37 @@ def demo_file(request: Request):
                         headers={"Cache-Control": "public, max-age=86400"})
 
 
+STUDY_PRODUCT = "b2614c76-25ce-4d9d-9cae-846bb42a2043"  # ftak.net/study pass, same polar account
+STUDY_DAYS = 123  # 4 months, like the emailed key
+
+
+@app.get("/api/study-order")
+def study_order(checkout_id: str = ""):
+    """ftak.net asks here whether a study pass was paid for: this server holds the polar token.
+
+    Says only paid + until, never who. 503 when polar is silent, so a buyer is never told "not paid".
+    """
+    head = {"Cache-Control": "no-store"}
+    if not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", checkout_id):
+        return JSONResponse({"paid": False}, headers=head)
+    if not POLAR_TOKEN:
+        return JSONResponse({"error": "no answer"}, status_code=503, headers=head)
+    req = urllib.request.Request(POLAR_ORDERS + "?limit=1&checkout_id=" + checkout_id,
+                                 headers={"Authorization": "Bearer " + POLAR_TOKEN,
+                                          "User-Agent": "pdf2epub/1.0", "Polar-Version": POLAR_VERSION})
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            items = json.load(r)["items"]
+        o = items[0] if items else {}
+        # a refunded order has status "refunded", so its pass ends
+        if o.get("status") != "paid" or o.get("product_id") != STUDY_PRODUCT:
+            return JSONResponse({"paid": False}, headers=head)
+        until = datetime.fromisoformat(o["created_at"].replace("Z", "+00:00")) + timedelta(days=STUDY_DAYS)
+    except Exception:
+        return JSONResponse({"error": "no answer"}, status_code=503, headers=head)
+    return JSONResponse({"paid": until > datetime.now(timezone.utc), "until": until.isoformat()}, headers=head)
+
+
 @app.get("/healthz")
 @app.get("/health")
 def healthz():
