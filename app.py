@@ -1371,6 +1371,8 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid:
                 ai_used.discard(i)
                 redo.append(i)
                 text = (_drive_page(win[i][0], lang) if DRIVE_REFRESH else None) if layer_n.get(i, 0) >= 40 else ""
+            if text:
+                text = layerfill.glue_cap(text)  # before the lone "T" of "The" is dropped as scan junk
             if text and has_layer and i not in ai_used:
                 try:
                     text = _drop_strip_lines(text, doc[i])
@@ -1399,6 +1401,16 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid:
         sharp = sharp_pages(doc, pages, confs, lang, key, read, img=lambda i: _blank_pics(
             doc[i], _facing_pen(doc[i], colour), pics[i]) if pics and i in pics else _facing_pen(doc[i], colour),
             italics=italics)
+    for i in sorted(drove):
+        # (Linda 12-25) lines the reader skipped beside a big first letter, and breaks it ran together
+        try:
+            raw = pages[i][0]
+            text, opening = layerfill.open_cap(doc[i], layerfill.repair(doc[i], raw), _drop_cap, raw)
+            if opening:
+                _dc_note(opening)
+            pages[i] = (text, pages[i][1])
+        except Exception as e:
+            print(f"layerfill: {type(e).__name__}: {str(e)[:80]}", flush=True)
     for i in range(len(pages) - 1):
         try:
             pages[i] = (_page_end_hyphen(doc[i], pages[i][0], pages[i + 1][0]), pages[i][1])
@@ -12091,6 +12103,7 @@ import verse as verse_  # noqa: E402  ponytail (12-25): poetry books keep their 
 import tables as tables_  # noqa: E402  ponytail (12-17): captioned tables as tables
 import pagelist
 import pagelook  # noqa: E402  ponytail (12-18): the printed page numbers
+import layerfill
 import ligfix  # noqa: E402  ponytail (12-17): ligatures the text layer cuts to their first letter
 import book_translate  # noqa: E402  ponytail (12-16): "Translate this book" after a conversion
 app.include_router(book_translate.router)
