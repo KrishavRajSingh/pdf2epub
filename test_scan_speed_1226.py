@@ -11,7 +11,7 @@ doc = pymupdf.open()
 for k in range(40):
     p = doc.new_page()
     p.insert_text((72, 90), f"Page number {k} has a few plain words on it for the reader to find.")
-live, most, lock = 0, 0, threading.Lock()
+live, most, lock, full = 0, 0, threading.Lock(), threading.Event()
 
 
 def slow(img, lang):
@@ -19,16 +19,16 @@ def slow(img, lang):
     with lock:
         live += 1
         most = max(most, live)
-    time.sleep(0.4)
+        if live >= 12:
+            full.set()
+    full.wait(30)  # nobody answers until 12 pages are being read together, however slow this computer is
     with lock:
         live -= 1
     return "read %d" % len(img)
 
 
-t = time.time()
 pages = app.layer_scan_pages(doc, "en", drive=slow)
 assert len(pages) == 40 and most >= 12, most
-assert time.time() - t < 40 * 0.4 / 3, time.time() - t
 
 # pages come back in their own order, whichever finishes first
 order = iter(range(40))
