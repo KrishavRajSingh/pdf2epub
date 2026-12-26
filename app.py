@@ -6014,16 +6014,11 @@ PAGE_CSS = """
 .hol p{margin:0}.hol a{color:#ffd98a;font-weight:600}
 .holtag{display:inline-block;background:#b8322a;color:#fff;border-radius:99px;padding:1px 9px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;margin-right:6px;vertical-align:2px}
 .hol #holx{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:0;color:#f3efe4;font-size:22px;line-height:1;cursor:pointer;padding:6px}
-.laterslot .lateropen{background:none;border:0;padding:8px 0;font:inherit;font-size:14px;color:inherit;text-decoration:underline;cursor:pointer;text-align:inherit}
-.laterform{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 2px;max-width:380px}
-.laterform input{flex:1;min-width:170px;background:#fff;color:#1b1916;border:1px solid #d3ccbe;border-radius:4px;padding:10px 12px;font:inherit;font-size:16px}
-.laterform button{background:#6b4ce6;color:#fff;border:0;border-radius:4px;padding:10px 16px;font:inherit;font-weight:650;cursor:pointer}
-.hol .laterform{margin:6px auto 2px}.laternote{font-size:14px;margin:4px 0 0}
 .psheet{position:fixed;inset:0;z-index:60;background:rgba(27,25,22,.45);display:flex;align-items:flex-end}
 .psheet>div{background:#fffdf8;color:#1b1916;width:100%;border-radius:14px 14px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom));box-shadow:0 -6px 24px rgba(0,0,0,.18)}
 .psheet h3{margin:0 0 6px;font-size:19px;line-height:1.3}.psheet p{margin:0 0 14px;font-size:15px;color:#5b564d}
 .psheet .pspay{display:block;text-align:center;background:#6b4ce6;color:#fff;border-radius:6px;padding:14px;font-weight:650;font-size:17px;text-decoration:none}
-.psheet .laterslot{text-align:center;margin-top:6px}.psheet .psx{display:block;margin:4px auto 0;background:none;border:0;color:#5b564d;font:inherit;font-size:14px;padding:8px;cursor:pointer}
+.psheet .psx{display:block;margin:4px auto 0;background:none;border:0;color:#5b564d;font:inherit;font-size:14px;padding:8px;cursor:pointer}
 .snow{position:fixed;inset:0;pointer-events:none;z-index:50;overflow:hidden}
 .snow i{position:absolute;top:-12px;border-radius:50%;background:#c9d3df;opacity:.85;animation:fall linear infinite}
 @keyframes fall{to{transform:translate3d(var(--dx),105vh,0)}}
@@ -6215,7 +6210,7 @@ __ALT__
 <script type="application/ld+json">__FAQLD__</script>
 <script type="application/ld+json">__APPLD__</script>
 <style>__CSS__</style>__CFB__</head><body>
-<aside class="hol" id="hol" hidden><p><span class="holtag">Christmas</span> <span id="holmsg">12 months of Shelf, paid once.</span> <a href="/go/holiday?why=banner">Get the pass</a></p><div class="laterslot" data-later="holiday"></div><button type="button" id="holx" aria-label="Close">&times;</button></aside>
+<aside class="hol" id="hol" hidden><p><span class="holtag">Christmas</span> <span id="holmsg">12 months of Shelf, paid once.</span> <a href="/go/holiday?why=banner">Get the pass</a></p><button type="button" id="holx" aria-label="Close">&times;</button></aside>
 <div class="wrap">
 <header class="top">
   <a class="mark" href="#top"><span class="dot"></span>ftak EPUB</a>
@@ -6371,7 +6366,6 @@ new IntersectionObserver(e=>{seen=e[e.length-1].isIntersecting;
     <p>No monthly limit. Any number of books, each up to 2,000 pages, scans included.</p>
     <p>Or $10 once for 30 days, no renewal.</p>
     <p id="holline" hidden><b>Christmas:</b> <span id="holline2">12 months, paid once.</span> <a href="/go/holiday?why=prices">Get the pass</a></p>
-    <div class="laterslot" id="holslot" data-later="holiday" hidden></div>
     <a href="/shelf">See Shelf</a></div>
 </div>
 <p class="refund" style="font-size:14px;color:#5b564d;margin-top:10px">Not happy with the book? Full refund within 30 days, no questions asked.</p>
@@ -6486,24 +6480,7 @@ const BIG=BTN+';font-size:17px;padding:14px 22px';
 function holLine(why){const h=window._hol;return h&&h.on
  ?'<a style="display:inline-block;margin-top:12px;font-size:15px" href="/go/holiday?why='+why+'&v='+V+'">or every book for a year - $'+h.price+' (Christmas)</a>'
  :'<a style="display:inline-block;margin-top:12px;font-size:15px" href="/go/shelf?why='+why+'&v='+V+'">or every book - $10/month</a>'}
-// 12-17 (P-phone-later): on a phone, under each buy link: mail me the checkout link for the computer.
-// Desktop shows nothing. The checkout link stays first
 const PHONE=/iPhone|iPod|Android.*Mobile|Mobile.*Android/i.test(navigator.userAgent)&&!K;
-function laterBtn(){return '<button type="button" class="lateropen">On your phone? Email me this link for later</button>'}
-function laterBox(o){return PHONE?'<div class="laterslot" data-later="'+o+'">'+laterBtn()+'</div>':''}
-if(PHONE)document.querySelectorAll('.laterslot').forEach(d=>d.innerHTML=laterBtn());
-document.addEventListener('click',e=>{const b=e.target;if(!b.classList||!b.classList.contains('lateropen'))return;
- const d=b.closest('.laterslot');ev('later_open',{why:d.dataset.later});
- d.innerHTML='<form class="laterform" novalidate><input type="email" autocomplete="email" aria-label="Email" placeholder="you@email.com"><button type="submit">Send it</button></form><p class="laternote" role="status" hidden></p>';
- d.querySelector('input').focus()});
-document.addEventListener('submit',async e=>{const f=e.target;if(!f.classList.contains('laterform'))return;e.preventDefault();
- const d=f.closest('.laterslot'),i=f.querySelector('input'),b=f.querySelector('button'),n=d.querySelector('.laternote');
- if(!i.value.trim()){i.focus();return}
- b.disabled=true;const fd=new FormData();fd.append('email',i.value);fd.append('offer',d.dataset.later);let ok=false;
- try{ok=(await fetch('/sendlater'+location.search,{method:'POST',body:fd,headers:{'X-V':V}})).ok}catch(x){}
- n.hidden=false;b.disabled=false;
- if(ok){f.remove();n.textContent='Sent. Open the email on the computer that has your PDF.';if(d.closest('.psheet'))ev('phonesheet_later',{why:d.dataset.later})}
- else n.textContent='That did not work. Check the address and try again.'});
 // 12-19 (P-phone-checkout-12-20): phones paid 1 of 25 checkout clicks, computers 9 of 37. On a phone Polar folds
 // what you buy behind "Order summary", so the first screen is just a card form. Say it on our page first.
 const SHEET={holiday:'Every book for 12 months, scans included. Paid once, the key comes by email.',
@@ -6518,7 +6495,6 @@ document.addEventListener('click',e=>{if(!PHONE||e.defaultPrevented||e.button)re
  x.className='psheet';x.setAttribute('role','dialog');x.setAttribute('aria-modal','true');
  x.innerHTML='<div><h3>'+SHEET[o]+'</h3><p>'+(pr?pr+'. ':'')+'You pay by card on Polar, our checkout. It takes about a minute.</p>'
   +'<a class="pspay" href="'+a.href.replace(/"/g,'&quot;')+'">Pay now</a>'
-  +'<div class="laterslot" data-later="'+o+'">'+laterBtn().replace('On your phone? Email me this link for later','Or email me this link for my computer')+'</div>'
   +'<button type="button" class="psx">Not now</button></div>';
  document.body.appendChild(x);ev('phonesheet_show',{why:o});
  x.addEventListener('click',f=>{if(f.target===x||f.target.classList.contains('psx')){x.remove();ev('phonesheet_close',{why:o})}
@@ -6528,24 +6504,24 @@ function wallHead(t){return '<div style="font-size:15px;color:#5b564d;margin-bot
 function pitchPages(n){multi();const s=short(n),w=window.previewDone?'pages-seen':'pages';
  return seen()+wallHead((n||'Over 2,000')+' pages · the free converter stops at 2,000')
  +'<a style="'+BIG+'" href="'+(s?buy3(w):buy(w))+'">Get the full book - $'+(s?3:5)+'</a><br>'
- +holLine('pages')+laterBox(s?'short':'onebook')+refundNote()+nobuy()}
+ +holLine('pages')+refundNote()+nobuy()}
 // 12-24 (P-wall-repeat): 11 readers hit the limit on 2+ books in 14 days, 3 paid, and both who paid after a 2nd
 // book took the pass. From the 2nd scan on, while the pass is on sale, it is the big button and this book the small link
 function passFirst(k,n,one,price){const h=window._hol;if(k<2||!h||!h.on||n>2000)return '';
  return '<div style="margin-bottom:12px">'+'That is '+k+' books over the free limit. One pass covers them all, and every other book for a year.'+'</div>'
  +'<a style="'+BIG+'" href="/go/holiday?why=multi&v='+V+'">Every book for a year - $'+h.price+'</a><br>'
- +'<a style="display:inline-block;margin-top:12px;font-size:15px" href="'+one+'">or just this book - $'+price+'</a>'+laterBox('holiday')}
+ +'<a style="display:inline-block;margin-top:12px;font-size:15px" href="'+one+'">or just this book - $'+price+'</a>'}
 // 11-25 test b: a scan that already has a text layer gets the whole book for $1 (rival ~$0.35)
 function pitchLayer(n){const k=multi();
  return seen()+wallHead('Scanned book, '+(n||'many')+' pages · free reads the first __FREEOCR__')
  +(passFirst(k,n,'/go/layer?why=multi-one&v='+V,1)
  ||'<a style="'+BIG+'" href="/go/layer?why='+(window.previewDone?'layer-seen':'layer')+'&v='+V+'">Get the full book - $1</a><br>'
- +holLine('layer')+laterBox('layer'))+refundNote()+nobuy()}
+ +holLine('layer'))+refundNote()+nobuy()}
 function pitchOcr(n){const k=multi(),s=short(n),w=window.previewDone?'ocr-seen':'ocr';
  return seen()+wallHead('Scanned book, '+(n||'many')+(window.isComic?' pages · free reads the first __FREEOCR__':' pages · free OCR covers __FREEOCR__'))
  +(passFirst(k,n,s?buy3('multi-one'):buy('multi-one'),s?3:5)
  ||'<a style="'+BIG+'" href="'+(s?buy3(w):buy(w))+'">Get the full book - $'+(s?3:5)+'</a><br>'
- +holLine('ocr')+laterBox(s?'short':'onebook'))+refundNote(window.isComic?'':' Hard-to-read pages are listed at the end of your book.')+nobuy()}
+ +holLine('ocr'))+refundNote(window.isComic?'':' Hard-to-read pages are listed at the end of your book.')+nobuy()}
 document.addEventListener('click',async(e)=>{
  if(e.target.dataset&&e.target.dataset.look){const f=fi.files[0];ev('look_switch',{why:e.target.dataset.look});
   if(f)lookSet(f,e.target.dataset.look);convert(false);return}
@@ -6801,7 +6777,7 @@ document.getElementById('again').onclick=()=>{ev('again');drop.scrollIntoView({b
   document.getElementById('holmsg').innerHTML='12 months of Shelf for <b>$'+h.price+'</b>, paid once (Shelf is $10 a month).'+step+' Until 2 January.';
   document.getElementById('holline2').innerHTML='12 months for $'+h.price+' once.'+(h.left==null?'':' '+h.left+' left at this price, then $'+h.next+'.');
   document.querySelectorAll('a[href^="/go/holiday"]').forEach(a=>a.href+='&v='+V);
-  const l=document.getElementById('holline'),b=document.getElementById('hol');if(l){l.hidden=false;document.getElementById('holslot').hidden=!PHONE}
+  const l=document.getElementById('holline'),b=document.getElementById('hol');if(l){l.hidden=false}
   let closed=false;try{closed=localStorage.getItem('holx')==='1'}catch(e){}
   if(!b||closed)return;b.hidden=false;ev('holiday_view');snow();
   document.getElementById('holx').onclick=()=>{b.hidden=true;const s=document.querySelector('.snow');if(s)s.remove();
@@ -7359,50 +7335,6 @@ async def lead(request: Request, email: str = Form(""), pages: int = Form(0), re
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
 
-# ponytail (12-17, P-phone-later): 12-08..12-15 phones made 17 Holiday checkout clicks and 1 sale, desktops 14
-# and 4-5. The book and the card are on the computer, so a phone reader can mail the checkout link there.
-# The mail holds only our own words and links, and the caps keep it from being aimed at strangers.
-LATER = {"holiday": "Christmas pass: every book for 12 months, scans included, paid once",
-         "shelf": "Shelf: any number of books, scans included, monthly",
-         "onebook": "Your whole book, up to 2,000 pages, scans included, paid once",
-         "short": "Your whole book, up to 400 pages, scans included, paid once",
-         "layer": "Your whole scanned book, paid once"}
-_LATER: Counter = Counter()  # per uvicorn worker: (day, ip), (day, email), (day, "all")
-
-
-@app.post("/sendlater")
-def sendlater(request: Request, email: str = Form(""), offer: str = Form("")):
-    to = email.strip().lower()
-    if (offer not in LATER or is_bot(ua_of(request))
-            or not re.fullmatch(r"[^@\s]{1,64}@[^@\s]{1,190}\.[a-z]{2,24}", to)):
-        raise HTTPException(400, "that email does not look right")
-    ip = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip() or (
-        request.client.host if request.client else "?")
-    day = datetime.now(timezone.utc).date().isoformat()
-    for k in [k for k in _LATER if k[0] != day]:
-        _LATER.pop(k, None)
-    caps = {(day, "ip " + ip): 5, (day, to): 2, (day, "all"): 200}
-    if any(_LATER[k] >= n for k, n in caps.items()):
-        raise HTTPException(429, "we already sent that link today, check your inbox and spam")
-    _LATER.update(caps.keys())
-    if offer == "holiday" and not holiday_state()["on"]:
-        offer = "shelf"
-    v = vid_of(request)
-    link = f"https://epub.ftak.net/go/{offer}?why=mail-later" + (f"&v={v}" if v else "")
-    after = ("After you pay, you get a key on the page and by email. Open the key link, then drop in your PDF."
-             if offer in ("holiday", "shelf") else
-             "After you pay, the page asks for your PDF and converts it on the spot.")
-    body = (f"Here is the link you asked for on your phone. Open it on the computer that has your PDF.\n\n"
-            f"{LATER[offer]}:\n{link}\n\n{after}\n\n"
-            "Want to try a book first? The free converter is at https://epub.ftak.net\n\n"
-            "Questions? Reply to this email.\n\nKrishav, ftak EPUB")
-    ok, err = _send_mail(to, "Your ftak EPUB link, for your computer", body) if RESEND_KEY else ("", "no resend key")
-    _write(json.dumps({"t": datetime.now(timezone.utc).isoformat(), "ok": False, "pages": 0, "in": 0, "out": 0,
-                       "err": "lead:sendlater", "ref": ref_of(request), "email": to, "ua": ua_of(request)[:120]}))
-    event("sendlater", request, offer=offer, ok=bool(ok), err=err)
-    if not ok:
-        raise HTTPException(502, "the mail did not go out, try again in a minute")
-    return {"ok": True}
 
 
 @app.post("/freebook")
@@ -7701,7 +7633,7 @@ def privacy():
             "Page visits are also counted by Cloudflare Web Analytics, which uses no cookies and does not track you across sites. No accounts, no ad trackers, nothing resold.</p><p><a href='/'>back</a></p>")
 
 BEACONS = {"look_switch", "found_show", "found_via", "view", "multi_wall", "pick", "submit", "done", "fail", "pitch", "return", "sample", "lead", "faq", "again",
-           "want_view", "translate_click", "desktop_click", "audio_click", "want_email", "djvu_pick", "kindle_click", "nobuy", "bilingual_click", "articles_click", "koreader_click", "telegram_click", "phoneapp_click", "author_lead", "nav_cta", "holiday_view", "holiday_close", "preview_auto", "later_open", "desktop_yes", "desktop_no", "phonesheet_show", "phonesheet_pay", "phonesheet_later", "phonesheet_close", "dl_click", "book_back", "hero_video_play"}  # ponytail: want_* = fake doors; kindle (11-16): DropKind sells send-to-Kindle, new-Kindle wave from 11-28
+           "want_view", "translate_click", "desktop_click", "audio_click", "want_email", "djvu_pick", "kindle_click", "nobuy", "bilingual_click", "articles_click", "koreader_click", "telegram_click", "phoneapp_click", "author_lead", "nav_cta", "holiday_view", "holiday_close", "preview_auto", "desktop_yes", "desktop_no", "phonesheet_show", "phonesheet_pay", "phonesheet_close", "dl_click", "book_back", "hero_video_play"}  # ponytail: want_* = fake doors; kindle (11-16): DropKind sells send-to-Kindle, new-Kindle wave from 11-28
 
 
 @app.get("/api/holiday")
@@ -8841,11 +8773,25 @@ def _with_labels(u, blocks):
     return u
 
 
+def _first_pages(doc, n):
+    """doc cut to its first n pages. 12-26: a page list that points at a missing object makes select()
+    raise "not a dict (null)", and a reader's 64-page scan failed 3 times. Copying the pages still works."""
+    try:
+        doc.select(range(n))
+        return doc
+    except Exception:
+        out = pymupdf.open()
+        out.insert_pdf(doc, from_page=0, to_page=n - 1)
+        out.set_metadata(doc.metadata or {})
+        doc.close()
+        return out
+
+
 def _prose_chars_in(u, blocks) -> int:
     """Characters of full printed lines of words (any type size) inside u: a sentence, not a label."""
     n = 0
     for b in blocks:
-        if b.get("type") != 0 or abs(b.get("lines", [{}])[0].get("dir", (1, 0))[1]) > 0.5:
+        if b.get("type") != 0 or abs((b.get("lines") or [{}])[0].get("dir", (1, 0))[1]) > 0.5:
             continue
         r = pymupdf.Rect(b["bbox"])
         if not u.contains(pymupdf.Point((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)):
@@ -11452,7 +11398,7 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
         if cut_pages:
             log(False, total, kb_in, 0, "too many pages", ref, email.strip()[:120], request=request)  # same cap stat as before
             cap = f"pages:{total}"
-            doc.select(range(max_pages))
+            doc = _first_pages(doc, max_pages)
         if len(doc) > max_pages:
             n0 = len(doc)
             doc.close()
@@ -11515,7 +11461,7 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                 _job_note(scan=cap)
                 if not cut_pages:
                     log(False, total, kb_in, 0, "ocr-wall", ref, email.strip()[:120], request=request)
-                doc.select(range(FREE_OCR_PAGES))
+                doc = _first_pages(doc, FREE_OCR_PAGES)
                 _, price, buy = _rest(kind, total, vid_of(request))
                 end = f"This is the free preview: the first {FREE_OCR_PAGES} of {total} pages. The whole book is {price} at epub.ftak.net."
             elif cut_pages:
@@ -11541,7 +11487,7 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                 _job_note(scan=cap)
                 if not cut_pages:
                     log(False, total, kb_in, 0, "ocr-wall", ref, email.strip()[:120], request=request)
-                doc.select(range(FREE_OCR_PAGES))
+                doc = _first_pages(doc, FREE_OCR_PAGES)
             elang = doc_lang(doc)
             thumbs = {}
             pics = layer_pics(doc)
@@ -11581,7 +11527,7 @@ async def convert(request: Request, f: UploadFile = File(...), title: str = Form
                 _job_note(scan=cap)
                 if not cut_pages:
                     log(False, total, kb_in, 0, "ocr-wall", ref, email.strip()[:120], request=request)
-                doc.select(range(FREE_OCR_PAGES))  # ponytail: the free taste of a long scan, then the wall
+                doc = _first_pages(doc, FREE_OCR_PAGES)  # ponytail: the free taste of a long scan, then the wall
             if npages <= (min(PAID_OCR_MAX_PAGES, max_pages) if paid else FREE_OCR_PAGES) or cut:
                 tlang, elang = ocr_lang(doc)
                 pics, confs, look = {}, {}, {}

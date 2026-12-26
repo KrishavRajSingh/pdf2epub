@@ -12,7 +12,6 @@ const store={};const localStorage={getItem:k=>k in store?store[k]:null,setItem:(
 const window=globalThis;const evs=[];const ev=(n,d)=>evs.push([n,d&&d.why]);
 const V='testvisitor1',BTN='',GHOST='',PN=20,K='';let PHONEUA=false;
 function short(n){return n>0&&n<=400}function buy(w){return '/go/onebook?why='+w}function buy3(w){return '/go/short?why='+w}
-function laterBox(o){return '[later:'+o+']'}
 """
 
 
@@ -26,7 +25,7 @@ def run(js, code=""):
     src = (HEAD + _cut(page, "function wallFiles()", "// 12-10 wall walk")
            + _cut(page, "function seen()", "// 12-23: nothing downloads")
            + _cut(page, "function nobuy()", "// ponytail (12-09, user picked")
-           + _cut(page, "const BIG=", "// 12-17 (P-phone-later)")
+           + _cut(page, "const BIG=", "const PHONE=")
            + _cut(page, "function refundNote(", "document.addEventListener('click',async(e)=>{"))
     out = subprocess.run(["node", "-e", src + js], capture_output=True, text=True, timeout=30)
     assert out.returncode == 0, out.stderr[-1500:]
@@ -43,13 +42,13 @@ def test_second_scan_leads_with_the_pass():
     first, same, second, third = r["o"]
     for x in (first, same):  # wall 1, and the same file again: today's offer
         assert "Get the full book - $1" in x and "why=multi" not in x, x
-        assert "or every book for a year - $9" in x and "[later:layer]" in x, x
+        assert "or every book for a year - $9" in x, x
     assert "That is 2 books" in second and "That is 3 books" in third
     assert second.index("/go/holiday?why=multi&") < second.index("/go/short?why=multi-one"), second
     assert ">Every book for a year - $9<" in second and ">or just this book - $3<" in second
     assert "/go/layer?why=multi-one" in third and ">or just this book - $1<" in third
     for x in (second, third):
-        assert x.count("/go/holiday") == 1 and "Get the full book" not in x and "[later:holiday]" in x, x
+        assert x.count("/go/holiday") == 1 and "Get the full book" not in x, x
         assert "Refund if" in x and 'id="nobuy"' in x
     assert r["evs"] == [["multi_wall", "2"], ["multi_wall", "3"]], r["evs"]
     assert ".pdf" not in r["walls"], "file names stay out of storage"

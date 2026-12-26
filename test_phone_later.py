@@ -1,6 +1,6 @@
-"""12-17: (1) a phone reader can mail the checkout link to the computer; (2) a long scan uploads once.
+"""12-17: a long scan uploads once; 12-19: phones see what they buy before the checkout.
 
-Phones made 17 Holiday checkout clicks and 1 sale (12-08..12-15), desktops 14 and 4-5. And every scan over
+(The "email me this link" line for phones was here too, dropped 12-26.) Every scan over
 the free pages was uploaded twice: refused, then sent again for the free part. Run: python3 test_phone_later.py
 """
 import io, json, os, tempfile, threading, time, zipfile
@@ -19,57 +19,6 @@ PHONE = {"user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) M
 
 def rows():
     return [json.loads(x) for x in a.LOG.read_text().splitlines()] if a.LOG.exists() else []
-
-
-def send_later():
-    c = TestClient(a.app)
-    sent, real = [], (a._send_mail, a.RESEND_KEY, a.holiday_state)
-    a._send_mail = lambda to, subj, body: (sent.append((to, subj, body)), ("ftak.net", ""))[1]
-    a.RESEND_KEY = "re_test"
-    a.holiday_state = lambda: {"on": True, "price": 9, "url": "https://buy.polar.sh/x"}
-    post = lambda h=PHONE, **d: c.post("/sendlater", data=d, headers=h)
-    try:
-        r = post(email="Reader@Example.com", offer="holiday")
-        assert r.status_code == 200, r.text
-        to, subj, body = sent[0]
-        assert to == "reader@example.com", to
-        assert "https://epub.ftak.net/go/holiday?why=mail-later&v=phonereader1" in body, body
-        assert "refund" not in body.lower()
-        log = rows()
-        assert any(x.get("err") == "lead:sendlater" and x.get("email") == "reader@example.com" for x in log)
-        assert any(x.get("ev") == "sendlater" and x.get("offer") == "holiday" and x["v"] == "phonereader1" for x in log)
-        # the mailed link is counted as the same reader
-        go = c.get("/go/holiday?why=mail-later&v=phonereader1", headers={"user-agent": "Mozilla/5.0 (Macintosh)"},
-                   follow_redirects=False)
-        assert go.status_code == 302 and go.headers["location"] == "https://buy.polar.sh/x"
-        for offer in ("layer", "short", "onebook", "shelf"):
-            a._LATER.clear()
-            assert post(email="b@example.com", offer=offer).status_code == 200
-            assert f"/go/{offer}?why=mail-later" in sent[-1][2], sent[-1][2]
-        # nobody can aim this at other people, or put their own words in the mail
-        a._LATER.clear(); n = len(sent)
-        for bad in ("", "nope", "a@b", "a@b.com\nBcc: x@y.com", "a b@c.com"):
-            assert post(email=bad, offer="holiday").status_code == 400, bad
-        assert post(email="a@example.com", offer="https://evil.example").status_code == 400
-        assert post(h={"user-agent": "curl/8"}, email="a@example.com", offer="holiday").status_code == 400
-        assert len(sent) == n, "a refused request was mailed"
-        assert [post(email="same@example.com", offer="holiday").status_code for _ in range(3)] == [200, 200, 429]
-        a._LATER.clear()
-        codes = [post(email=f"u{i}@example.com", offer="holiday").status_code for i in range(6)]
-        assert codes == [200] * 5 + [429], codes
-        # a mail that could not be sent says so, and the address is still kept as a lead
-        a._LATER.clear()
-        a._send_mail = lambda *x: ("", "500")
-        assert post(email="lost@example.com", offer="holiday").status_code == 502
-        assert any(x.get("email") == "lost@example.com" for x in rows())
-        assert "later_open" in a.BEACONS and "preview_auto" in a.BEACONS
-    finally:
-        a._send_mail, a.RESEND_KEY, a.holiday_state = real
-        a._LATER.clear()
-    for path in ("/", "/es/", "/pt/", "/fr/", "/de/", "/it/", "/nl/"):
-        page = c.get(path).text
-        assert 'class="laterslot"' in page and "/sendlater" in page, path
-        assert (path == "/") == ("Email me this link for later" in page), path
 
 
 def layer_pdf(n):
@@ -152,10 +101,11 @@ def test_phone_sheet():
     """12-19 (P-phone-checkout-12-20): phones paid 1 of 25 checkout clicks; a sheet says what you buy before Polar."""
     c = TestClient(a.app)
     page = c.get("/", headers=PHONE).text
-    for bit in ("phonesheet_show", "phonesheet_pay", "Or email me this link for my computer", ".psheet{"):
+    for bit in ("phonesheet_show", "phonesheet_pay", ".psheet{"):
         assert bit in page, bit
+    assert "Email me this link" not in page and "/sendlater" not in page  # 12-26: 1 real reader used it in 9 days, 0 link clicks
     assert r"\/go\/([a-z]+)" in page  # the regex survived the Python string
-    for n in ("phonesheet_show", "phonesheet_pay", "phonesheet_later", "phonesheet_close"):
+    for n in ("phonesheet_show", "phonesheet_pay", "phonesheet_close"):
         assert n in a.BEACONS, n
         r = c.post("/e", content=json.dumps({"n": n, "v": "phonereader1", "why": "layer"}), headers=PHONE)
         assert r.status_code in (200, 204), (n, r.status_code)
@@ -163,8 +113,6 @@ def test_phone_sheet():
 
 
 if __name__ == "__main__":
-    send_later()
-    print("ok — phone readers can mail themselves the checkout link")
     one_upload()
     print("ok — a long scan gives its free part on the first upload")
     test_phone_sheet()
