@@ -59,6 +59,10 @@ FAQ = {"en": [
      "Anything bigger: email us and we raise the limit for your book."),
     ("What if the paid conversion is not good enough?",
      "Email me within 30 days and I refund the full amount, no questions asked."),
+    ("I already bought a pass. Where is my key?",
+     "In the email with the subject \"Your ftak EPUB ... key\", sent right after you paid (check spam too). Open the link in it "
+     "and the pass is on. Can't find it? At the bottom of this page, tap \"Mail me my key\" and type the email you paid with. "
+     "The number on the receipt that starts with PDF2EPUB is the invoice, not the key."),
 ]}
 try:
     from i18n import LANGS, FAQS
@@ -245,12 +249,17 @@ def shelf_key(request: Request) -> str:
     if not k:
         m = re.search(r"[?&]k=([0-9A-Za-z_-]{6,64})", (request.headers.get("referer") or "")[:120])
         k = m.group(1) if m else ""
-    if not k:
-        return ""
+    return _key_look(k)[0] if k else ""
+
+
+def _key_look(k: str) -> tuple[str, str]:
+    """(the stored key if it works now, else "", and its state: ok, ended or bad = never one of ours)."""
     try:
         lines = SHELF_KEYS.read_text().splitlines()
+    except FileNotFoundError:
+        return "", "bad"
     except OSError:
-        return ""
+        return "", "unknown"  # a disk hiccup must not make the page forget a buyer's key
     today = datetime.now(timezone.utc).date().isoformat()
     want = _key_fold(k)
     for ln in lines:
@@ -259,12 +268,12 @@ def shelf_key(request: Request) -> str:
         if len(parts) >= 2 and _key_fold(parts[1]) == want:
             k = parts[1]  # ponytail: the stored spelling, so the Library budget is counted on one key
             if any(p.startswith("credits=") for p in parts[2:]):
-                return k if credits_left(k) > 0 else ""
+                return (k if credits_left(k) > 0 else ""), "ok"  # an empty pack still shows its top-up link
             until = next((p[6:] for p in parts[2:] if p.startswith("until=")), "")
             if until:
-                return k if today <= until else ""
-            return k if shelf_active(parts[0]) else ""
-    return ""
+                return (k, "ok") if today <= until else ("", "ended")
+            return (k, "ok") if shelf_active(parts[0]) else ("", "ended")
+    return "", "bad"
 
 
 _KEY_FOLD = str.maketrans("1IO", "ll0")
@@ -1701,6 +1710,47 @@ def _mail_key(checkout_id: str, key: str, days: int = 0, sharp: int = 0, credits
         event("key_mailed", None, checkout=checkout_id[:8], sender=ok)
     else:
         event("key_mail_failed", None, checkout=checkout_id[:8], err=err)
+
+
+_KEYMAIL_HITS: dict[str, list[float]] = {}
+_KEYMAIL_LOCK = threading.Lock()
+_BUYER: dict[str, str] = {}  # checkout id -> the email it was paid with, asked from Polar once
+
+
+def _keymail_ok(who: str, limit: int, window: int) -> bool:
+    """True, and counted, if `who` asked fewer than `limit` times in the last `window` seconds."""
+    now = time.time()
+    with _KEYMAIL_LOCK:
+        hits = [t for t in _KEYMAIL_HITS.get(who, []) if now - t < window]
+        ok = len(hits) < limit
+        _KEYMAIL_HITS[who] = hits + [now] if ok else hits
+    return ok
+
+
+def _resend_keys(email: str):
+    """Mail a buyer the links of every pass they paid for that still works (12-26: a Holiday buyer came back
+    after 10 days on a browser that had forgotten the key, and the site asked them to pay again)."""
+    want, links = email.strip().lower(), []
+    try:
+        lines = SHELF_KEYS.read_text().splitlines()
+    except OSError:
+        lines = []
+    for ln in reversed(lines):
+        parts = ln.split()
+        if len(parts) < 2 or not re.fullmatch(r"[0-9a-f-]{36}", parts[0]):
+            continue
+        if not _BUYER.get(parts[0]):
+            _BUYER[parts[0]] = _order_email(parts[0]).strip().lower()
+        if _BUYER[parts[0]] == want and _key_look(parts[1])[0]:
+            links.append(f"https://epub.ftak.net/?k={parts[1]}")
+    if not links:
+        event("key_resent", None, found=0)
+        return
+    ok, err = _send_mail(want, "Your ftak EPUB pass key, again",
+        "Here is your ftak EPUB pass again. Open this link and the paid limits are on:\n\n" + "\n\n".join(links)
+        + "\n\nThe key is the part after k=. The browser you open it in remembers the key, but some browsers forget "
+        "it after a while, so keep this email.\n\nTrouble getting in? Just reply.\n\nKrishav, ftak EPUB")
+    event("key_resent" if ok else "key_mail_failed", None, found=len(links), err=err)
 
 
 def _send_mail(to: str, subject: str, body: str, attach: tuple[str, bytes] | None = None) -> tuple[str, str]:
@@ -5878,7 +5928,8 @@ try{const q=new URLSearchParams(location.search),rf=document.referrer?new URL(do
  SRC=localStorage.getItem('src')||now||'direct';if(!localStorage.getItem('src'))localStorage.setItem('src',SRC)}catch(e){}
 // ponytail: a shelf key seen once (?k= or the thanks page) is kept here and sent as X-K, so
 // losing the link does not drop a subscriber back to the free tier. the server still checks it
-let K='';try{const k=new URLSearchParams(location.search).get('k');if(k)localStorage.setItem('k',k);K=localStorage.getItem('k')||''}catch(e){}
+let K='';try{const k=new URLSearchParams(location.search).get('k'),o=localStorage.getItem('k');
+ if(k){if(o&&o!==k)localStorage.setItem('k0',o);localStorage.setItem('k',k)}K=localStorage.getItem('k')||''}catch(e){}
 // ponytail: big books run as a job and the page polls, so no request hits railway's 5-minute cut.
 // resolves to a url to download from; errors carry .status like a plain fetch would
 // 12-24: "not a comic" / "is a comic" is remembered per file (by size, never its name), so the paid run after it does the same
@@ -6402,6 +6453,7 @@ new IntersectionObserver(e=>{seen=e[e.length-1].isIntersecting;
     <label for="kin">Paid on another device? Paste your key:</label>
     <input id="kin" name="k" pattern="[0-9A-Za-z_-]{6,64}" required autocomplete="off" style="font:inherit;padding:4px 6px;width:15em">
     <button type="submit" style="font:inherit">Use key</button>
+    <button type="button" data-mykey="foot" style="font:inherit;background:none;border:0;padding:4px;color:inherit;text-decoration:underline;cursor:pointer">Mail me my key</button>
   </form>
   <!-- ponytail: Fazier free launch requires this badge on the homepage (12-13); removing it can delist us -->
   <p style="margin-top:10px"><a href="https://fazier.com" target="_blank" rel="noopener"><img src="https://fazier.com/api/v1//public/badges/launch_badges.svg?badge_type=launched&theme=light" width="120" alt="Fazier badge" loading="lazy"></a>
@@ -6499,7 +6551,8 @@ document.addEventListener('click',e=>{if(!PHONE||e.defaultPrevented||e.button)re
  document.body.appendChild(x);ev('phonesheet_show',{why:o});
  x.addEventListener('click',f=>{if(f.target===x||f.target.classList.contains('psx')){x.remove();ev('phonesheet_close',{why:o})}
   else if(f.target.classList.contains('pspay'))ev('phonesheet_pay',{why:o})})});
-function refundNote(x){return '<div style="margin-top:8px;font-size:13px;color:#5b564d">Refund if it’s not right.'+(x||'')+'</div>'}
+function refundNote(x){return '<div style="margin-top:8px;font-size:13px;color:#5b564d">Refund if it’s not right.'+(x||'')+'</div>'
+ +(K?'':'<button type="button" data-mykey="wall" style="font:inherit;font-size:13px;background:none;border:0;padding:8px 0;color:#5b564d;text-decoration:underline;cursor:pointer">Already bought a pass? Get back in</button>')}
 function wallHead(t){return '<div style="font-size:15px;color:#5b564d;margin-bottom:4px">'+t+'</div>'}
 function pitchPages(n){multi();const s=short(n),w=window.previewDone?'pages-seen':'pages';
  return seen()+wallHead((n||'Over 2,000')+' pages · the free converter stops at 2,000')
@@ -6578,6 +6631,37 @@ function pickMany(list){BATCH=list.filter(f=>/\.pdf$/i.test(f.name||''));
  if(BATCH.length>1){drop.querySelector('b').textContent=BATCH.length+' PDFs picked';ev('pick',{why:'batch'})}}
 // ponytail (11-14): the key lives in one browser's storage; a buyer who paid on an iPad got the free tier on
 // their Mac (ysvsr). the footer box puts the key on this browser too; with a key, it says so instead
+// 12-26: a Holiday buyer came back after 10 days, the browser had forgotten the key, the invoice number went in as
+// the key, and six tries only showed the price again. Name the wrong key and offer to mail the right one
+function keyHelp(t,why){let b=document.getElementById('keyhelp');if(!b){b=document.createElement('div');b.id='keyhelp';
+  b.style.cssText='margin:14px 0;padding:14px 16px;border:1px solid var(--line);border-radius:6px;font-size:15px;text-align:left';msg.before(b)}
+ b.innerHTML='<b id="keyhelpt" tabindex="-1"></b><div style="margin:6px 0 10px">Your key came by email right after you paid. Search your mail, and spam, for "Your ftak EPUB".</div>'
+  +'<form id="keymail"><label for="kmail">Can’t find it? Type the email you paid with:</label>'
+  +'<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px"><input id="kmail" type="email" required autocomplete="email" style="font:inherit;font-size:16px;padding:10px 12px;flex:1 1 200px;min-width:0;background:#f4efe6;border:1px solid var(--line);border-radius:4px;color:inherit">'
+  +'<button type="submit" style="font:inherit;font-weight:600;padding:10px 16px;background:#1b1916;color:#fffdf8;border:0;border-radius:4px;cursor:pointer">Mail me my key</button></div></form><div id="kmsg" role="status" style="margin-top:8px"></div>';
+ const h=document.getElementById('keyhelpt');h.textContent=t;ev('key_help',{why:why});
+ document.getElementById('keymail').onsubmit=async e=>{e.preventDefault();const o=document.getElementById('kmsg'),s=e.target.querySelector('button');
+  s.disabled=true;o.textContent='Sending...';const fd=new FormData();fd.append('email',document.getElementById('kmail').value);
+  let c=0;try{c=(await fetch('/keymail',{method:'POST',body:fd})).status}catch(x){}
+  o.textContent=c===200?'If a pass was bought with that email, the key is on its way. Give it a few minutes and check spam too.'
+   :c===429?'Too many tries. Wait an hour, or email __SHELFMAIL__.':'That did not work. Check the address, or email __SHELFMAIL__.';s.disabled=false};
+ return b}
+document.addEventListener('click',e=>{const m=e.target.closest&&e.target.closest('[data-mykey]');if(!m)return;
+ const b=keyHelp('Get back into your pass',m.dataset.mykey);b.scrollIntoView({block:'center'});document.getElementById('kmail').focus({preventScroll:true})});
+// a key that was never ours is dropped (and the good one it replaced comes back); one that ended stays, a renewal revives it
+const KFORM=(document.getElementById('keyform')||{}).innerHTML;
+async function keyCheck(){let st='';try{const r=await fetch('/key?k='+encodeURIComponent(K));if(r.ok)st=(await r.json()).state}catch(e){}
+ const kf=document.getElementById('keyform');
+ if(st==='ended'){if(kf)kf.innerHTML=KFORM;keyHelp('This pass has ended.','ended');return}
+ if(st!=='bad')return;
+ const inv=/^PDF2EPUB-/i.test(K);let old='';
+ try{old=localStorage.getItem('k0')||'';localStorage.removeItem('k0');if(old)localStorage.setItem('k',old);else localStorage.removeItem('k')}catch(e){}
+ // the link's ?k= goes to the server with every upload and wins over the saved key, so it has to leave the address too
+ const u=new URL(location.href);u.searchParams.delete('k');history.replaceState(null,'',u);
+ if(old&&old!==K){K=old;return keyCheck()}
+ K='';fi.multiple=false;const fb=document.getElementById('folder');if(fb)fb.remove();if(kf)kf.innerHTML=KFORM;
+ keyHelp(inv?'That is your invoice number, not your pass key.':'This is not a pass key we know.',inv?'invoice':'bad')}
+if(K)keyCheck();
 if(K){const kf=document.getElementById('keyform');if(kf)kf.innerHTML='Paid key active in this browser.';
  // 11-25: a credit-pack key shows its balance and offers AI reading on scans (3 credits a page it re-reads)
  fetch('/credits?k='+encodeURIComponent(K)).then(r=>r.ok?r.json():null).then(j=>{if(!j||!kf)return;
@@ -6879,6 +6963,7 @@ def _page(lang: str = "en") -> str:
             .replace("__FAQ__", faq_html)
             .replace("__MAIL__", SHELF_MAIL)
             .replace("__TRACK__", TRACK_JS)
+            .replace("__SHELFMAIL__", SHELF_MAIL)
             .replace("__FREEOCR__", str(FREE_OCR_PAGES)))
 
 
@@ -7633,7 +7718,7 @@ def privacy():
             "Page visits are also counted by Cloudflare Web Analytics, which uses no cookies and does not track you across sites. No accounts, no ad trackers, nothing resold.</p><p><a href='/'>back</a></p>")
 
 BEACONS = {"look_switch", "found_show", "found_via", "view", "multi_wall", "pick", "submit", "done", "fail", "pitch", "return", "sample", "lead", "faq", "again",
-           "want_view", "translate_click", "desktop_click", "audio_click", "want_email", "djvu_pick", "kindle_click", "nobuy", "bilingual_click", "articles_click", "koreader_click", "telegram_click", "phoneapp_click", "author_lead", "nav_cta", "holiday_view", "holiday_close", "preview_auto", "desktop_yes", "desktop_no", "phonesheet_show", "phonesheet_pay", "phonesheet_close", "dl_click", "book_back", "hero_video_play"}  # ponytail: want_* = fake doors; kindle (11-16): DropKind sells send-to-Kindle, new-Kindle wave from 11-28
+           "want_view", "translate_click", "desktop_click", "audio_click", "want_email", "djvu_pick", "kindle_click", "nobuy", "bilingual_click", "articles_click", "koreader_click", "telegram_click", "phoneapp_click", "author_lead", "nav_cta", "holiday_view", "holiday_close", "preview_auto", "desktop_yes", "desktop_no", "phonesheet_show", "phonesheet_pay", "phonesheet_close", "dl_click", "book_back", "hero_video_play", "key_help"}  # ponytail: want_* = fake doors; kindle (11-16): DropKind sells send-to-Kindle, new-Kindle wave from 11-28
 
 
 @app.get("/api/holiday")
@@ -7658,6 +7743,30 @@ async def beacon(request: Request):
     _write(json.dumps({"t": datetime.now(timezone.utc).isoformat(), "ev": n, "v": v,
                        "ua": ua_of(request)[:120], "cc": cc_of(request), **extra}))
     return Response(status_code=204)
+
+
+@app.get("/key")
+def key_view(request: Request):
+    """Is this one of our keys? The page asks once per load, so a wrong one is named instead of priced."""
+    k = (request.query_params.get("k") or "").strip()[:64]
+    state = _key_look(k)[1] if k else "bad"
+    if state == "bad" and not is_bot(ua_of(request)):
+        event("key_bad", request, why="invoice" if k.upper().startswith("PDF2EPUB-") else "other")
+    return JSONResponse({"state": state}, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/keymail")
+def keymail(request: Request, email: str = Form("")):
+    """Mail a lost pass link again. The answer never says whether the address is a buyer's."""
+    e = email.strip().lower()[:120]
+    if not re.fullmatch(r"[^@\s]{1,64}@[^@\s]{1,190}\.[A-Za-z]{2,24}", e):
+        return JSONResponse({"ok": False}, status_code=400)
+    ip = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip() or (request.client.host if request.client else "?")
+    if not _keymail_ok("ip:" + ip, 6, 3600) or not _keymail_ok("all", 60, 3600):
+        return JSONResponse({"ok": False}, status_code=429)
+    if _keymail_ok("to:" + e, 3, 86400):
+        threading.Thread(target=_resend_keys, args=(e,), daemon=True).start()
+    return {"ok": True}
 
 
 @app.get("/credits")
