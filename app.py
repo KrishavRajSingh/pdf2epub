@@ -12,6 +12,7 @@ import hashlib
 import html
 import json
 import os
+import random
 import re
 import zipfile
 import secrets
@@ -161,13 +162,15 @@ LIBRARY_SHARP = 8000  # pages; ~$12 of model spend at most on a $25 pass
 SHARP_CONF = 90  # ponytail: same cut as scripts/manual_convert.py --gdrive: novels average 86-93, magazines 53-75
 SHARP_MODEL = os.environ.get("SHARP_MODEL", "google/gemini-3.1-flash-lite")
 SHARP_MAX_TOKENS = 2000  # output tokens per page read; a dense printed page is ~1,500
-SHARP_THREADS = 6
+# (Linda 12-25: "heaps slow", 418 pages took 13 min) a page read is 4-9 s of waiting on Google or the AI while our
+# own work is ~0.4 s a page. Drive read 18 at once as fast as 6 (0.23 s a page, not 0.64), so 18 wait together
+SHARP_THREADS = 18
 OPENROUTER_KEY = os.environ.get("OPENROUTER_API_KEY", "")
 # Google Drive OCR, free: an OCR-only Google account's refresh token (drive.file scope) on a desktop OAuth client
 DRIVE_CLIENT_ID = os.environ.get("DRIVE_CLIENT_ID", "")
 DRIVE_CLIENT_SECRET = os.environ.get("DRIVE_CLIENT_SECRET", "")
 DRIVE_REFRESH = os.environ.get("DRIVE_REFRESH_TOKEN", "")
-DRIVE_THREADS = 6
+DRIVE_THREADS = 18
 ONEBOOK_PRODUCT = "c9dd91ab-92b9-4d82-a79d-191bd965cd86"
 # ponytail: 11-10 price test. Half the books over the free cap are 165-412 pages and the rival's
 # smallest pack is $3.75, so books up to 400 pages are offered at $3 instead of $5.
@@ -674,6 +677,13 @@ def scan_italics(doc, ai: dict | None, look: dict | None = None) -> list:
     return out if n and n * 2 <= len(out) else []
 
 
+def _busy_wait(e, n: int):
+    """A reader that says it has too many requests (429, Drive's 403, 503) gets a pause before the next try:
+    asked again at once it refuses again, and the page falls to a worse reader."""
+    if n < 2 and getattr(e, "code", None) in (403, 429, 503):
+        time.sleep((3, 10)[n] * (1 + random.random()))
+
+
 def _sharp_page(img: bytes, lang: str) -> str | None:
     """One page image read by the vision model; None on any failure (the Tesseract text stays)."""
     import base64
@@ -696,7 +706,7 @@ def _sharp_page(img: bytes, lang: str) -> str | None:
                 {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(img).decode()}}]}]}
     if time.time() < _AI_BROKE["until"]:
         return None  # out of credits: Drive / Tesseract keep the page, no 2 wasted calls per page
-    for _ in range(2):
+    for n in range(3):
         try:
             r = urllib.request.Request("https://openrouter.ai/api/v1/chat/completions", json.dumps(body).encode(),
                                        {"Authorization": "Bearer " + OPENROUTER_KEY, "Content-Type": "application/json"})
@@ -718,6 +728,7 @@ def _sharp_page(img: bytes, lang: str) -> str | None:
             if getattr(e, "code", None) in (402, 403):
                 _ai_out_of_credits(e.code)
                 return None
+            _busy_wait(e, n)
     return None
 
 
@@ -807,7 +818,7 @@ def _drive_page(img: bytes, lang: str) -> str | None:
     """One page image read by Google Drive's OCR (upload as a Google Doc, export text, delete);
     None on any failure. Same calls as scripts/gdrive_ocr.py, over plain HTTP."""
     api = "https://www.googleapis.com"
-    for _ in range(2):
+    for n in range(3):
         fid = None
         try:
             tok = _drive_token()
@@ -826,6 +837,7 @@ def _drive_page(img: bytes, lang: str) -> str | None:
                 return _drive_clean(r.read().decode("utf-8", "replace"))
         except Exception as e:
             print(f"drive: {type(e).__name__}: {str(e)[:120]}", flush=True)
+            _busy_wait(e, n)
         finally:
             if fid:
                 try:
@@ -1334,11 +1346,12 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid:
         colour = _colour_book(doc)
     except Exception:
         colour = False
-    step = DRIVE_THREADS * 8  # ponytail: a 2,000-page paid book would hold ~400MB of page images at once
+    step = 96  # ponytail: a 2,000-page paid book would hold ~400MB of page images at once
     for a in range(0, len(doc), step):
         part = list(range(a, min(a + step, len(doc))))
-        win = {}
-        for i in part:  # pymupdf is not thread-safe: render here, upload in threads
+        win, got = {}, []
+        ex = ThreadPoolExecutor(DRIVE_THREADS)
+        for i in part:  # pymupdf is not thread-safe: render here, read in threads while the next page renders
             layer_n[i] = len(re.findall(r"[A-Za-z]{4,}", doc[i].get_text()))
             try:
                 win[i] = _strip_pen(doc[i], colour)
@@ -1358,9 +1371,10 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid:
                     win[i] = (_blank_pics(doc[i], win[i][0], pics[i]), win[i][1])
                 except Exception:
                     pass  # the page is read whole, as before
-        blank = {i for i in part if _blank_page(doc[i])} if drive is None else set()  # a given reader reads all
-        with ThreadPoolExecutor(DRIVE_THREADS) as ex:
-            got = list(ex.map(lambda i: "" if i in blank else read_page(i, win[i][0]), part))
+            blank = drive is None and _blank_page(doc[i])  # a given reader reads all
+            got.append(None if blank else ex.submit(read_page, i, win[i][0]))
+        got = ["" if f is None else f.result() for f in got]
+        ex.shutdown()
         for i, text in zip(part, got):
             if IA_NOTICE.search(doc[i].get_text()):
                 text = ""  # the archive's own "Digitized by" page, not the book
@@ -6266,6 +6280,8 @@ __ALT__
 <div class="said" tabindex="0" role="region" aria-label="Reader quotes">
   <figure><blockquote>&ldquo;Much better than the native Calibre conversion, and better than any other PDF to EPUB converter websites I&rsquo;ve seen.&rdquo;</blockquote>
     <figcaption><b>u/Unidentified_Snail</b> on Reddit, after a 1,058-page history book with 2,800 notes</figcaption></figure>
+  <figure><blockquote>&ldquo;I have tried other &lsquo;free converters&rsquo;, but they fail miserably. &hellip; it&rsquo;s exactly like a normal ePub book.&rdquo;</blockquote>
+    <figcaption><b>u/Sad_Yam1176</b> on <a href="https://www.reddit.com/r/eink/comments/1yt7jtm/_/19uoilcfd6fs1/" rel="nofollow noopener" target="_blank">Reddit</a>, a buyer, after two scanned novels</figcaption></figure>
   <figure><blockquote>&ldquo;This is a truly excellent conversion! &hellip; The OCR / logic is top notch.&rdquo;</blockquote>
     <figcaption><b>Mike, US</b>, a Holiday pass buyer, after a 520-page scanned novel</figcaption></figure>
   <figure><blockquote>&ldquo;So far I&rsquo;ve been really impressed. I have a huge collection of old PDFs that are clamouring to make the transition to the age of the tiny e-reader.&rdquo;</blockquote>
