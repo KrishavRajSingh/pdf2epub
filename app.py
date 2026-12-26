@@ -873,7 +873,7 @@ def reread_pages(doc, layout: list, confs: dict, lang: str, key: str, drive=None
         for i in todo:  # pymupdf is not thread-safe: render here, upload in threads
             imgs[i] = shot(i)
         with ThreadPoolExecutor(DRIVE_THREADS) as ex:
-            got = dict(zip(todo, ex.map(lambda i: drive(imgs.pop(i), lang), todo)))
+            got = dict(zip(todo, _parted(ex.map(lambda i: drive(imgs.pop(i), lang), todo), len(todo), 65, 82)))
         for i, text in got.items():  # confs updated in place: the caller lists what is still unsure
             n = len(layout[i][0].split())
             if text and len(text.split()) >= (0.5 * n if n >= 20 else 40):
@@ -1346,6 +1346,31 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid:
         colour = _colour_book(doc)
     except Exception:
         colour = False
+
+    def ready_page(i):
+        """((page picture as the reader gets it, inked), small copy or None, nothing printed on it)"""
+        try:
+            img, ink = _strip_pen(doc[i], colour)
+        except Exception:
+            img, ink = doc[i].get_pixmap(dpi=150).tobytes("jpg", jpg_quality=88), False
+        try:
+            img = _blank_facing(doc[i], img)
+        except Exception:
+            pass  # the page is read whole, as before
+        thumb = None
+        if thumbs is not None:
+            try:
+                thumb = _exhibit_thumb(img, doc[i])
+            except Exception:
+                pass  # _exhibit_boxes renders the page itself
+        if pics and i in pics:
+            try:
+                img = _blank_pics(doc[i], img, pics[i])
+            except Exception:
+                pass  # the page is read whole, as before
+        return (img, ink), thumb, drive is None and _blank_page(doc[i])  # a given reader reads all
+
+    ready = manypages.each(doc, ready_page, len(doc))
     step = 96  # ponytail: a 2,000-page paid book would hold ~400MB of page images at once
     for a in range(0, len(doc), step):
         part = list(range(a, min(a + step, len(doc))))
@@ -1353,27 +1378,13 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid:
         ex = ThreadPoolExecutor(DRIVE_THREADS)
         for i in part:  # pymupdf is not thread-safe: render here, read in threads while the next page renders
             layer_n[i] = len(re.findall(r"[A-Za-z]{4,}", doc[i].get_text()))
-            try:
-                win[i] = _strip_pen(doc[i], colour)
-            except Exception:
-                win[i] = (doc[i].get_pixmap(dpi=150).tobytes("jpg", jpg_quality=88), False)
-            try:
-                win[i] = (_blank_facing(doc[i], win[i][0]), win[i][1])
-            except Exception:
-                pass  # the page is read whole, as before
-            if thumbs is not None:
-                try:
-                    thumbs[i] = _exhibit_thumb(win[i][0], doc[i])
-                except Exception:
-                    pass  # _exhibit_boxes renders the page itself
-            if pics and i in pics:
-                try:
-                    win[i] = (_blank_pics(doc[i], win[i][0], pics[i]), win[i][1])
-                except Exception:
-                    pass  # the page is read whole, as before
-            blank = drive is None and _blank_page(doc[i])  # a given reader reads all
+            win[i], thumb, blank = next(ready)
+            _job_part((a + i + 1) / (2 * len(doc)), 15, 88)  # pages made ready and pages read count half each
+            if thumb is not None:
+                thumbs[i] = thumb
             got.append(None if blank else ex.submit(read_page, i, win[i][0]))
-        got = ["" if f is None else f.result() for f in got]
+        got = list(_parted(("" if f is None else f.result() for f in got), len(part),
+                           15 + 73 * (a + part[-1] + 1) // (2 * len(doc)), 15 + 73 * (part[-1] + 1) // len(doc)))
         ex.shutdown()
         for i, text in zip(part, got):
             if IA_NOTICE.search(doc[i].get_text()):
@@ -1404,9 +1415,17 @@ def layer_scan_pages(doc, lang: str, key: str = "", drive=None, read=None, paid:
         ai_key_use(key, len(ai_used))
     if failed > len(doc) / 2:
         return None
-    for i in sorted(drove):  # pages Drive read; a failed page keeps the old layer's text as it is
+    todo = sorted(drove)  # pages Drive read; a failed page keeps the old layer's text as it is
+
+    def cap_rows(k):
+        try:
+            return _cap_rows(doc[todo[k]])
+        except Exception:
+            return None
+
+    for i, caps in zip(todo, _parted(manypages.each(doc, cap_rows, len(todo)), len(todo), 88, 97)):
             try:
-                fixed = _fix_caps(_put_caps(pages[i][0], _cap_rows(doc[i])), _layer_caps(doc[i].get_text()))
+                fixed = _fix_caps(_put_caps(pages[i][0], caps), _layer_caps(doc[i].get_text()))
                 pages[i] = (_lone_words(doc[i], fixed), pages[i][1])
             except Exception:
                 pass  # ponytail: a page whose layer can't be read keeps Drive's text as it is
@@ -2356,6 +2375,7 @@ def ocr_doc(doc, layout: bool = False, lang: str | None = None, pics: dict | Non
             if len(window) >= OCR_THREADS * 2:
                 out.extend(_done(w) for w in window)
                 window = []
+                _job_part(len(out) / len(doc), 1, 65)
         out.extend(_done(w) for w in window)
     if look is not None:
         _apply_look(out, look)
@@ -2853,12 +2873,16 @@ def layer_pics(doc) -> dict:
     the text path had found: Ageless Spine 206 pictures -> 0 (Spiritual-Willow2778, 11-25)."""
     known = Counter(w.lower() for pg in doc for w in WORD3.findall(pg.get_text("text")))
     found, flat = {}, 0
-    for i, page in enumerate(doc):
-        if page.rotation:
-            continue
+
+    def photos(i):
         try:
-            rs = _scan_photos(page, page.get_text("dict")["blocks"], known)
+            return None if doc[i].rotation else _scan_photos(doc[i], doc[i].get_text("dict")["blocks"], known)
         except Exception:
+            return None
+
+    for i, rs in enumerate(_parted(manypages.each(doc, photos, len(doc)), len(doc), 1, 15)):
+        page = doc[i]
+        if rs is None:
             continue
         # ponytail (davehasl19 12-10, The Haunted Omnibus): Internet Archive PDFs lay each illustration
         # over the page scan as an image of its own (a story's woodcut, a plate); the ink finder above
@@ -5947,15 +5971,23 @@ function mailAsk(show){let d=document.getElementById('mailask');
 // hour picks the book back up. no email provider needed
 function pendingJob(){try{const p=JSON.parse(localStorage.getItem('job')||'null');
  if(p&&Date.now()-p.t<21600000)return p;localStorage.removeItem('job')}catch(e){}return null}
+// 12-26 (a buyer): the clock moved only when a status answer came, so one hung request on a phone froze it, and they
+// restarted a book that was still running. It ticks by itself now, a hung request is dropped, the screen stays on
 async function pollJob(j,tick){
+ let last,wl;const t1=Date.now(),timer=setInterval(()=>{if(last&&tick)tick(Math.round((Date.now()-t1)/1000),last)},1000);PCT=0;
+ try{navigator.wakeLock.request('screen').then(w=>{if(wl===0)w.release();else wl=w}).catch(()=>{})}catch(e){}
+ try{return await pollJob_(j,s=>{last=s;if(s.pct>PCT)PCT=s.pct})}
+ finally{clearInterval(timer);PCT=0;if(wl)wl.release().catch(()=>{});wl=0}}
+async function pollJob_(j,got){
  const fail=(st,t)=>{const er=new Error(st+': '+t);er.status=st;return er},t0=Date.now();
  const end=()=>{try{localStorage.removeItem('job')}catch(e){}};
  for(;;){
   await new Promise(z=>setTimeout(z,2500));
   const secs=Math.round((Date.now()-t0)/1000);if(secs>21600)throw fail(504,'took too long');
-  let s;try{const q=await fetch('/job/'+j,{cache:'no-store'});if(q.status===404){end();throw fail(502,'job lost')}s=await q.json()}
-  catch(e){if(e.status)throw e;continue}
-  if(tick)tick(secs,s);
+  let s;const ab=new AbortController(),late=setTimeout(()=>ab.abort(),15000);
+  try{const q=await fetch('/job/'+j,{cache:'no-store',signal:ab.signal});if(q.status===404){end();throw fail(502,'job lost')}s=await q.json()}
+  catch(e){if(e.status)throw e;continue}finally{clearTimeout(late)}
+  got(s);
   if(s.state==='done'){end();window.lastCap=s.cap||'';return '/job/'+j+'/epub'}
   if(s.state==='taken'&&location.pathname==='/onebook'){end();return '/job/'+j+'/epub'}  // a paid copy is kept 7 days
   if(s.state==='taken'){end();throw fail('taken','This book is done and was already downloaded, from the email link or another tab. Check your Downloads folder.')}
@@ -5966,7 +5998,7 @@ function failHtml(e){if(e&&e.status==='taken')return 'This book is done and was 
  const t=String(e&&e.message||e||'Something went wrong.'),x=t.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
  if(e&&e.status===429||/__SUPPORT__/.test(t))return x;
  return x+'<br><br>Email the PDF to <a href="mailto:__SUPPORT__?subject='+encodeURIComponent('PDF that failed on epub.ftak.net')+'">__SUPPORT__</a> so we can fix the converter for files like it. We rerun it once the fix is in and send you the download link.'}
-function clock(n){return Math.floor(n/60)+':'+String(n%60).padStart(2,'0')}
+let PCT=0;function clock(n){return Math.floor(n/60)+':'+String(n%60).padStart(2,'0')+(PCT?', '+PCT+'%':'')}
 function ev(n,x){try{navigator.sendBeacon('/e',JSON.stringify(Object.assign({n:n,v:V,src:SRC},x||{})))}catch(e){}}
 // ponytail (12-05, P-gift-kindle): headline test on the English landing. B names the pain and who
 // it is for (gabrielbuzziv's rule: pain + who + promise). half the visitors, kept per browser, ?h=a|b
@@ -11685,10 +11717,29 @@ _JOB_NOW = threading.local()  # the job this runner thread is working on, for _j
 
 
 def _job_note(**note):
-    """Tell the polling page something while its book is still converting (12-17: "this is a scan")."""
+    """Tell the polling page something while its book is still converting (12-17: "this is a scan"). Notes add up."""
     jid = getattr(_JOB_NOW, "jid", "")
     if jid:
-        _job_write(jid, state="running", paid=_JOB_NOW.paid, **note)
+        _JOB_NOW.note = {**getattr(_JOB_NOW, "note", {}), **note}
+        _job_write(jid, state="running", paid=_JOB_NOW.paid, **_JOB_NOW.note)
+
+
+def _job_part(done: float, lo: int = 0, hi: int = 100):
+    """How much of the book is done, for the clock on the page: `done` (0 to 1) of the step from lo to hi percent.
+    Never goes back. (Linda 12-26: a clock alone "stopped for a long time", so they restarted a running book)"""
+    pct = int(lo + (hi - lo) * min(1.0, done))
+    if getattr(_JOB_NOW, "jid", "") and pct > getattr(_JOB_NOW, "note", {}).get("pct", 0):
+        try:
+            _job_note(pct=pct)
+        except OSError:
+            pass  # a full disk must not fail the book over its clock
+
+
+def _parted(it, n: int, lo: int, hi: int):
+    """The same items, telling the page as each one comes."""
+    for k, x in enumerate(it):
+        _job_part((k + 1) / max(1, n), lo, hi)
+        yield x
 
 
 def _job_sweep():
@@ -11932,7 +11983,7 @@ def _job_run(jid: str, work, email: str = "", name: str = "book", cid: str = "")
         was = False
     paid = bool(cid) or was
     _job_write(jid, state="running", paid=paid)
-    _JOB_NOW.jid, _JOB_NOW.paid = jid, paid
+    _JOB_NOW.jid, _JOB_NOW.paid, _JOB_NOW.note = jid, paid, {}
     _dc_reset()  # drop caps noted for the last book on this thread are not this book's
     try:
         resp = _job_fork(jid, work, JOB_MAX_RUN if paid else FREE_JOB_LIMIT) if JOB_FORK else work()
@@ -12150,6 +12201,7 @@ import verse as verse_  # noqa: E402  ponytail (12-25): poetry books keep their 
 import tables as tables_  # noqa: E402  ponytail (12-17): captioned tables as tables
 import pagelist
 import pagelook  # noqa: E402  ponytail (12-18): the printed page numbers
+import manypages
 import layerfill
 import ligfix  # noqa: E402  ponytail (12-17): ligatures the text layer cuts to their first letter
 import book_translate  # noqa: E402  ponytail (12-16): "Translate this book" after a conversion
